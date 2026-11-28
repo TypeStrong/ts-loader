@@ -197,6 +197,7 @@ function getTypeScriptInstance(
       configFilePath,
       useCaseSensitiveFileNames,
       loader._compiler?.outputPath,
+      makeIsFile(loader._compiler?.inputFileSystem),
     ),
     pendingDiagnostics: new Map(),
     pendingDeclarationFiles: new Map(),
@@ -350,6 +351,25 @@ function addPostCompileHooks(
       },
     );
   }
+}
+
+interface StatSyncFileSystem {
+  statSync?: (fileName: string) => { isFile(): boolean };
+}
+
+function makeIsFile(inputFileSystem: unknown) {
+  const fileSystem: StatSyncFileSystem =
+    typeof (inputFileSystem as StatSyncFileSystem | null)?.statSync ===
+    'function'
+      ? (inputFileSystem as StatSyncFileSystem)
+      : fs;
+  return (fileName: string) => {
+    try {
+      return fileSystem.statSync!(fileName).isFile();
+    } catch {
+      return false;
+    }
+  };
 }
 
 /**

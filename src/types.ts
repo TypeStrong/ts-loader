@@ -129,6 +129,11 @@ export interface TypeScriptInstance {
   useCaseSensitiveFileNames: boolean;
   /** webpack's `output.path` - see haveProjectDirectoriesChanged. */
   outputPath: string | undefined;
+  /**
+   * Whether webpack has a file of this name: asked of its input file system,
+   * which can hold files that aren't on disk (virtual modules).
+   */
+  isFile: (fileName: string) => boolean;
   transpileConfig?: ParsedCommandLine;
   transpileConfigDiagnostics?: readonly Diagnostic[];
   /** The primary project's config files, as last read - see updateSnapshot. */

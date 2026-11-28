@@ -47,6 +47,7 @@ export function createTypeScriptInstance(
   configFilePath: string,
   useCaseSensitiveFileNames: boolean,
   outputPath: string | undefined,
+  isFile: (fileName: string) => boolean,
 ): TypeScriptInstance {
   const typeScriptApiModule = loadTypeScriptApiModule(loaderOptions.compiler);
   // No `fs` callbacks: the API reads disk directly, with webpack's content
@@ -61,6 +62,7 @@ export function createTypeScriptInstance(
     configOverrides: getConfigOverrides(loaderOptions),
     useCaseSensitiveFileNames,
     outputPath,
+    isFile,
     transpileConfig: undefined,
     orphanRootFileNames: new Map(),
     fileLayers: new Map(),
@@ -206,6 +208,7 @@ export function restartTypeScriptApiIfDead(instance: TSInstance): boolean {
       previous.configFilePath,
       previous.useCaseSensitiveFileNames,
       previous.outputPath,
+      previous.isFile,
     ),
     // Their dependants still need the end-of-build recheck.
     changedFilesThisBuild: previous.changedFilesThisBuild,
@@ -813,8 +816,8 @@ function updateSnapshot(
   // file can satisfy imports that previously failed to resolve, so clear it
   // all. Otherwise only the listed files' own entries can be stale (for
   // `changedFileNames` they were already rewritten by their own compile -
-  // see registerResolvedImportDependencies). projectFileNamesCache
-  // self-validates, so it's never cleared.
+  // see registerResolvedImportDependencies). projectFileNamesCache checks
+  // itself against sourceFileNamesCache, which is cleared below.
   if (
     typeScriptInstance.pendingInvalidation ||
     createdFiles.size > 0 ||
@@ -1240,7 +1243,10 @@ function layerFileContents(
 
 function hasContentsOnDisk(fileName: string, contents: string): boolean {
   try {
-    return fs.readFileSync(fileName, 'utf8') === contents;
+    // webpack strips a byte order mark before a loader sees the file.
+    return (
+      fs.readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '') === contents
+    );
   } catch {
     return false;
   }
@@ -1273,7 +1279,7 @@ function forgetRemovedFileLayers(
       if (
         fileLayer === undefined ||
         layerKey === compilingKey ||
-        (suffix !== '' && isFile(fileLayer.fileName))
+        (suffix !== '' && typeScriptInstance.isFile(fileLayer.fileName))
       ) {
         continue;
       }
@@ -1285,23 +1291,17 @@ function forgetRemovedFileLayers(
 
 /**
  * For a restart: webpack 4 never says which files were removed. A layer
- * stays if its file is on disk under its own name or without the suffix it
- * was given.
+ * stays if webpack has its file, under its own name or without the suffix
+ * it was given.
  */
 function forgetMissingFileLayers(typeScriptInstance: TypeScriptInstance) {
-  const { fileLayers } = typeScriptInstance;
-  for (const [layerKey, { fileName }] of fileLayers) {
-    if (!isFile(fileName) && !isFile(fileName.replace(/\.tsx?$/, ''))) {
-      fileLayers.delete(layerKey);
+  const { fileLayers, unsentFileLayers, isFile } = typeScriptInstance;
+  for (const layers of [fileLayers, unsentFileLayers]) {
+    for (const [layerKey, { fileName }] of layers) {
+      if (!isFile(fileName) && !isFile(fileName.replace(/\.tsx?$/, ''))) {
+        layers.delete(layerKey);
+      }
     }
-  }
-}
-
-function isFile(fileName: string): boolean {
-  try {
-    return fs.statSync(fileName).isFile();
-  } catch {
-    return false;
   }
 }
 
@@ -1657,9 +1657,10 @@ function registerTypeScriptDependencies(
  * files. Classifying a file costs two API round trips, so the result is
  * cached per project and compared against the source file list the cached
  * result came from (see getSourceFileNames): content-only edits leave it
- * unchanged (cache hit), adding/removing a file changes it (reclassify). That
- * self-check means the cache never needs invalidating, unlike
- * `directImportsCache`.
+ * unchanged (cache hit), adding/removing a file changes it (reclassify). So
+ * this cache is never cleared itself - but it is only as fresh as that
+ * list: anything that replaces the snapshot has to clear
+ * `sourceFileNamesCache`.
  */
 function getProjectFileNames(
   typeScriptInstance: TypeScriptInstance,
