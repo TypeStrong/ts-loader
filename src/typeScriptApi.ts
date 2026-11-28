@@ -199,6 +199,7 @@ export function restartTypeScriptApiIfDead(instance: TSInstance): boolean {
     instance.resolvedFilePathCache,
     previous.pendingRemovedFiles,
   );
+  forgetMissingFileLayers(previous);
   instance.typeScriptApiInstance = {
     ...createTypeScriptInstance(
       instance.loaderOptions,
@@ -843,6 +844,7 @@ function updateSnapshot(
     typeScriptInstance,
     resolvedFilePathCache,
     removedFileNames,
+    fileName,
   );
   const params: CreateSnapshotParams = {
     ...changes,
@@ -1254,13 +1256,52 @@ function forgetRemovedFileLayers(
   typeScriptInstance: TypeScriptInstance,
   resolvedFilePathCache: ResolvedFilePathCache,
   removedFileNames: ReadonlySet<string> | undefined,
+  compilingFileName?: string,
 ) {
+  const { fileLayers, unsentFileLayers } = typeScriptInstance;
+  const compilingKey =
+    compilingFileName === undefined
+      ? undefined
+      : resolvedFilePathCache(compilingFileName);
   for (const removedFileName of removedFileNames ?? []) {
     for (const suffix of ['', '.ts', '.tsx']) {
       const layerKey = resolvedFilePathCache(removedFileName + suffix);
-      typeScriptInstance.fileLayers.delete(layerKey);
-      typeScriptInstance.unsentFileLayers.delete(layerKey);
+      const fileLayer =
+        fileLayers.get(layerKey) ?? unsentFileLayers.get(layerKey);
+      // A suffixed name that is a file on disk is some other file (`foo.ts`
+      // beside a removed `foo`), not the removed one under a virtual name.
+      if (
+        fileLayer === undefined ||
+        layerKey === compilingKey ||
+        (suffix !== '' && isFile(fileLayer.fileName))
+      ) {
+        continue;
+      }
+      fileLayers.delete(layerKey);
+      unsentFileLayers.delete(layerKey);
     }
+  }
+}
+
+/**
+ * For a restart: webpack 4 never says which files were removed. A layer
+ * stays if its file is on disk under its own name or without the suffix it
+ * was given.
+ */
+function forgetMissingFileLayers(typeScriptInstance: TypeScriptInstance) {
+  const { fileLayers } = typeScriptInstance;
+  for (const [layerKey, { fileName }] of fileLayers) {
+    if (!isFile(fileName) && !isFile(fileName.replace(/\.tsx?$/, ''))) {
+      fileLayers.delete(layerKey);
+    }
+  }
+}
+
+function isFile(fileName: string): boolean {
+  try {
+    return fs.statSync(fileName).isFile();
+  } catch {
+    return false;
   }
 }
 
