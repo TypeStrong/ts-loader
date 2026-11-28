@@ -193,6 +193,12 @@ export function restartTypeScriptApiIfDead(instance: TSInstance): boolean {
   } catch {
     // close() throws too once the process is gone
   }
+  // The dead process may be why a removal was never passed on.
+  forgetRemovedFileLayers(
+    previous,
+    instance.resolvedFilePathCache,
+    previous.pendingRemovedFiles,
+  );
   instance.typeScriptApiInstance = {
     ...createTypeScriptInstance(
       instance.loaderOptions,
@@ -676,14 +682,19 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     // `typescript/sync` is an ES module, which Node.js before 22.12 can't
     // `require`. Whatever the error there, the fix is a newer Node.js.
     const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
+    const version = getCompilerVersion(compilerPackage);
     if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 12)) {
+      // Said together, or the second is only learnt after fixing the first.
+      const typeScriptHint =
+        version === undefined || isTypeScript71OrLater(version)
+          ? ''
+          : ` It also needs TypeScript 7.1 or later; "${compilerPackage}" is version ${version}. For earlier versions of TypeScript, use ts-loader 9.`;
       throw new Error(
         `ts-loader needs Node.js 22.12 or later; this is Node.js ${
           process.versions.node
-        }.${constants.EOL}${loadError}`,
+        }.${typeScriptHint}${constants.EOL}${loadError}`,
       );
     }
-    const version = getCompilerVersion(compilerPackage);
     // A new enough compiler failed to load for some other reason.
     throw new Error(
       version !== undefined && isTypeScript71OrLater(version)

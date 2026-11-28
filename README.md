@@ -441,7 +441,7 @@ If `true`, `ts-loader` writes nothing to the console. Errors reported through we
 | -------- | -------------- |
 | `string` | `'typescript'` |
 
-Use a TypeScript package other than the one installed as `typescript`, such as a fork or a prerelease installed under an alias. The package must provide TypeScript's native API at `<compiler>/sync` (for example `typescript/sync`). Packages that only provide the classic compiler API, such as `ttypescript`, are not supported.
+Use a TypeScript package other than the one installed as `typescript`, such as a fork or a prerelease installed under an alias. The package must provide TypeScript's native API at `<compiler>/sync` and `<compiler>/fs` (for example `typescript/sync` and `typescript/fs`). Packages that only provide the classic compiler API, such as `ttypescript`, are not supported.
 
 #### instance
 
