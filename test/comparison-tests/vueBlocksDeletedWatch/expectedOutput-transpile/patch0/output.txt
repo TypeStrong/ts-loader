@@ -1,0 +1,29 @@
+asset bundle.js 2.63 KiB [emitted] (name: main)
+./app.ts 353 bytes [code generated]
+
+ERROR in ./app.ts 7:40-66
+Module not found: Error: Can't resolve './component.vue' in '.test/vueBlocksDeletedWatch'
+resolve './component.vue' in '.test/vueBlocksDeletedWatch'
+  using description file: package.json (relative path: ./.test/vueBlocksDeletedWatch)
+    Field 'browser' doesn't contain a valid alias configuration
+    using description file: package.json (relative path: ./.test/vueBlocksDeletedWatch/component.vue)
+      no extension
+        Field 'browser' doesn't contain a valid alias configuration
+        component.vue doesn't exist
+      .ts
+        Field 'browser' doesn't contain a valid alias configuration
+        component.vue.ts doesn't exist
+      .js
+        Field 'browser' doesn't contain a valid alias configuration
+        component.vue.js doesn't exist
+      as directory
+        component.vue doesn't exist
+
+ERROR in tsconfig.json
+tsconfig.json
+[90m[tsl] [39m[1m[31mERROR[39m[22m
+[1m[31m      TS5011: The common source directory of 'tsconfig.json' is '../..'. The 'rootDir' setting must be explicitly set to this or another path to adjust your output's file layout.
+  Visit https://aka.ms/ts6 for migration information.[39m[22m
+ts-loader-default_1003369417d0ca8e
+
+webpack compiled with 2 errors

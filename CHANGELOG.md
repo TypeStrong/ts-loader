@@ -24,6 +24,10 @@
 - In watch mode, a file that TypeScript knows under a name ts-loader made up (a `.vue` file with `appendTsSuffixTo`, or any file without a TypeScript extension) is no longer watched under that name. webpack reported the name as removed after the first build, which started a rebuild of its own and could make imports of the file fail with `TS2307` or lose their types until it was next compiled. With `appendTsSuffixTo` and vue-loader, a change to a `.vue` file's script is also compiled again: its module depended on the suffixed name, not on the file, and was left out of the rebuild.
 - With webpack 4 in watch mode, a deleted file is now noticed in two more cases: when a file of the same name without `.ts` or `.tsx` exists beside it (`schema.graphql.ts` beside `schema.graphql`), and when the rebuild that follows compiles nothing through ts-loader.
 
+- [Keep a Vue file's script and template apart](https://github.com/TypeStrong/ts-loader/pull/PRNUMBER) - thanks @johnnyreilly
+
+- With vue-loader, a `.vue` file with `<script lang="ts">`, whose template is then compiled to TypeScript as well, no longer gives files that import it a false `TS1192: Module has no default export`. The script and the compiled template both reach ts-loader as the same file, and whichever was compiled last was what TypeScript saw for it. The script now keeps the file's name and the template gets its own.
+
 ## 10.0.0-beta.1
 
 - [Report full error messages and option errors, and survive a dead compiler process](https://github.com/TypeStrong/ts-loader/pull/1726) - thanks @johnnyreilly
