@@ -807,8 +807,8 @@ function updateSnapshot(
   typeScriptInstance: TypeScriptInstance,
   fileName: string,
   changes?: SnapshotChanges,
-  // Only from recheckAllTransitiveDependants: files compiled this build,
-  // for the API to re-read.
+  // Only from the end-of-build recheck: files compiled this build, for the
+  // API to re-read.
   changedFileNames?: ReadonlySet<string>,
 ) {
   const {
@@ -2136,9 +2136,6 @@ function toProjectImports(
  *   only reached via a type-only import): all of them when webpack can't say
  *   what changed, otherwise just the changed ones.
  *
- * It also drops the stored diagnostics and declaration files of files that
- * are neither in the program nor a webpack module any more (e.g. deleted).
- *
  * Runs once per build, not per compiled file: each call scans the project,
  * and per file it was over 80% of build time for a wide-fanout change on a
  * 300-file project.
@@ -2154,12 +2151,6 @@ export function recheckAllTransitiveDependants(
   // For a build in which no file was compiled, and so nothing has looked.
   restartTypeScriptApiIfLayeredFileIsGone(instance);
   const typeScriptInstance = instance.typeScriptApiInstance;
-  const {
-    configFilePath,
-    layeredFiles,
-    orphanRootFileNames,
-    resolvedFilePathCache,
-  } = typeScriptInstance;
   const changedFileNames = typeScriptInstance.changedFilesThisBuild;
   const watcherChangedFiles = typeScriptInstance.watcherChangedFiles;
   const hadSnapshot = typeScriptInstance.snapshot !== undefined;
@@ -2169,22 +2160,11 @@ export function recheckAllTransitiveDependants(
   ) {
     return;
   }
-  // Any real project file can anchor the refresh below - it's only needed to
-  // get the current program. A build that compiled nothing through ts-loader
-  // (e.g. only an unbundled file changed) falls back to one still on disk.
-  // So does a new process: a file compiled before it was started may belong
-  // to the synthetic program, which it doesn't have yet.
-  const anchorFileName =
-    (hadSnapshot
-      ? [...changedFileNames].find(
-          fileName =>
-            typeScriptInstance.orphanProgram !== undefined ||
-            !orphanRootFileNames.has(resolvedFilePathCache(fileName)),
-        )
-      : undefined) ??
-    findExistingProjectFile(typeScriptInstance) ??
-    // The config may list no file at all.
-    [...orphanRootFileNames.values()].find(fileName => fs.existsSync(fileName));
+  const anchorFileName = findRecheckAnchor(
+    typeScriptInstance,
+    changedFileNames,
+    hadSnapshot,
+  );
   if (anchorFileName === undefined) {
     // What changed stays owed to a build that has a file to open.
     return;
@@ -2194,6 +2174,94 @@ export function recheckAllTransitiveDependants(
   typeScriptInstance.changedFilesThisBuild = new Set();
   typeScriptInstance.watcherChangedFiles = new Set();
 
+  const programs = refreshRecheckPrograms(
+    typeScriptInstance,
+    anchorFileName,
+    changedFileNames,
+  );
+  if (programs === undefined) {
+    return;
+  }
+  const modulesByFile = getModulesByFile();
+  const filesToCheck = collectFilesToRecheck(
+    instance,
+    compilation,
+    modulesByFile,
+    programs,
+    changedFileNames,
+    watcherChangedFiles,
+  );
+  recordRecheckDiagnostics(
+    instance,
+    // No per-file loaderContext here; used for reportFiles matching and display.
+    compilation.compiler.context,
+    modulesByFile,
+    programs,
+    filesToCheck,
+  );
+  recordStaleDeclarationFiles(
+    instance,
+    programs,
+    changedFileNames,
+    filesToCheck,
+  );
+  forgetGoneFiles(instance, modulesByFile, programs.comparableSourceFileNames);
+}
+
+/**
+ * The file the recheck opens the project with. Any real project file will
+ * do - it's only needed to get the current program. A build that compiled
+ * nothing through ts-loader (e.g. only an unbundled file changed) falls
+ * back to one still on disk. So does a new process: a file compiled before
+ * it was started may belong to the synthetic program, which it doesn't have
+ * yet.
+ */
+function findRecheckAnchor(
+  typeScriptInstance: TypeScriptInstance,
+  changedFileNames: ReadonlySet<string>,
+  hadSnapshot: boolean,
+): string | undefined {
+  const { orphanRootFileNames, resolvedFilePathCache } = typeScriptInstance;
+  return (
+    (hadSnapshot
+      ? [...changedFileNames].find(
+          fileName =>
+            typeScriptInstance.orphanProgram !== undefined ||
+            !orphanRootFileNames.has(resolvedFilePathCache(fileName)),
+        )
+      : undefined) ??
+    findExistingProjectFile(typeScriptInstance) ??
+    // The config may list no file at all.
+    [...orphanRootFileNames.values()].find(fileName => fs.existsSync(fileName))
+  );
+}
+
+/** The programs the end-of-build recheck reads, and their files. */
+interface RecheckPrograms {
+  primaryProgram: Program;
+  /**
+   * The orphan program if there is one, else the primary. The orphan program
+   * also contains the whole primary project, so it's the complete import
+   * graph to search.
+   */
+  graphProgram: Program;
+  /** The files compiled in `primaryProgram`, by comparable name. */
+  primaryFileNames: ReadonlySet<string>;
+  /** `graphProgram`'s - see getProjectFiles. */
+  projectFileNames: readonly string[];
+  comparableSourceFileNames: ReadonlySet<string>;
+}
+
+/**
+ * Brings the snapshot and its programs up to date with the build.
+ * `undefined` if there is no project to check, or its config has errors.
+ */
+function refreshRecheckPrograms(
+  typeScriptInstance: TypeScriptInstance,
+  anchorFileName: string,
+  changedFileNames: ReadonlySet<string>,
+): RecheckPrograms | undefined {
+  const { configFilePath, orphanRootFileNames } = typeScriptInstance;
   // Re-read every file compiled this build: if fileA imports fileB and both
   // changed, fileA's compile may have seen fileB's old content. A targeted
   // list rather than a full rescan, so directImportsCache survives.
@@ -2214,16 +2282,12 @@ export function recheckAllTransitiveDependants(
     }).getConfiguredProject(configFilePath);
   }
   if (!primaryProject) {
-    return;
+    return undefined;
   }
   const overriddenConfig = getOverriddenConfig(typeScriptInstance);
   if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
-    return;
+    return undefined;
   }
-  // A file compiled before its import's layer was hidden was checked with
-  // the layer still there.
-  const hiddenLayerPaths = [...typeScriptInstance.hiddenLayerPaths];
-  typeScriptInstance.hiddenLayerPaths.clear();
   const primaryConfig = getPrimaryConfig(typeScriptInstance, primaryProject);
   if (
     typeScriptInstance.orphanProgram === undefined &&
@@ -2247,25 +2311,68 @@ export function recheckAllTransitiveDependants(
   const snapshot = typeScriptInstance.snapshot!;
   const primaryProgram = getPrimaryProgram(typeScriptInstance, snapshot)!;
   const orphanProjectProgram = getOrphanProgram(typeScriptInstance, snapshot);
-  // The orphan program also contains the whole primary project, so whenever
-  // there is one it's the complete import graph to search.
   const graphProgram = orphanProjectProgram ?? primaryProgram;
+  return {
+    primaryProgram,
+    graphProgram,
+    // With config overrides every file is compiled in the synthetic program.
+    primaryFileNames:
+      overriddenConfig !== undefined
+        ? new Set<string>()
+        : getSourceFileNames(typeScriptInstance, primaryProgram)
+            .comparableFileNames,
+    projectFileNames: getProjectFiles(
+      typeScriptInstance,
+      orphanProjectProgram ? orphanProgram!.id : configFilePath,
+      graphProgram,
+    ).fileNames,
+    comparableSourceFileNames: getSourceFileNames(
+      typeScriptInstance,
+      graphProgram,
+    ).comparableFileNames,
+  };
+}
 
-  const projectFileNames = getProjectFiles(
-    typeScriptInstance,
-    orphanProjectProgram ? orphanProgram!.id : configFilePath,
+/**
+ * Each file is checked in the program it's compiled in (see
+ * prepareSnapshotForFile), so its diagnostics match a direct compile's.
+ */
+function getCheckProgram(
+  { primaryFileNames, primaryProgram, graphProgram }: RecheckPrograms,
+  comparableFileName: string,
+): Program {
+  return primaryFileNames.has(comparableFileName)
+    ? primaryProgram
+    : graphProgram;
+}
+
+/**
+ * The files to check again, comparable name -> the name to check the file
+ * under. Also has webpack watch the project files that it doesn't bundle.
+ */
+function collectFilesToRecheck(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+  modulesByFile: ModulesByFile,
+  {
     graphProgram,
-  ).fileNames;
-  const comparableSourceFileNames = getSourceFileNames(
-    typeScriptInstance,
-    graphProgram,
-  ).comparableFileNames;
+    projectFileNames,
+    comparableSourceFileNames,
+  }: RecheckPrograms,
+  changedFileNames: ReadonlySet<string>,
+  watcherChangedFiles: ReadonlySet<string> | undefined,
+): Map<string, string> {
+  const typeScriptInstance = instance.typeScriptApiInstance;
+  const { resolvedFilePathCache } = typeScriptInstance;
+  // A file compiled before its import's layer was hidden was checked with
+  // the layer still there.
+  const hiddenLayerPaths = [...typeScriptInstance.hiddenLayerPaths];
+  typeScriptInstance.hiddenLayerPaths.clear();
   const comparableWatcherChangedFiles =
     watcherChangedFiles &&
     toComparablePaths(typeScriptInstance, watcherChangedFiles);
 
   forgetImportsNewFilesMaySatisfy(typeScriptInstance);
-  // Comparable name -> the name to check the file under.
   const filesToCheck = findTransitiveDependants(
     typeScriptInstance,
     graphProgram,
@@ -2277,8 +2384,6 @@ export function recheckAllTransitiveDependants(
     projectFileNames,
     comparableSourceFileNames,
   );
-
-  const modulesByFile = getModulesByFile();
 
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
@@ -2323,25 +2428,23 @@ export function recheckAllTransitiveDependants(
       filesToCheck.set(comparableFileName, projectFileName);
     }
   }
+  return filesToCheck;
+}
 
-  // No per-file loaderContext here; used for reportFiles matching and display.
-  const context = compilation.compiler.context;
-
-  // Each file is checked in the program it's compiled in (see
-  // prepareSnapshotForFile), so its diagnostics match a direct compile's.
-  const primaryFileNames =
-    overriddenConfig !== undefined
-      ? new Set<string>()
-      : getSourceFileNames(typeScriptInstance, primaryProgram)
-          .comparableFileNames;
-  const getProgram = (comparableFileName: string) =>
-    primaryFileNames.has(comparableFileName) ? primaryProgram : graphProgram;
-
+function recordRecheckDiagnostics(
+  instance: TSInstance,
+  context: string,
+  modulesByFile: ModulesByFile,
+  programs: RecheckPrograms,
+  filesToCheck: ReadonlyMap<string, string>,
+) {
+  const typeScriptInstance = instance.typeScriptApiInstance;
+  const { layeredFiles, resolvedFilePathCache } = typeScriptInstance;
   const fileNamesToCheck = [...filesToCheck.values()];
   const fileDiagnostics = batchInChunks(
     typeScriptInstance.api,
     [...filesToCheck].flatMap(([comparableFileName, fileName]) => {
-      const program = getProgram(comparableFileName);
+      const program = getCheckProgram(programs, comparableFileName);
       return [
         program.getSyntacticDiagnostics.gen(fileName),
         program.getSemanticDiagnostics.gen(fileName),
@@ -2370,7 +2473,22 @@ export function recheckAllTransitiveDependants(
       ),
     });
   });
+}
 
+/**
+ * Emits the declarations that may have changed: a dependant's can change
+ * with the types it imports, so every rechecked file is emitted again, along
+ * with the files compiled this build and those not emitted yet.
+ */
+function recordStaleDeclarationFiles(
+  instance: TSInstance,
+  programs: RecheckPrograms,
+  changedFileNames: ReadonlySet<string>,
+  filesToCheck: ReadonlyMap<string, string>,
+) {
+  const typeScriptInstance = instance.typeScriptApiInstance;
+  const { layeredFiles, resolvedFilePathCache } = typeScriptInstance;
+  const { primaryProgram, graphProgram } = programs;
   const compilerOptions = graphProgram.getCompilerOptions();
   // Recorded declarations were emitted with the options of the time; a
   // tsconfig.json change can move or reword all of them, or turn them off.
@@ -2379,43 +2497,52 @@ export function recheckAllTransitiveDependants(
     instance.pendingDeclarationFiles.clear();
     instance.declarationOptions = declarationOptions;
   }
-  if (compilerOptions.declaration || compilerOptions.composite) {
-    const declarationFilePathRegex = compilerOptions.allowJs
-      ? constants.dtsTsTsxJsJsxRegex
-      : constants.dtsTsTsxRegex;
-    const comparableChangedFileNames = toComparablePaths(
-      typeScriptInstance,
-      changedFileNames,
-    );
-    // A dependant's declarations can change with the types it imports, so
-    // every rechecked file is emitted again, along with files not emitted yet.
-    const staleFileNames = new Map<Program, string[]>([
-      [primaryProgram, []],
-      [graphProgram, []],
-    ]);
-    for (const projectFileName of projectFileNames) {
-      if (!declarationFilePathRegex.test(projectFileName)) {
-        continue;
-      }
-      const projectFilePath = resolvedFilePathCache(projectFileName);
-      const comparableFileName = toForwardSlashPath(projectFilePath);
-      if (
-        // A block is a part of a file whose script has the declarations.
-        !layeredFiles.get(projectFilePath)?.block &&
-        (comparableChangedFileNames.has(comparableFileName) ||
-          filesToCheck.has(comparableFileName) ||
-          !instance.pendingDeclarationFiles.has(projectFilePath))
-      ) {
-        staleFileNames
-          .get(getProgram(comparableFileName))!
-          .push(projectFileName);
-      }
+  if (!compilerOptions.declaration && !compilerOptions.composite) {
+    return;
+  }
+  const declarationFilePathRegex = compilerOptions.allowJs
+    ? constants.dtsTsTsxJsJsxRegex
+    : constants.dtsTsTsxRegex;
+  const comparableChangedFileNames = toComparablePaths(
+    typeScriptInstance,
+    changedFileNames,
+  );
+  const staleFileNames = new Map<Program, string[]>([
+    [primaryProgram, []],
+    [graphProgram, []],
+  ]);
+  for (const projectFileName of programs.projectFileNames) {
+    if (!declarationFilePathRegex.test(projectFileName)) {
+      continue;
     }
-    for (const [program, fileNames] of staleFileNames) {
-      recordDeclarationFiles(instance, program, fileNames);
+    const projectFilePath = resolvedFilePathCache(projectFileName);
+    const comparableFileName = toForwardSlashPath(projectFilePath);
+    if (
+      // A block is a part of a file whose script has the declarations.
+      !layeredFiles.get(projectFilePath)?.block &&
+      (comparableChangedFileNames.has(comparableFileName) ||
+        filesToCheck.has(comparableFileName) ||
+        !instance.pendingDeclarationFiles.has(projectFilePath))
+    ) {
+      staleFileNames
+        .get(getCheckProgram(programs, comparableFileName))!
+        .push(projectFileName);
     }
   }
+  for (const [program, fileNames] of staleFileNames) {
+    recordDeclarationFiles(instance, program, fileNames);
+  }
+}
 
+/**
+ * Drops the stored diagnostics and declaration files of files that are
+ * neither in the program nor a webpack module any more (e.g. deleted).
+ */
+function forgetGoneFiles(
+  instance: TSInstance,
+  modulesByFile: ModulesByFile,
+  comparableSourceFileNames: ReadonlySet<string>,
+) {
   for (const pendingByFile of [
     instance.pendingDiagnostics,
     instance.pendingDeclarationFiles,
@@ -2579,8 +2706,8 @@ export function recordProgramDiagnostics(
     typeScriptInstance.programErrorsSource = source;
   }
 
-  // Set every build: recheckAllTransitiveDependants drops entries for files
-  // that are neither a module nor a source file.
+  // Set every build: forgetGoneFiles drops entries for files that are
+  // neither a module nor a source file.
   const key = instance.resolvedFilePathCache(configFilePath);
   const errors = typeScriptInstance.programErrors ?? [];
   if (errors.length > 0) {
@@ -2612,7 +2739,7 @@ function getTypeCheckProgramDiagnostics(
 /**
  * A project file (api-facing name) that still exists on disk, taken from the
  * instance's current, pre-refresh snapshot, or from the config if it has
- * none - see recheckAllTransitiveDependants.
+ * none - see findRecheckAnchor.
  */
 function findExistingProjectFile(
   typeScriptInstance: TypeScriptInstance,
