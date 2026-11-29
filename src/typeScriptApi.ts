@@ -2051,27 +2051,38 @@ function getDirectResolvedImports(
   fileNames: readonly string[],
   comparableSourceFileNames: ReadonlySet<string>,
 ): string[][] {
-  const resolvedModules = batchInChunks(
-    typeScriptInstance.api,
-    fileNames.map(fileName =>
-      resolveImports(typeScriptInstance, program, fileName),
-    ),
+  const { api } = typeScriptInstance;
+  const sourceFiles = batchInChunks(
+    api,
+    fileNames.map(fileName => program.getSourceFile.gen(fileName)),
   );
-  return fileNames.map((fileName, index) =>
-    toProjectImports(
+  // Resolved as one flat list, not file by file, so that a batch holds a
+  // bounded number of imports however many each file has.
+  const requestsByFile = sourceFiles.map((sourceFile, index) =>
+    getImportResolutionRequests(program, fileNames[index], sourceFile),
+  );
+  const resolvedModules = batchInChunks(api, requestsByFile.flat());
+
+  let start = 0;
+  return fileNames.map((fileName, index) => {
+    const end = start + requestsByFile[index].length;
+    const projectImports = toProjectImports(
       typeScriptInstance,
       fileName,
-      resolvedModules[index],
+      resolvedModules.slice(start, end),
       comparableSourceFileNames,
-    ),
-  );
+    );
+    start = end;
+    return projectImports;
+  });
 }
 
 /**
- * What each import of `fileName` resolves to in the program - so `paths`,
- * `baseUrl`, package `exports` etc. count - as one request for `api.batch`.
- * Beside a file's other requests it costs no round trip of its own, once the
- * API has sent the file's syntax tree.
+ * What each import of `fileName` resolves to, as one request to go beside
+ * the file's other requests in `api.batch`: there it costs no round trip of
+ * its own, once the API has sent the file's syntax tree. For one file only -
+ * `all` takes the imports as arguments, so there can't be more of them than
+ * Node.js can pass (see batchInChunks), which no one file has.
  */
 function* resolveImports(
   { all }: TypeScriptInstance,
@@ -2080,11 +2091,23 @@ function* resolveImports(
 ): APIRequestGenerator<(ResolvedModule | undefined)[]> {
   const sourceFile = yield* program.getSourceFile.gen(fileName);
   return yield* all(
-    ...(sourceFile?.imports ?? []).map(specifierNode =>
-      program.getResolvedModuleFromModuleSpecifier.gen(
-        specifierNode as StringLiteralLikeNode,
-        fileName,
-      ),
+    ...getImportResolutionRequests(program, fileName, sourceFile),
+  );
+}
+
+/**
+ * A request for each import of `fileName`, to be resolved as the program
+ * resolves it - so `paths`, `baseUrl`, package `exports` etc. count.
+ */
+function getImportResolutionRequests(
+  program: Program,
+  fileName: string,
+  sourceFile: ReturnType<Program['getSourceFile']>,
+) {
+  return (sourceFile?.imports ?? []).map(specifierNode =>
+    program.getResolvedModuleFromModuleSpecifier.gen(
+      specifierNode as StringLiteralLikeNode,
+      fileName,
     ),
   );
 }
@@ -2433,39 +2456,40 @@ function recordRecheckDiagnostics(
 ) {
   const typeScriptInstance = instance.typeScriptApiInstance;
   const { layeredFiles, resolvedFilePathCache } = typeScriptInstance;
-  const fileNamesToCheck = [...filesToCheck.values()];
-  const fileDiagnostics = batchInChunks(
-    typeScriptInstance.api,
-    [...filesToCheck].flatMap(([comparableFileName, fileName]) => {
-      const program = getCheckProgram(programs, comparableFileName);
-      return [
+  const checks = [...filesToCheck].map(([comparableFileName, fileName]) => ({
+    fileName,
+    program: getCheckProgram(programs, comparableFileName),
+  }));
+  for (const chunk of toChunks(checks)) {
+    const chunkDiagnostics = typeScriptInstance.api.batch(
+      ...chunk.flatMap(({ fileName, program }) => [
         program.getSyntacticDiagnostics.gen(fileName),
         program.getSemanticDiagnostics.gen(fileName),
+      ]),
+    );
+    chunk.forEach(({ fileName }, index) => {
+      const diagnostics = [
+        ...chunkDiagnostics[2 * index],
+        ...chunkDiagnostics[2 * index + 1],
       ];
-    }),
-  );
-  fileNamesToCheck.forEach((fileName, index) => {
-    const diagnostics = [
-      ...fileDiagnostics[2 * index],
-      ...fileDiagnostics[2 * index + 1],
-    ];
-    const filePath = resolvedFilePathCache(fileName);
-    recordMissingImports(typeScriptInstance, filePath, diagnostics);
+      const filePath = resolvedFilePathCache(fileName);
+      recordMissingImports(typeScriptInstance, filePath, diagnostics);
 
-    // As its compile reports them: its own name is one nobody can open.
-    const blockFileName = layeredFiles.get(filePath)?.block?.displayFileName;
+      // As its compile reports them: its own name is one nobody can open.
+      const blockFileName = layeredFiles.get(filePath)?.block?.displayFileName;
 
-    instance.pendingDiagnostics.set(filePath, {
-      fileName: blockFileName ?? fileName,
-      errors: buildTypeScriptErrors(
-        instance,
-        diagnostics,
-        context,
-        modulesByFile.get(filePath)?.[0],
-        { displayFileName: blockFileName },
-      ),
+      instance.pendingDiagnostics.set(filePath, {
+        fileName: blockFileName ?? fileName,
+        errors: buildTypeScriptErrors(
+          instance,
+          diagnostics,
+          context,
+          modulesByFile.get(filePath)?.[0],
+          { displayFileName: blockFileName },
+        ),
+      });
     });
-  });
+  }
 }
 
 /**
@@ -2551,19 +2575,27 @@ function forgetGoneFiles(
   }
 }
 
+/** Bounds the size of a batched request and of its response. */
+function toChunks<T>(items: readonly T[], size = 1000): T[][] {
+  const chunks: T[][] = [];
+  for (let start = 0; start < items.length; start += size) {
+    chunks.push(items.slice(start, start + size));
+  }
+  return chunks;
+}
+
 /**
- * `api.batch` in requests of a bounded size, which bounds their responses
- * too. `batch` takes its requests as arguments, and Node.js can't pass much
- * over 100,000 of those.
+ * `api.batch` for any number of requests, a chunk at a time. `batch` takes
+ * its requests as arguments, and Node.js can't pass much over 100,000 of
+ * those.
  */
 function batchInChunks<Request extends AnyAPIRequestGenerator>(
   api: API,
   requests: readonly Request[],
-  chunkSize = 1000,
 ): ExecutedGeneratorsResults<Request[]> {
   const results: unknown[] = [];
-  for (let start = 0; start < requests.length; start += chunkSize) {
-    results.push(...api.batch(...requests.slice(start, start + chunkSize)));
+  for (const chunk of toChunks(requests)) {
+    results.push(...api.batch(...chunk));
   }
   return results as ExecutedGeneratorsResults<Request[]>;
 }
@@ -2873,19 +2905,20 @@ function recordDeclarationFiles(
   program: Program,
   fileNames: readonly string[],
 ) {
-  const declarationEmits = batchInChunks(
-    instance.typeScriptApiInstance.api,
-    fileNames.map(fileName => program.getDeclarationEmit.gen([fileName])),
-  );
-  fileNames.forEach((fileName, index) => {
-    instance.pendingDeclarationFiles.set(
-      instance.resolvedFilePathCache(fileName),
-      [...declarationEmits[index].outputFiles].map(
-        ([declarationFileName, declarationOutputFile]) => ({
-          fileName: declarationFileName,
-          text: declarationOutputFile.text,
-        }),
-      ),
+  for (const chunk of toChunks(fileNames)) {
+    const declarationEmits = instance.typeScriptApiInstance.api.batch(
+      ...chunk.map(fileName => program.getDeclarationEmit.gen([fileName])),
     );
-  });
+    chunk.forEach((fileName, index) => {
+      instance.pendingDeclarationFiles.set(
+        instance.resolvedFilePathCache(fileName),
+        [...declarationEmits[index].outputFiles].map(
+          ([declarationFileName, declarationOutputFile]) => ({
+            fileName: declarationFileName,
+            text: declarationOutputFile.text,
+          }),
+        ),
+      );
+    });
+  }
 }

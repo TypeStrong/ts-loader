@@ -34,6 +34,12 @@
 - With the `compilerOptions` or `context` loader option, a compiled file no longer sorts and compares the project's whole list of root files. That work grew with the square of the project's size.
 - No change in behaviour is intended. `src/` was reorganised to remove duplicated code.
 
+- [Ask the TypeScript process for less on each build](https://github.com/TypeStrong/ts-loader/pull/1752) - thanks @johnnyreilly
+
+- Type-checked builds are faster. To tell a project's own files from library files, ts-loader asked the TypeScript process for every file in the program and was sent each one's syntax tree, libraries included; it now asks only for what it needs to know, in one request. What a compiled file imports is now resolved in the request that compiles it, not in one more. With 300 files, a cold build took up to about 20% less time and a rebuild after changing a widely imported file about 5% less.
+- Type checking a project with more than about 120,000 imports no longer fails with `Maximum call stack size exceeded`. It did whenever all of those imports were resolved at once, which a build did for the files webpack doesn't bundle, and for every other file after one was created in watch mode.
+- A package named by the `compiler` option must now export `all` from `<compiler>/sync`, as TypeScript 7.1 does.
+
 ## 10.0.0-beta.1
 
 - [Report full error messages and option errors, and survive a dead compiler process](https://github.com/TypeStrong/ts-loader/pull/1726) - thanks @johnnyreilly
