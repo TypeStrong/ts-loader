@@ -58,7 +58,7 @@ If you would like to regenerate a single test then combine `--save-output` with
 
 ## Generated test files
 
-A test whose files would be too large to commit can generate them. The harness copies the test's directory to a staging directory (`/.test`) and loads `webpack.config.js` from that copy, so files the config writes beside itself (under `__dirname`) land in the copy and are there before webpack runs. See `manyImports`, which writes 420 files with 142,800 imports between them.
+A test whose files would be too large to commit can generate them. The harness copies the test's directory to a staging directory (`/.test`) and loads `webpack.config.js` from that copy, so files the config writes beside itself (under `__dirname`) land in the copy and are there before webpack runs. See `manyImports`, which writes 600 files with 288,000 imports between them.
 
 ## Watch Specific Tests
 
