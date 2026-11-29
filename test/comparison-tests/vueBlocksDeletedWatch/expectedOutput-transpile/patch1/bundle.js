@@ -16,7 +16,7 @@
   \****************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.name = void 0;\nexports.name = 'app again';\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
+eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.name = void 0;\nexports.name = 'app';\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
 
 /***/ })
 

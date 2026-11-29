@@ -225,13 +225,22 @@ function getTypeScriptInstance(
       // The watcher looks at the disk, so it reports a file that only
       // webpack's input file system holds (a virtual module) as removed. It
       // isn't, and it hasn't changed either: webpack rebuilds it if it has.
-      // Known from when it was compiled: asking webpack's file system about
-      // a file that has gone leaves "no such file" in its cache.
+      // Which files are virtual is known from when they were compiled, so
+      // webpack's file system is only asked about those: is this one still
+      // there?
       const removedFileNames = [...(compiler.removedFiles ?? [])].filter(
-        fileName =>
-          !typeScriptInstance.virtualResourcePaths.has(
-            instance.resolvedFilePathCache(fileName),
-          ),
+        fileName => {
+          const { virtualResourcePaths, inputFiles } = typeScriptInstance;
+          const resourceKey = instance.resolvedFilePathCache(fileName);
+          if (!virtualResourcePaths.has(resourceKey)) {
+            return true;
+          }
+          if (inputFiles.isFileNow(fileName) !== false) {
+            return false;
+          }
+          virtualResourcePaths.delete(resourceKey);
+          return true;
+        },
       );
       const changedFiles = new Set([
         ...(typeScriptInstance.pendingChangedFiles ?? []),
@@ -354,6 +363,7 @@ function addPostCompileHooks(
 
 interface SyncFileSystem {
   statSync: (fileName: string) => { isFile(): boolean };
+  purge?: (fileName: string) => void;
 }
 
 function makeInputFiles(inputFileSystem: unknown): InputFiles {
@@ -362,14 +372,23 @@ function makeInputFiles(inputFileSystem: unknown): InputFiles {
     typeof candidate?.statSync === 'function'
       ? (candidate as SyncFileSystem)
       : fs;
+  function isFile(fileName: string) {
+    try {
+      return fileSystem.statSync(fileName).isFile();
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      return code === 'ENOENT' || code === 'ENOTDIR' ? false : undefined;
+    }
+  }
   return {
-    isFile(fileName) {
-      try {
-        return fileSystem.statSync(fileName).isFile();
-      } catch (error) {
-        const code = (error as { code?: unknown } | null)?.code;
-        return code === 'ENOENT' || code === 'ENOTDIR' ? false : undefined;
+    isFile,
+    isFileNow(fileName) {
+      fileSystem.purge?.(fileName);
+      const result = isFile(fileName);
+      if (result !== true) {
+        fileSystem.purge?.(fileName);
       }
+      return result;
     },
   };
 }

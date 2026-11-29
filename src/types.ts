@@ -114,6 +114,11 @@ export type CreateFileSystemLayer = typeof createFileSystemLayer;
 export interface InputFiles {
   /** `undefined` if it can't be told: asking failed, and not for want of the file. */
   isFile: (fileName: string) => boolean | undefined;
+  /**
+   * The same, asked afresh and leaving no trace: webpack's file system
+   * caches "no such file", and then doesn't see the file put back.
+   */
+  isFileNow: (fileName: string) => boolean | undefined;
 }
 
 export interface FileLayer {
@@ -182,6 +187,13 @@ export interface TypeScriptInstance {
    * snapshot update - see forgetRemovedFileLayers.
    */
   unsentRemovedLayerPaths: Set<string>;
+  /**
+   * Those of `unsentRemovedLayerPaths` hidden since the last end-of-build
+   * recheck, whose importers it has to check again.
+   */
+  hiddenLayerPaths: Set<string>;
+  /** Every file this process has ever been given a layer for, or is owed one. */
+  everLayeredFiles: Set<FilePath>;
   /**
    * webpack's names of the compiled files that its input file system holds
    * and the disk doesn't (virtual modules).

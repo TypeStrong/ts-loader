@@ -72,7 +72,9 @@ export function createTypeScriptInstance(
     fileLayers: new Map(),
     unsentFileLayers: new Map(),
     unsentRemovedLayerPaths: new Set(),
+    hiddenLayerPaths: new Set(),
     virtualResourcePaths: new Set(),
+    everLayeredFiles: new Set(),
     layeredFiles: new Map(),
     primaryProjectOpened: false,
     pendingInvalidation: true,
@@ -273,6 +275,7 @@ function replaceTypeScriptApi(instance: TSInstance) {
     fileLayers: previous.fileLayers,
     unsentFileLayers,
     layeredFiles: new Map(unsentFileLayers),
+    everLayeredFiles: new Set(unsentFileLayers.keys()),
     virtualResourcePaths: previous.virtualResourcePaths,
   };
 }
@@ -1333,12 +1336,15 @@ function layerFileContents(
       fileName,
       contents,
     );
-  // Text the API holds without having been given it, it read from disk:
-  // reading every compiled file again here would only repeat that.
+  // Text the API holds without ever having been given it, it read from
+  // disk: reading every compiled file again here would only repeat that.
+  // Not `layeredFiles`: the API keeps the layer of a file that is dropped
+  // from there.
   const diskContents =
-    snapshotIsCurrent && !typeScriptInstance.layeredFiles.has(layerKey)
+    snapshotIsCurrent && !typeScriptInstance.everLayeredFiles.has(layerKey)
       ? contents
       : readDiskFile(fileName);
+  typeScriptInstance.everLayeredFiles.add(layerKey);
   if (
     diskContents === undefined &&
     !typeScriptInstance.layeredFiles.has(layerKey)
@@ -1423,6 +1429,7 @@ function forgetRemovedFileLayers(
   if (removedFileNames === undefined || removedFileNames.size === 0) {
     return;
   }
+  forgetMissingOrphanRoots(typeScriptInstance);
   const removedKeys = new Set(
     [...removedFileNames].map(fileName => resolvedFilePathCache(fileName)),
   );
@@ -1442,7 +1449,7 @@ function forgetRemovedFileLayers(
       // be hidden: the file can only come back by being compiled, which
       // layers it anew. A real file's name can't, or the API would miss it
       // being put back.
-      if (!fs.existsSync(layeredFile.fileName)) {
+      if (layerKey !== resolvedFilePathCache(layeredFile.resourcePath)) {
         typeScriptInstance.unsentRemovedLayerPaths.add(
           path.resolve(layeredFile.fileName),
         );
@@ -1456,13 +1463,36 @@ function forgetRemovedFileLayers(
  * (webpack 4 never does): drops the layers of files that have gone.
  */
 function forgetMissingFileLayers(typeScriptInstance: TypeScriptInstance) {
-  const { fileLayers, unsentFileLayers, layeredFiles, inputFiles } =
-    typeScriptInstance;
+  const {
+    fileLayers,
+    unsentFileLayers,
+    layeredFiles,
+    orphanRootFileNames,
+    inputFiles,
+  } = typeScriptInstance;
   for (const [layerKey, layeredFile] of layeredFiles) {
     if (isMissing(inputFiles, layeredFile)) {
       fileLayers.delete(layerKey);
       unsentFileLayers.delete(layerKey);
       layeredFiles.delete(layerKey);
+      orphanRootFileNames.delete(layerKey);
+    }
+  }
+  forgetMissingOrphanRoots(typeScriptInstance);
+}
+
+/**
+ * A root of the synthetic program that this process has no layer for (one
+ * carried over from the process it replaced) is a file it reads from disk,
+ * so the disk says whether it is still there.
+ */
+function forgetMissingOrphanRoots({
+  orphanRootFileNames,
+  layeredFiles,
+}: TypeScriptInstance) {
+  for (const [rootKey, fileName] of orphanRootFileNames) {
+    if (!layeredFiles.has(rootKey) && !fs.existsSync(fileName)) {
+      orphanRootFileNames.delete(rootKey);
     }
   }
 }
@@ -1505,6 +1535,9 @@ function forgetSentLayers(
 ) {
   typeScriptInstance.unsentFileLayers.clear();
   if (hidRemovedLayers) {
+    for (const fileName of typeScriptInstance.unsentRemovedLayerPaths) {
+      typeScriptInstance.hiddenLayerPaths.add(fileName);
+    }
     typeScriptInstance.unsentRemovedLayerPaths.clear();
   }
 }
@@ -2209,6 +2242,19 @@ export function recheckAllTransitiveDependants(
   if (!primaryProject) {
     return;
   }
+  if (typeScriptInstance.unsentRemovedLayerPaths.size > 0) {
+    // The update above told the API of the removals; see layerUnsentFiles.
+    updateSnapshot(
+      typeScriptInstance,
+      instance.resolvedFilePathCache,
+      anchorFileName,
+      { ensurePrograms: true },
+    );
+  }
+  // A file compiled before its import's layer was hidden was checked with
+  // the layer still there.
+  const hiddenLayerPaths = [...typeScriptInstance.hiddenLayerPaths];
+  typeScriptInstance.hiddenLayerPaths.clear();
   const overriddenConfig = getOverriddenConfig(typeScriptInstance);
   if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
     return;
@@ -2290,7 +2336,11 @@ export function recheckAllTransitiveDependants(
     typeScriptInstance,
     instance.resolvedFilePathCache,
     graphProgram,
-    new Set([...changedFileNames, ...(comparableWatcherChangedFiles ?? [])]),
+    new Set([
+      ...changedFileNames,
+      ...(comparableWatcherChangedFiles ?? []),
+      ...hiddenLayerPaths,
+    ]),
     projectFileNames,
     comparableSourceFileNames,
   );

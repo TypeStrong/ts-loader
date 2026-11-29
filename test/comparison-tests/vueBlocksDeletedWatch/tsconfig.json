@@ -1,7 +1,8 @@
 {
 	"compilerOptions": {
 		"module": "commonjs",
-		"declaration": true
+		"declaration": true,
+		"declarationDir": "types"
 	},
 	"include": [
 		"*.ts"

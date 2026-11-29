@@ -1,1 +1,1 @@
-export const name = 'app again';
+export const name = 'app';
