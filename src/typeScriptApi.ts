@@ -281,7 +281,8 @@ export function getTypeScriptEmit(
   loaderContext: webpack.LoaderContext<LoaderOptions>,
 ) {
   // `apiFileName` for API calls; `fileName` for anything shown to webpack/the user.
-  const apiFileName = toApiFacingFileName(fileName);
+  const blockName = getVueBlockName(loaderContext.resourceQuery);
+  const apiFileName = toApiFacingFileName(fileName, blockName);
 
   if (instance.loaderOptions.transpileOnly) {
     return getTranspileOnlyEmit(
@@ -397,7 +398,6 @@ export function getTypeScriptEmit(
   registerTypeScriptDependencies(
     loaderContext,
     program,
-    fileName,
     apiFileName,
     projectKey,
     project.id,
@@ -422,10 +422,13 @@ export function getTypeScriptEmit(
 
   // Reported at end of build (reportPendingTypeScriptDiagnostics), once we
   // can tell whether webpack already recorded its own error for the module.
-  instance.pendingDiagnostics.set(instance.resolvedFilePathCache(fileName), {
-    fileName,
-    errors,
-  });
+  // A block has its own entry, or it would replace the script's errors.
+  instance.pendingDiagnostics.set(
+    instance.resolvedFilePathCache(
+      blockName === undefined ? fileName : apiFileName,
+    ),
+    { fileName, errors },
+  );
 
   // Its dependants are rechecked once per build by recheckAllTransitiveDependants.
   typeScriptInstance.changedFilesThisBuild.add(apiFileName);
@@ -1338,9 +1341,9 @@ function readDiskFile(fileName: string): string | undefined {
 /**
  * A layer outlives its file, so a removed file's has to go before the next
  * update or restart hands it to the API. `removedFileNames` are webpack's
- * names: a layer's own may also carry the suffix of appendTsSuffixTo,
- * appendTsxSuffixTo or toApiFacingFileName, and a file of that suffixed name
- * (`foo.ts` beside a removed `foo`) is some other file.
+ * names, so they are matched with the name webpack compiled each layer
+ * under: a layer's own may carry a suffix (see toApiFacingFileName), and
+ * one file can have several layers (see getVueBlockName).
  */
 function forgetRemovedFileLayers(
   typeScriptInstance: TypeScriptInstance,
@@ -1353,18 +1356,17 @@ function forgetRemovedFileLayers(
     compilingFileName === undefined
       ? undefined
       : resolvedFilePathCache(compilingFileName);
-  for (const removedFileName of removedFileNames ?? []) {
-    const removedKey = resolvedFilePathCache(removedFileName);
-    for (const suffix of ['', '.ts', '.tsx']) {
-      const layerKey = resolvedFilePathCache(removedFileName + suffix);
-      const layeredFile = layeredFiles.get(layerKey);
-      if (
-        layeredFile === undefined ||
-        layerKey === compilingKey ||
-        resolvedFilePathCache(layeredFile.resourcePath) !== removedKey
-      ) {
-        continue;
-      }
+  if (removedFileNames === undefined || removedFileNames.size === 0) {
+    return;
+  }
+  const removedKeys = new Set(
+    [...removedFileNames].map(fileName => resolvedFilePathCache(fileName)),
+  );
+  for (const [layerKey, layeredFile] of layeredFiles) {
+    if (
+      layerKey !== compilingKey &&
+      removedKeys.has(resolvedFilePathCache(layeredFile.resourcePath))
+    ) {
       fileLayers.delete(layerKey);
       unsentFileLayers.delete(layerKey);
       layeredFiles.delete(layerKey);
@@ -1662,11 +1664,38 @@ function orphanProgramParams(
  * suffix (appended, so relative imports still resolve from the real
  * directory) and are layered under that name - see layerFileContents.
  */
-function toApiFacingFileName(fileName: string) {
+function toApiFacingFileName(fileName: string, blockName?: string) {
+  if (blockName !== undefined) {
+    const extension = /\.tsx?$/.exec(fileName)?.[0] ?? '.ts';
+    return `${fileName.replace(/\.tsx?$/, '')}.${blockName}${extension}`;
+  }
   return constants.tsTsxJsJsxRegex.test(fileName) ||
     constants.jsonRegex.test(fileName)
     ? fileName
     : `${fileName}.ts`;
+}
+
+/**
+ * vue-loader sends each block of a `.vue` file through the loaders as a
+ * request for that same file (`App.vue?vue&type=template&ts=true`), and a
+ * template compiled to TypeScript arrives here as well as the script. Under
+ * one name, whichever is compiled last would be what an import of the file
+ * resolves to, and the template has no default export. So the script keeps
+ * the file's name and any other block gets a name of its own.
+ */
+function getVueBlockName(resourceQuery: string): string | undefined {
+  if (!/[?&]vue(&|=|$)/.test(resourceQuery)) {
+    return undefined;
+  }
+  const query = new URLSearchParams(resourceQuery.slice(1));
+  const type = query.get('type');
+  if (type === null || type === 'script') {
+    return undefined;
+  }
+  const index = query.get('index');
+  return [type, ...(index === null ? [] : [index])]
+    .join('.')
+    .replace(/[^\w.-]/g, '_');
 }
 
 function getOutputAndSourceMapFromTypeScriptEmit(emitResult: EmitOutput) {
@@ -1687,7 +1716,6 @@ function getOutputAndSourceMapFromTypeScriptEmit(emitResult: EmitOutput) {
 function registerTypeScriptDependencies(
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   program: Program,
-  fileName: string,
   apiFileName: string,
   projectKey: string,
   projectId: string,
@@ -1695,12 +1723,16 @@ function registerTypeScriptDependencies(
   instance: TSInstance,
 ) {
   loaderContext.clearDependencies();
-  loaderContext.addDependency(fileName);
+  // Not `fileName`: with a suffix appended it names no file, and the module
+  // would no longer be rebuilt when its own file changes.
+  loaderContext.addDependency(path.normalize(loaderContext.resourcePath));
 
   // Tracked so their versions can go into buildMeta below.
   const dependencies: string[] = [];
   const addDependency = (dependencyFileName: string) => {
-    loaderContext.addDependency(dependencyFileName);
+    loaderContext.addDependency(
+      toWatchableFileName(instance, dependencyFileName),
+    );
     dependencies.push(dependencyFileName);
   };
 
@@ -2191,7 +2223,9 @@ export function recheckAllTransitiveDependants(
     }
     // No loader call ever registers an unbundled file with webpack's
     // watcher, so its edits would otherwise never trigger a rebuild.
-    compilation.fileDependencies.add(path.normalize(projectFileName));
+    compilation.fileDependencies.add(
+      toWatchableFileName(instance, path.normalize(projectFileName)),
+    );
     const comparableFileName = toComparablePath(
       instance.resolvedFilePathCache,
       projectFileName,
@@ -2544,6 +2578,19 @@ function findTransitiveDependants(
   }
 
   return dependants;
+}
+
+/**
+ * The file webpack should watch for `fileName`. A layer's own name can be one
+ * that only TypeScript knows (see toApiFacingFileName): watched, it is
+ * reported as removed on the next rebuild, and TypeScript told to forget it.
+ */
+function toWatchableFileName(instance: TSInstance, fileName: string): string {
+  return (
+    instance.typeScriptApiInstance.layeredFiles.get(
+      instance.resolvedFilePathCache(fileName),
+    )?.resourcePath ?? fileName
+  );
 }
 
 function toForwardSlashPath(fileName: string): string {
