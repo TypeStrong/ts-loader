@@ -36,6 +36,7 @@ import type {
   TypeScriptInstance,
   TSInstance,
   ResolvedFilePathCache,
+  FilePath,
 } from './types';
 import { isWebpack5 } from './loaderUtils';
 
@@ -74,7 +75,7 @@ export function createTypeScriptInstance(
     primaryProjectOpened: false,
     pendingInvalidation: true,
     directImportsCache: new Map(),
-    filesWithUnresolvedImports: new Set(),
+    filesWithMissingImports: new Set(),
     layerOnlyFileAdded: false,
     projectFileNamesCache: new Map(),
     sourceFileNamesCache: new Map(),
@@ -374,6 +375,12 @@ export function getTypeScriptEmit(
     ...emitResult.diagnostics,
     ...program.getSemanticDiagnostics(apiFileName),
   ]);
+
+  recordMissingImports(
+    typeScriptInstance,
+    instance.resolvedFilePathCache(apiFileName),
+    perFileDiagnostics,
+  );
 
   const { outputText, sourceMapText } =
     getOutputAndSourceMapFromTypeScriptEmit(emitResult);
@@ -1964,21 +1971,11 @@ function getDirectResolvedImports(
     resolutionRequests.length > 0 ? api.batch(...resolutionRequests) : [];
 
   const resolvedImports = fileNames.map((): string[] => []);
-  const { filesWithUnresolvedImports } = typeScriptInstance;
-  for (const fileName of fileNames) {
-    filesWithUnresolvedImports.delete(resolvedFilePathCache(fileName));
-  }
   resolvedModules.forEach((resolvedModule, requestIndex) => {
+    if (!resolvedModule || resolvedModule.isExternalLibraryImport) {
+      return;
+    }
     const fileIndex = importingFileIndexes[requestIndex];
-    if (!resolvedModule) {
-      filesWithUnresolvedImports.add(
-        resolvedFilePathCache(fileNames[fileIndex]),
-      );
-      return;
-    }
-    if (resolvedModule.isExternalLibraryImport) {
-      return;
-    }
     const comparableResolvedFileName = toComparablePath(
       resolvedFilePathCache,
       resolvedModule.resolvedFileName,
@@ -2237,6 +2234,11 @@ export function recheckAllTransitiveDependants(
       ...program.getSyntacticDiagnostics(fileName),
       ...program.getSemanticDiagnostics(fileName),
     ]);
+    recordMissingImports(
+      typeScriptInstance,
+      instance.resolvedFilePathCache(fileName),
+      diagnostics,
+    );
 
     const fileModule = modulesByFile.get(
       instance.resolvedFilePathCache(fileName),
@@ -2321,10 +2323,10 @@ export function recheckAllTransitiveDependants(
 }
 
 /**
- * A file TypeScript can only get from ts-loader (a virtual module, a Vue
- * file's script) isn't there for an importer compiled before it, whose
- * import fails and so isn't in its import list. Dropping that list has the
- * importer found as a dependant of the new file, and checked again.
+ * A file TypeScript can only get from ts-loader (a virtual module) isn't
+ * there for an importer compiled before it, whose import fails and so isn't
+ * in its import list. Dropping that list has the importer found as a
+ * dependant of the new file, and checked again.
  */
 function forgetImportsNewFilesMaySatisfy(
   typeScriptInstance: TypeScriptInstance,
@@ -2333,8 +2335,32 @@ function forgetImportsNewFilesMaySatisfy(
     return;
   }
   typeScriptInstance.layerOnlyFileAdded = false;
-  for (const filePath of typeScriptInstance.filesWithUnresolvedImports) {
+  for (const filePath of typeScriptInstance.filesWithMissingImports) {
     typeScriptInstance.directImportsCache.delete(filePath);
+  }
+}
+
+/** TS2307 and TS2792: "Cannot find module". */
+const missingImportDiagnosticCodes = [2307, 2792];
+
+/**
+ * Only an import that was an error counts. One that an ambient declaration
+ * answers (`declare module '*.vue'`) has no file either, but checking its
+ * importer again would swap the declared type for the layered file's.
+ */
+function recordMissingImports(
+  typeScriptInstance: TypeScriptInstance,
+  filePath: FilePath,
+  diagnostics: readonly Diagnostic[],
+) {
+  if (
+    diagnostics.some(diagnostic =>
+      missingImportDiagnosticCodes.includes(diagnostic.code),
+    )
+  ) {
+    typeScriptInstance.filesWithMissingImports.add(filePath);
+  } else {
+    typeScriptInstance.filesWithMissingImports.delete(filePath);
   }
 }
 

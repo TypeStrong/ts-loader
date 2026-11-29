@@ -201,10 +201,11 @@ export interface TypeScriptInstance {
    */
   directImportsCache: Map<FilePath, readonly string[]>;
   /**
-   * The files whose `directImportsCache` entry lacks an import that didn't
-   * resolve - see forgetImportsNewFilesMaySatisfy.
+   * The files last checked with a "Cannot find module" error, whose
+   * `directImportsCache` entry so lacks that import - see
+   * forgetImportsNewFilesMaySatisfy.
    */
-  filesWithUnresolvedImports: Set<FilePath>;
+  filesWithMissingImports: Set<FilePath>;
   /**
    * A file that isn't on disk has been layered for the first time since the
    * last end-of-build recheck.
