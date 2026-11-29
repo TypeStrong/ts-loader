@@ -57,6 +57,8 @@ export function reportTypeScriptErrors(
 export function reportPendingTypeScriptDiagnostics(
   instance: TSInstance,
   compilation: webpack.Compilation,
+  // See getUnrequestedBlocks.
+  unrequestedBlocks: ReadonlySet<FilePath>,
 ) {
   if (instance.pendingDiagnostics.size === 0) {
     return;
@@ -70,10 +72,17 @@ export function reportPendingTypeScriptDiagnostics(
     removeCompilationTSLoaderErrors(compilation, instance);
   }
 
-  for (const { fileName, errors } of instance.pendingDiagnostics.values()) {
-    const associatedModules = modulesByFile.get(
-      instance.resolvedFilePathCache(fileName),
-    );
+  const { layeredFiles } = instance.typeScriptApiInstance;
+  for (const [filePath, { fileName, errors }] of instance.pendingDiagnostics) {
+    if (unrequestedBlocks.has(filePath)) {
+      continue;
+    }
+    // A block shares `fileName` with its file's script, whose errors on the
+    // module it would replace: its own go on the compilation only.
+    const associatedModules =
+      layeredFiles.get(filePath)?.block === undefined
+        ? modulesByFile.get(instance.resolvedFilePathCache(fileName))
+        : undefined;
 
     if (associatedModules === undefined) {
       compilation.errors.push(...errors);

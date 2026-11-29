@@ -1,0 +1,10 @@
+asset bundle.js 5.77 KiB [emitted] (name: main)
+asset component.vue.d.ts 74 bytes [emitted]
+asset app.d.ts 35 bytes [emitted]
+runtime modules 670 bytes 3 modules
+cacheable modules 812 bytes
+  ./app.ts 353 bytes [built] [code generated]
+  ./component.vue 168 bytes [built] [code generated]
+  ./component.vue?vue&type=script&lang=ts 147 bytes [built] [code generated]
+  ./component.vue?vue&type=template&ts=true 144 bytes [built] [code generated]
+webpack compiled successfully
