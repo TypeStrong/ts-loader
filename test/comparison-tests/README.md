@@ -54,6 +54,12 @@ If you would like to regenerate a single test then combine `--save-output` with
 
 **When doing this, do make sure you get the casing of the name of the test right.  If you get it wrong you'll spend a long time wondering why tests are failing...**
 
+`npm run comparison-tests` starts by running `git clean -xfd test/comparison-tests`, which deletes every file there that git doesn't know about. Stage a new test's files with `git add` before you run it, or they are gone before the test starts.
+
+## Generated test files
+
+A test whose files would be too large to commit can generate them. The harness copies the test's directory to a staging directory (`/.test`) and loads `webpack.config.js` from that copy, so files the config writes beside itself (under `__dirname`) land in the copy and are there before webpack runs. See `manyImports`, which writes 420 files with 142,800 imports between them.
+
 ## Watch Specific Tests
 
 The test harness additionally supports tests which exercise watch mode, since that is such an integral part of webpack. Watch mode tests are just the as standard comparison tests.  However, after the initial compilation and comparison, a series of "patches" are applied and tested. 
