@@ -129,8 +129,12 @@ export interface FileLayer {
   resourcePath: string;
   /** Whether webpack's file system had `resourcePath` as a file when it was compiled. */
   wasFile: boolean;
-  /** A part of `resourcePath` other than its script - see getVueBlockName. */
-  isBlock: boolean;
+  /**
+   * Set for a part of `resourcePath` other than its script - see
+   * getVueBlockName. `displayFileName` is the name its errors are shown
+   * under, which is the script's.
+   */
+  block: { name: string; displayFileName: string } | undefined;
 }
 
 export interface TypeScriptInstance {

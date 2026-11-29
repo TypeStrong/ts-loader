@@ -294,6 +294,7 @@ export function getTypeScriptEmit(
     return getTranspileOnlyEmit(
       fileName,
       apiFileName,
+      blockName !== undefined,
       contents,
       instance,
       loaderContext,
@@ -328,7 +329,9 @@ export function getTypeScriptEmit(
     instance.resolvedFilePathCache,
     apiFileName,
     path.normalize(loaderContext.resourcePath),
-    blockName !== undefined,
+    blockName === undefined
+      ? undefined
+      : { name: blockName, displayFileName: fileName },
     contents,
     forceSyntheticRoot,
     overriddenConfig,
@@ -451,6 +454,7 @@ export function getTypeScriptEmit(
 function getTranspileOnlyEmit(
   fileName: string,
   apiFileName: string,
+  isBlock: boolean,
   contents: string,
   instance: TSInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
@@ -518,7 +522,10 @@ function getTranspileOnlyEmit(
   // No type-check to wait for, so report immediately, matching classic.
   reportTypeScriptErrors(loaderContext, errors);
 
+  // A block is a part of a file whose script has the declarations, and
+  // would be emitted to the same path as them.
   if (
+    !isBlock &&
     (compilerOptions.declaration || compilerOptions.composite) &&
     compilerOptions.isolatedDeclarations
   ) {
@@ -1310,7 +1317,7 @@ function layerFileContents(
   resolvedFilePathCache: ResolvedFilePathCache,
   fileName: string,
   resourcePath: string,
-  isBlock: boolean,
+  block: FileLayer['block'],
   contents: string,
 ): Snapshot {
   const layerKey = resolvedFilePathCache(fileName);
@@ -1318,7 +1325,7 @@ function layerFileContents(
     fileName,
     contents,
     resourcePath,
-    isBlock,
+    block,
     // Only a file that was there can be seen to have gone.
     wasFile: typeScriptInstance.inputFiles.isFile(resourcePath) === true,
   };
@@ -1602,7 +1609,7 @@ function prepareSnapshotForFile(
   resolvedFilePathCache: ResolvedFilePathCache,
   fileName: string,
   resourcePath: string,
-  isBlock: boolean,
+  block: FileLayer['block'],
   contents: string,
   forceSyntheticRoot: boolean,
   overriddenConfig: ParsedCommandLine | undefined,
@@ -1614,7 +1621,7 @@ function prepareSnapshotForFile(
     resolvedFilePathCache,
     fileName,
     resourcePath,
-    isBlock,
+    block,
     contents,
   );
   if (overriddenConfig !== undefined) {
@@ -1864,9 +1871,11 @@ function registerTypeScriptDependencies(
   // Tracked so their versions can go into buildMeta below.
   const dependencies: string[] = [];
   const addDependency = (dependencyFileName: string) => {
-    loaderContext.addDependency(
-      toWatchableFileName(instance, dependencyFileName),
-    );
+    const watchableFileName = toWatchableFileName(instance, dependencyFileName);
+    if (watchableFileName === undefined) {
+      return;
+    }
+    loaderContext.addDependency(watchableFileName);
     dependencies.push(dependencyFileName);
   };
 
@@ -2194,6 +2203,7 @@ export function recheckAllTransitiveDependants(
   // For a build in which no file was compiled, and so nothing has looked.
   restartTypeScriptApiIfLayeredFileIsGone(instance);
   const typeScriptInstance = instance.typeScriptApiInstance;
+  forgetBlocksWithoutModule(instance, compilation);
   const changedFileNames = typeScriptInstance.changedFilesThisBuild;
   const watcherChangedFiles = typeScriptInstance.watcherChangedFiles;
   const hadSnapshot = typeScriptInstance.snapshot !== undefined;
@@ -2251,14 +2261,14 @@ export function recheckAllTransitiveDependants(
       { ensurePrograms: true },
     );
   }
-  // A file compiled before its import's layer was hidden was checked with
-  // the layer still there.
-  const hiddenLayerPaths = [...typeScriptInstance.hiddenLayerPaths];
-  typeScriptInstance.hiddenLayerPaths.clear();
   const overriddenConfig = getOverriddenConfig(typeScriptInstance);
   if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
     return;
   }
+  // A file compiled before its import's layer was hidden was checked with
+  // the layer still there.
+  const hiddenLayerPaths = [...typeScriptInstance.hiddenLayerPaths];
+  typeScriptInstance.hiddenLayerPaths.clear();
   if (
     typeScriptInstance.orphanProgram === undefined &&
     (overriddenConfig !== undefined ||
@@ -2381,9 +2391,13 @@ export function recheckAllTransitiveDependants(
     }
     // No loader call ever registers an unbundled file with webpack's
     // watcher, so its edits would otherwise never trigger a rebuild.
-    compilation.fileDependencies.add(
-      toWatchableFileName(instance, path.normalize(projectFileName)),
+    const watchableFileName = toWatchableFileName(
+      instance,
+      path.normalize(projectFileName),
     );
+    if (watchableFileName !== undefined) {
+      compilation.fileDependencies.add(watchableFileName);
+    }
     const comparableFileName = toComparablePath(
       instance.resolvedFilePathCache,
       projectFileName,
@@ -2435,17 +2449,28 @@ export function recheckAllTransitiveDependants(
     const fileModule = modulesByFile.get(
       instance.resolvedFilePathCache(fileName),
     )?.[0];
+    // As its compile reports them: its own name is one nobody can open.
+    const blockFileName = typeScriptInstance.layeredFiles.get(
+      instance.resolvedFilePathCache(fileName),
+    )?.block?.displayFileName;
 
     const errors = filterDiagnosticsForReporting(
       instance,
       context,
       diagnostics,
     ).map(diagnostic =>
-      buildTypeScriptError(instance, diagnostic, context, fileModule),
+      buildTypeScriptError(
+        instance,
+        diagnostic,
+        context,
+        fileModule,
+        '',
+        blockFileName,
+      ),
     );
 
     instance.pendingDiagnostics.set(instance.resolvedFilePathCache(fileName), {
-      fileName,
+      fileName: blockFileName ?? fileName,
       errors,
     });
   }
@@ -2479,7 +2504,7 @@ export function recheckAllTransitiveDependants(
         // A block is a part of a file whose script has the declarations.
         !typeScriptInstance.layeredFiles.get(
           instance.resolvedFilePathCache(projectFileName),
-        )?.isBlock &&
+        )?.block &&
         (comparableChangedFileNames.has(comparableFileName) ||
           filesToCheck.has(comparableFileName) ||
           !instance.pendingDeclarationFiles.has(
@@ -2515,6 +2540,59 @@ export function recheckAllTransitiveDependants(
         pendingByFile.delete(filePath);
       }
     }
+  }
+}
+
+/**
+ * A block is only compiled while its file has it: a `.vue` file that loses
+ * its template stops asking for one, and nothing says so. Its layer, and the
+ * errors in it, would stay for the rest of the watch. So a block that no
+ * module of the build is a request for goes the way of a removed file's.
+ */
+function forgetBlocksWithoutModule(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+) {
+  const typeScriptInstance = instance.typeScriptApiInstance;
+  const { fileLayers, unsentFileLayers, layeredFiles, orphanRootFileNames } =
+    typeScriptInstance;
+  const blockLayers = [...layeredFiles].filter(
+    ([, layeredFile]) => layeredFile.block !== undefined,
+  );
+  if (blockLayers.length === 0) {
+    return;
+  }
+  const requestedBlocks = new Set<string>();
+  compilation.modules.forEach(module => {
+    const { resource } = module as webpack.NormalModule;
+    const queryStart = resource === undefined ? -1 : resource.indexOf('?');
+    if (queryStart === -1) {
+      return;
+    }
+    const blockName = getVueBlockName(resource.slice(queryStart));
+    if (blockName !== undefined) {
+      requestedBlocks.add(
+        `${instance.resolvedFilePathCache(resource.slice(0, queryStart))}?${blockName}`,
+      );
+    }
+  });
+  for (const [layerKey, layeredFile] of blockLayers) {
+    if (
+      requestedBlocks.has(
+        `${instance.resolvedFilePathCache(layeredFile.resourcePath)}?${layeredFile.block!.name}`,
+      )
+    ) {
+      continue;
+    }
+    fileLayers.delete(layerKey);
+    unsentFileLayers.delete(layerKey);
+    layeredFiles.delete(layerKey);
+    orphanRootFileNames.delete(layerKey);
+    typeScriptInstance.unsentRemovedLayerPaths.add(
+      path.resolve(layeredFile.fileName),
+    );
+    instance.pendingDiagnostics.delete(layerKey);
+    instance.pendingDeclarationFiles.delete(layerKey);
   }
 }
 
@@ -2746,13 +2824,26 @@ function findTransitiveDependants(
  * The file webpack should watch for `fileName`. A layer's own name can be one
  * that only TypeScript knows (see toApiFacingFileName): watched, it is
  * reported as removed on the next rebuild, and TypeScript told to forget it.
+ *
+ * `undefined` for the name of a layer whose file has been removed, which an
+ * import still resolves to until the layer is hidden (see layerUnsentFiles):
+ * there is nothing to watch.
  */
-function toWatchableFileName(instance: TSInstance, fileName: string): string {
-  return (
-    instance.typeScriptApiInstance.layeredFiles.get(
-      instance.resolvedFilePathCache(fileName),
-    )?.resourcePath ?? fileName
+function toWatchableFileName(
+  instance: TSInstance,
+  fileName: string,
+): string | undefined {
+  const { layeredFiles, unsentRemovedLayerPaths } =
+    instance.typeScriptApiInstance;
+  const layeredFile = layeredFiles.get(
+    instance.resolvedFilePathCache(fileName),
   );
+  if (layeredFile !== undefined) {
+    return layeredFile.resourcePath;
+  }
+  return unsentRemovedLayerPaths.has(path.resolve(fileName))
+    ? undefined
+    : fileName;
 }
 
 function toForwardSlashPath(fileName: string): string {
