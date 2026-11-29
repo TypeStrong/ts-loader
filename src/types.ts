@@ -1,5 +1,6 @@
 import type { Colors } from './colors';
 import type {
+  all,
   API,
   Diagnostic,
   ParsedCommandLine,
@@ -156,6 +157,8 @@ export interface FileLayer {
 
 export interface TypeScriptInstance {
   api: API;
+  /** The API's own: makes one request of several, for `api.batch`. */
+  all: typeof all;
   createFileSystemLayer: CreateFileSystemLayer;
   resolvedFilePathCache: ResolvedFilePathCache;
   /** Real-cased, as given to the API - not a canonical key (see FilePath). */

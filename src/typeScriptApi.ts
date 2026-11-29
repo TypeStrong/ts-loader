@@ -7,6 +7,7 @@ import type {
   AnyAPIRequestGenerator,
   API,
   APIOptions,
+  APIRequestGenerator,
   CompilerOptions,
   CreateSnapshotParams,
   Diagnostic,
@@ -15,6 +16,7 @@ import type {
   ParsedCommandLine,
   Program,
   Project,
+  ResolvedModule,
   Snapshot,
   SyntheticProjectId,
 } from 'typescript/sync';
@@ -45,6 +47,7 @@ import { isWebpack5, toForwardSlashPath } from './loaderUtils';
 
 interface TypeScriptApiModule {
   API: new (options?: APIOptions) => API;
+  all: TypeScriptInstance['all'];
   createFileSystemLayer: CreateFileSystemLayer;
 }
 
@@ -64,6 +67,7 @@ export function createTypeScriptInstance(
 
   return {
     api,
+    all: typeScriptApiModule.all,
     createFileSystemLayer: typeScriptApiModule.createFileSystemLayer,
     resolvedFilePathCache,
     configFilePath: path.resolve(configFilePath),
@@ -373,12 +377,17 @@ export function getTypeScriptEmit(
     );
   }
 
-  const [syntacticDiagnostics, emitResult, semanticDiagnostics] =
-    typeScriptInstance.api.batch(
-      program.getSyntacticDiagnostics.gen(apiFileName),
-      program.getJavaScriptEmit.gen([apiFileName]),
-      program.getSemanticDiagnostics.gen(apiFileName),
-    );
+  const [
+    syntacticDiagnostics,
+    emitResult,
+    semanticDiagnostics,
+    resolvedModules,
+  ] = typeScriptInstance.api.batch(
+    program.getSyntacticDiagnostics.gen(apiFileName),
+    program.getJavaScriptEmit.gen([apiFileName]),
+    program.getSemanticDiagnostics.gen(apiFileName),
+    resolveImports(typeScriptInstance, program, apiFileName),
+  );
   const diagnostics = [
     ...syntacticDiagnostics,
     ...emitResult.diagnostics,
@@ -403,6 +412,7 @@ export function getTypeScriptEmit(
     loaderContext,
     program,
     apiFileName,
+    resolvedModules,
     // Keys the per-project cache - see getProjectFiles.
     syntheticProgramId ?? configFilePath,
     configFileNames,
@@ -711,9 +721,12 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
   // Loaded here, not by a top-level import: on a Node.js or TypeScript that
   // can't load them, that would fail before the errors below could explain.
   try {
-    const { API } = require(specifier) as Partial<TypeScriptApiModule>;
+    const { API, all } = require(specifier) as Partial<TypeScriptApiModule>;
     if (typeof API !== 'function') {
       throw new Error('it has no "API" export.');
+    }
+    if (typeof all !== 'function') {
+      throw new Error('it has no "all" export.');
     }
     specifier = `${compilerPackage}/fs`;
     const { createFileSystemLayer } = require(
@@ -722,7 +735,7 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     if (typeof createFileSystemLayer !== 'function') {
       throw new Error('it has no "createFileSystemLayer" export.');
     }
-    return { API, createFileSystemLayer };
+    return { API, all, createFileSystemLayer };
   } catch (error) {
     const loadError = `Could not load the TypeScript API from "${specifier}": ${
       error instanceof Error ? error.message : String(error)
@@ -1781,6 +1794,7 @@ function registerTypeScriptDependencies(
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   program: Program,
   apiFileName: string,
+  resolvedModules: readonly (ResolvedModule | undefined)[],
   projectKey: string,
   configFileNames: readonly string[],
   instance: TSInstance,
@@ -1825,8 +1839,8 @@ function registerTypeScriptDependencies(
   if (!instance.loaderOptions.transpileOnly) {
     registerResolvedImportDependencies(
       typeScriptInstance,
-      program,
       apiFileName,
+      resolvedModules,
       getSourceFileNames(typeScriptInstance, program).comparableFileNames,
       addDependency,
     );
@@ -1958,19 +1972,20 @@ function getDependencyVersionTag(
  * import is erased before webpack sees it, so this is the only thing that
  * rebuilds `fileName` when such a file changes.
  *
- * Always computed fresh, since `fileName` may have just been edited.
+ * `resolvedModules` come with the file's compile, since `fileName` may have
+ * just been edited.
  */
 function registerResolvedImportDependencies(
   typeScriptInstance: TypeScriptInstance,
-  program: Program,
   fileName: string,
+  resolvedModules: readonly (ResolvedModule | undefined)[],
   comparableSourceFileNames: ReadonlySet<string>,
   addDependency: (dependencyFileName: string) => void,
 ) {
-  const [resolvedImports] = getDirectResolvedImports(
+  const resolvedImports = toProjectImports(
     typeScriptInstance,
-    program,
-    [fileName],
+    fileName,
+    resolvedModules,
     comparableSourceFileNames,
   );
   typeScriptInstance.directImportsCache.set(
@@ -2022,10 +2037,7 @@ function getCachedDirectResolvedImports(
 }
 
 /**
- * The other project files each of `fileNames` imports (OS-native names), as
- * resolved by the program - so `paths`, `baseUrl`, package `exports` etc.
- * count. Unresolved imports and ones outside the project (e.g.
- * node_modules) are left out (see the aliasResolution test).
+ * The other project files each of `fileNames` imports - see toProjectImports.
  */
 function getDirectResolvedImports(
   typeScriptInstance: TypeScriptInstance,
@@ -2033,45 +2045,73 @@ function getDirectResolvedImports(
   fileNames: readonly string[],
   comparableSourceFileNames: ReadonlySet<string>,
 ): string[][] {
-  const { api } = typeScriptInstance;
-  const sourceFiles = batchInChunks(
-    api,
-    fileNames.map(fileName => program.getSourceFile.gen(fileName)),
+  const resolvedModules = batchInChunks(
+    typeScriptInstance.api,
+    fileNames.map(fileName =>
+      resolveImports(typeScriptInstance, program, fileName),
+    ),
   );
+  return fileNames.map((fileName, index) =>
+    toProjectImports(
+      typeScriptInstance,
+      fileName,
+      resolvedModules[index],
+      comparableSourceFileNames,
+    ),
+  );
+}
 
-  const importingFileIndexes: number[] = [];
-  const resolutionRequests = sourceFiles.flatMap((sourceFile, index) =>
-    (sourceFile?.imports ?? []).map(specifierNode => {
-      importingFileIndexes.push(index);
-      return program.getResolvedModuleFromModuleSpecifier.gen(
+/**
+ * What each import of `fileName` resolves to in the program - so `paths`,
+ * `baseUrl`, package `exports` etc. count - as one request for `api.batch`.
+ * Beside a file's other requests it costs no round trip of its own, once the
+ * API has sent the file's syntax tree.
+ */
+function* resolveImports(
+  { all }: TypeScriptInstance,
+  program: Program,
+  fileName: string,
+): APIRequestGenerator<(ResolvedModule | undefined)[]> {
+  const sourceFile = yield* program.getSourceFile.gen(fileName);
+  return yield* all(
+    ...(sourceFile?.imports ?? []).map(specifierNode =>
+      program.getResolvedModuleFromModuleSpecifier.gen(
         specifierNode as StringLiteralLikeNode,
-        fileNames[index],
-      );
-    }),
+        fileName,
+      ),
+    ),
   );
-  const resolvedModules = batchInChunks(api, resolutionRequests);
+}
 
-  const resolvedImports = fileNames.map((): string[] => []);
-  resolvedModules.forEach((resolvedModule, requestIndex) => {
+/**
+ * The other project files among what `fileName`'s imports resolve to
+ * (OS-native names). Unresolved imports and ones outside the project (e.g.
+ * node_modules) are left out (see the aliasResolution test).
+ */
+function toProjectImports(
+  typeScriptInstance: TypeScriptInstance,
+  fileName: string,
+  resolvedModules: readonly (ResolvedModule | undefined)[],
+  comparableSourceFileNames: ReadonlySet<string>,
+): string[] {
+  const comparableFileName = toComparablePath(typeScriptInstance, fileName);
+  const projectImports: string[] = [];
+  for (const resolvedModule of resolvedModules) {
     if (!resolvedModule || resolvedModule.isExternalLibraryImport) {
-      return;
+      continue;
     }
-    const fileIndex = importingFileIndexes[requestIndex];
     const comparableResolvedFileName = toComparablePath(
       typeScriptInstance,
       resolvedModule.resolvedFileName,
     );
     if (
       comparableSourceFileNames.has(comparableResolvedFileName) &&
-      comparableResolvedFileName !==
-        toComparablePath(typeScriptInstance, fileNames[fileIndex])
+      comparableResolvedFileName !== comparableFileName
     ) {
-      resolvedImports[fileIndex].push(
-        path.normalize(resolvedModule.resolvedFileName),
-      );
+      projectImports.push(path.normalize(resolvedModule.resolvedFileName));
     }
-  });
-  return resolvedImports;
+  }
+  return projectImports;
 }
 
 /**
@@ -2387,7 +2427,7 @@ export function recheckAllTransitiveDependants(
 /**
  * `api.batch` in requests of a bounded size, which bounds their responses
  * too. `batch` takes its requests as arguments, and Node.js can't pass much
- * over 100,000 of those: a large project has more imports than that.
+ * over 100,000 of those.
  */
 function batchInChunks<Request extends AnyAPIRequestGenerator>(
   api: API,
