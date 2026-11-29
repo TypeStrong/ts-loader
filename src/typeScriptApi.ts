@@ -4,12 +4,14 @@ import { EOL } from 'os';
 import * as path from 'path';
 import type * as webpack from 'webpack';
 import type {
+  AnyAPIRequestGenerator,
   API,
   APIOptions,
   CompilerOptions,
   CreateSnapshotParams,
   Diagnostic,
   EmitOutput,
+  ExecutedGeneratorsResults,
   ParsedCommandLine,
   Program,
   Project,
@@ -1853,9 +1855,9 @@ function registerTypeScriptDependencies(
 
 /**
  * A project's source files, without default-lib and external-library files.
- * Classifying a file costs two API round trips, so the result is kept per
- * project for as long as the program's file list has the same names in it:
- * content-only edits leave it unchanged, adding or removing a file doesn't.
+ * Kept per project for as long as the program's file list has the same names
+ * in it: content-only edits leave it unchanged, adding or removing a file
+ * doesn't.
  */
 function getProjectFiles(
   typeScriptInstance: TypeScriptInstance,
@@ -1874,12 +1876,20 @@ function getProjectFiles(
     return cached;
   }
 
-  const fileNames = sourceFileNames.fileNames.filter(fileName => {
-    const sourceFile = program.getSourceFile(fileName);
+  // From the files' metadata, not `getSourceFile`: that sends each file's
+  // syntax tree, which nothing needs of a default-lib or node_modules file.
+  const metadata = batchInChunks(
+    typeScriptInstance.api,
+    sourceFileNames.fileNames.map(fileName =>
+      program.getSourceFileMetadata.gen(fileName),
+    ),
+  );
+  const fileNames = sourceFileNames.fileNames.filter((_fileName, index) => {
+    const fileMetadata = metadata[index];
     return (
-      sourceFile &&
-      !program.isSourceFileDefaultLibrary(sourceFile) &&
-      !program.isSourceFileFromExternalLibrary(sourceFile)
+      fileMetadata !== undefined &&
+      !fileMetadata.isDefaultLibrary &&
+      !fileMetadata.isFromExternalLibrary
     );
   });
   const projectFiles: ProjectFiles = {
@@ -2024,8 +2034,9 @@ function getDirectResolvedImports(
   comparableSourceFileNames: ReadonlySet<string>,
 ): string[][] {
   const { api } = typeScriptInstance;
-  const sourceFiles = api.batch(
-    ...fileNames.map(fileName => program.getSourceFile.gen(fileName)),
+  const sourceFiles = batchInChunks(
+    api,
+    fileNames.map(fileName => program.getSourceFile.gen(fileName)),
   );
 
   const importingFileIndexes: number[] = [];
@@ -2038,8 +2049,7 @@ function getDirectResolvedImports(
       );
     }),
   );
-  const resolvedModules =
-    resolutionRequests.length > 0 ? api.batch(...resolutionRequests) : [];
+  const resolvedModules = batchInChunks(api, resolutionRequests);
 
   const resolvedImports = fileNames.map((): string[] => []);
   resolvedModules.forEach((resolvedModule, requestIndex) => {
@@ -2280,40 +2290,39 @@ export function recheckAllTransitiveDependants(
   const getProgram = (comparableFileName: string) =>
     primaryFileNames.has(comparableFileName) ? primaryProgram : graphProgram;
 
-  const checks = [...filesToCheck].map(([comparableFileName, fileName]) => ({
-    fileName,
-    program: getProgram(comparableFileName),
-  }));
-  for (const chunk of toChunks(checks)) {
-    const chunkDiagnostics = typeScriptInstance.api.batch(
-      ...chunk.flatMap(({ fileName, program }) => [
+  const fileNamesToCheck = [...filesToCheck.values()];
+  const fileDiagnostics = batchInChunks(
+    typeScriptInstance.api,
+    [...filesToCheck].flatMap(([comparableFileName, fileName]) => {
+      const program = getProgram(comparableFileName);
+      return [
         program.getSyntacticDiagnostics.gen(fileName),
         program.getSemanticDiagnostics.gen(fileName),
-      ]),
-    );
-    chunk.forEach(({ fileName }, index) => {
-      const diagnostics = [
-        ...chunkDiagnostics[2 * index],
-        ...chunkDiagnostics[2 * index + 1],
       ];
-      const filePath = resolvedFilePathCache(fileName);
-      recordMissingImports(typeScriptInstance, filePath, diagnostics);
+    }),
+  );
+  fileNamesToCheck.forEach((fileName, index) => {
+    const diagnostics = [
+      ...fileDiagnostics[2 * index],
+      ...fileDiagnostics[2 * index + 1],
+    ];
+    const filePath = resolvedFilePathCache(fileName);
+    recordMissingImports(typeScriptInstance, filePath, diagnostics);
 
-      // As its compile reports them: its own name is one nobody can open.
-      const blockFileName = layeredFiles.get(filePath)?.block?.displayFileName;
+    // As its compile reports them: its own name is one nobody can open.
+    const blockFileName = layeredFiles.get(filePath)?.block?.displayFileName;
 
-      instance.pendingDiagnostics.set(filePath, {
-        fileName: blockFileName ?? fileName,
-        errors: buildTypeScriptErrors(
-          instance,
-          diagnostics,
-          context,
-          modulesByFile.get(filePath)?.[0],
-          { displayFileName: blockFileName },
-        ),
-      });
+    instance.pendingDiagnostics.set(filePath, {
+      fileName: blockFileName ?? fileName,
+      errors: buildTypeScriptErrors(
+        instance,
+        diagnostics,
+        context,
+        modulesByFile.get(filePath)?.[0],
+        { displayFileName: blockFileName },
+      ),
     });
-  }
+  });
 
   const compilerOptions = graphProgram.getCompilerOptions();
   // Recorded declarations were emitted with the options of the time; a
@@ -2375,13 +2384,21 @@ export function recheckAllTransitiveDependants(
   }
 }
 
-/** Bounds the size of a batched request and of its response. */
-function toChunks<T>(items: readonly T[], size = 1000): T[][] {
-  const chunks: T[][] = [];
-  for (let start = 0; start < items.length; start += size) {
-    chunks.push(items.slice(start, start + size));
+/**
+ * `api.batch` in requests of a bounded size, which bounds their responses
+ * too. `batch` takes its requests as arguments, and Node.js can't pass much
+ * over 100,000 of those: a large project has more imports than that.
+ */
+function batchInChunks<Request extends AnyAPIRequestGenerator>(
+  api: API,
+  requests: readonly Request[],
+  chunkSize = 1000,
+): ExecutedGeneratorsResults<Request[]> {
+  const results: unknown[] = [];
+  for (let start = 0; start < requests.length; start += chunkSize) {
+    results.push(...api.batch(...requests.slice(start, start + chunkSize)));
   }
-  return chunks;
+  return results as ExecutedGeneratorsResults<Request[]>;
 }
 
 /**
@@ -2695,20 +2712,19 @@ function recordDeclarationFiles(
   program: Program,
   fileNames: readonly string[],
 ) {
-  for (const chunk of toChunks(fileNames)) {
-    const declarationEmits = instance.typeScriptApiInstance.api.batch(
-      ...chunk.map(fileName => program.getDeclarationEmit.gen([fileName])),
+  const declarationEmits = batchInChunks(
+    instance.typeScriptApiInstance.api,
+    fileNames.map(fileName => program.getDeclarationEmit.gen([fileName])),
+  );
+  fileNames.forEach((fileName, index) => {
+    instance.pendingDeclarationFiles.set(
+      instance.resolvedFilePathCache(fileName),
+      [...declarationEmits[index].outputFiles].map(
+        ([declarationFileName, declarationOutputFile]) => ({
+          fileName: declarationFileName,
+          text: declarationOutputFile.text,
+        }),
+      ),
     );
-    chunk.forEach((fileName, index) => {
-      instance.pendingDeclarationFiles.set(
-        instance.resolvedFilePathCache(fileName),
-        [...declarationEmits[index].outputFiles].map(
-          ([declarationFileName, declarationOutputFile]) => ({
-            fileName: declarationFileName,
-            text: declarationOutputFile.text,
-          }),
-        ),
-      );
-    });
-  }
+  });
 }
