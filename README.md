@@ -82,7 +82,7 @@ For a complete working setup, see [examples/simple](examples/simple/).
 - webpack: 4.x and 5.x
 - Node.js: 22.12+
 
-The test suite runs on every pull request on Linux, macOS and Windows, against TypeScript 7.1 and TypeScript@next, on Node.js 22, 24 and 26. If you find a problem the tests don't catch, please [open an issue](https://github.com/TypeStrong/ts-loader/issues), or better yet, send a PR with a test.
+The test suite runs on every pull request on Linux, macOS and Windows. The execution tests run against TypeScript 7.1 and TypeScript@next, on Node.js 22, 24 and 26, with webpack 4 and 5; the comparison tests run on Node.js 26 with webpack 5. If you find a problem the tests don't catch, please [open an issue](https://github.com/TypeStrong/ts-loader/issues), or better yet, send a PR with a test.
 
 ## Guides
 
