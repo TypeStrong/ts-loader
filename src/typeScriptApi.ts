@@ -25,10 +25,10 @@ import type { StringLiteralLikeNode } from 'typescript/ast';
 import * as constants from './constants';
 import {
   buildTypeScriptErrors,
-  determineModulesByFile,
   isRestoredModuleOfInstance,
   reportTypeScriptErrors,
 } from './diagnostics';
+import type { ErrorFileNames, ModulesByFile } from './diagnostics';
 import type {
   ConfigOverrides,
   CreateFileSystemLayer,
@@ -43,7 +43,12 @@ import type {
   ResolvedFilePathCache,
   FilePath,
 } from './types';
-import { isWebpack5, toForwardSlashPath } from './loaderUtils';
+import {
+  addConfigDependency,
+  getOrCreate,
+  toAssetPath,
+  toForwardSlashPath,
+} from './loaderUtils';
 
 interface TypeScriptApiModule {
   API: new (options?: APIOptions) => API;
@@ -180,6 +185,16 @@ function removeOrphanedOptions(
   return remaining;
 }
 
+/** The project's config as it's compiled with: overridden, if it is to be. */
+function parseProjectConfig(
+  typeScriptInstance: TypeScriptInstance,
+): ParsedCommandLine {
+  return (
+    getOverriddenConfig(typeScriptInstance) ??
+    typeScriptInstance.api.parseConfigFile(typeScriptInstance.configFilePath)
+  );
+}
+
 /** `undefined` unless `compilerOptions` or `context` is set. */
 function getOverriddenConfig(
   typeScriptInstance: TypeScriptInstance,
@@ -235,13 +250,19 @@ function restartTypeScriptApiIfLayeredFileIsGone(instance: TSInstance) {
   }
 }
 
+/** Returns whether it closed: `close()` throws once the process is gone. */
+export function closeTypeScriptApi({ api }: TypeScriptInstance): boolean {
+  try {
+    api.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function replaceTypeScriptApi(instance: TSInstance) {
   const previous = instance.typeScriptApiInstance;
-  try {
-    previous.api.close();
-  } catch {
-    // close() throws once the process is gone
-  }
+  closeTypeScriptApi(previous);
   // A dead process may be why a removal was never passed on.
   forgetRemovedFileLayers(previous, previous.pendingRemovedFiles);
   forgetMissingFileLayers(previous);
@@ -399,7 +420,7 @@ export function getTypeScriptEmit(
   // the primary project's, which are what can invalidate it.
   const configFileNames = getConfigFileNames(
     (syntheticProgramId
-      ? snapshot.getConfiguredProject(configFilePath)?.program
+      ? getPrimaryProgram(typeScriptInstance, snapshot)
       : undefined) ?? program,
   );
   typeScriptInstance.configFileNames = configFileNames;
@@ -423,13 +444,9 @@ export function getTypeScriptEmit(
     ),
     {
       fileName,
-      errors: buildTypeScriptErrors(
-        instance,
-        diagnostics,
-        loaderContext.context,
-        loaderContext._module,
-        { displayFileName: fileName },
-      ),
+      errors: buildLoaderErrors(instance, loaderContext, diagnostics, {
+        displayFileName: fileName,
+      }),
     },
   );
 
@@ -520,13 +537,25 @@ function reportFileErrors(
 ) {
   reportTypeScriptErrors(
     loaderContext,
-    buildTypeScriptErrors(
-      instance,
-      diagnostics,
-      loaderContext.context,
-      loaderContext._module,
-      { displayFileName: fileName },
-    ),
+    buildLoaderErrors(instance, loaderContext, diagnostics, {
+      displayFileName: fileName,
+    }),
+  );
+}
+
+/** A compiled file's diagnostics as webpack errors, for its module. */
+function buildLoaderErrors(
+  instance: TSInstance,
+  loaderContext: webpack.LoaderContext<LoaderOptions>,
+  diagnostics: readonly Diagnostic[],
+  names: ErrorFileNames,
+) {
+  return buildTypeScriptErrors(
+    instance,
+    diagnostics,
+    loaderContext.context,
+    loaderContext._module,
+    names,
   );
 }
 
@@ -537,16 +566,8 @@ function getTranspileConfig(
     typeScriptInstance.transpileConfig === undefined ||
     hasPendingChanges(typeScriptInstance)
   ) {
-    typeScriptInstance.transpileConfig =
-      typeScriptInstance.configOverrides === undefined
-        ? typeScriptInstance.api.parseConfigFile(
-            typeScriptInstance.configFilePath,
-          )
-        : parseConfigWithOverrides(
-            typeScriptInstance,
-            typeScriptInstance.configOverrides,
-          );
-    const config = typeScriptInstance.transpileConfig;
+    const config = parseProjectConfig(typeScriptInstance);
+    typeScriptInstance.transpileConfig = config;
     if (config.errors.length === 0) {
       // Match classic transpileOnly's empty program unless root files are
       // required for emit-path diagnostics such as TS5055 and TS6059.
@@ -612,13 +633,9 @@ function failWithConfigErrors(
 ): TypeScriptEmit {
   reportTypeScriptErrors(
     loaderContext,
-    buildTypeScriptErrors(
-      instance,
-      configFileParsingDiagnostics,
-      loaderContext.context,
-      loaderContext._module,
-      { fallbackFile: instance.typeScriptApiInstance.configFilePath },
-    ),
+    buildLoaderErrors(instance, loaderContext, configFileParsingDiagnostics, {
+      fallbackFile: instance.typeScriptApiInstance.configFilePath,
+    }),
   );
 
   return {
@@ -661,11 +678,9 @@ function emitTranspileOnlyDeclarationFile(
     return;
   }
 
-  const assetPath = toForwardSlashPath(
-    path.relative(
-      outputPath,
-      computeDeclarationFilePath(fileName, transpileOptions.compilerOptions),
-    ),
+  const assetPath = toAssetPath(
+    outputPath,
+    computeDeclarationFilePath(fileName, transpileOptions.compilerOptions),
   );
 
   loaderContext.emitFile(assetPath, outputText);
@@ -988,17 +1003,13 @@ function findNewlyIncludedFileNames(
     return [];
   }
   // With config overrides the config has been parsed for this build anyway.
-  const overriddenConfig = getOverriddenConfig(typeScriptInstance);
   if (
-    overriddenConfig === undefined &&
+    typeScriptInstance.configOverrides === undefined &&
     !haveProjectDirectoriesChanged(typeScriptInstance)
   ) {
     return [];
   }
-  return (
-    overriddenConfig ??
-    typeScriptInstance.api.parseConfigFile(typeScriptInstance.configFilePath)
-  ).fileNames.filter(
+  return parseProjectConfig(typeScriptInstance).fileNames.filter(
     fileName =>
       !knownFileNames.has(toComparablePath(typeScriptInstance, fileName)) &&
       // A `files` entry that doesn't exist can never join the program, and
@@ -1224,13 +1235,11 @@ function makeApiFacingFileNamesLookup(
     fileName,
     resourcePath,
   } of typeScriptInstance.layeredFiles.values()) {
-    const resourceKey = resolvedFilePathCache(resourcePath);
-    const fileNames = layerFileNames.get(resourceKey);
-    if (fileNames) {
-      fileNames.push(fileName);
-    } else {
-      layerFileNames.set(resourceKey, [fileName]);
-    }
+    getOrCreate(
+      layerFileNames,
+      resolvedFilePathCache(resourcePath),
+      () => [],
+    ).push(fileName);
   }
   return fileName => [
     ...new Set(
@@ -1468,20 +1477,34 @@ function snapshotHasContents(
   fileName: string,
   contents: string,
 ): boolean {
-  const { configFilePath, orphanProgram } = typeScriptInstance;
-  const primaryText = snapshot
-    .getConfiguredProject(configFilePath)
-    ?.program.getSourceFile(fileName)?.text;
+  const primaryText = getPrimaryProgram(
+    typeScriptInstance,
+    snapshot,
+  )?.getSourceFile(fileName)?.text;
   if (primaryText !== undefined && primaryText !== contents) {
     return false;
   }
-  const orphanText =
-    orphanProgram &&
-    snapshot.getProject(orphanProgram.id)?.program.getSourceFile(fileName)
-      ?.text;
+  const orphanText = getOrphanProgram(
+    typeScriptInstance,
+    snapshot,
+  )?.getSourceFile(fileName)?.text;
   return orphanText === undefined
     ? primaryText !== undefined
     : orphanText === contents;
+}
+
+function getPrimaryProgram(
+  { configFilePath }: TypeScriptInstance,
+  snapshot: Snapshot,
+): Program | undefined {
+  return snapshot.getConfiguredProject(configFilePath)?.program;
+}
+
+function getOrphanProgram(
+  { orphanProgram }: TypeScriptInstance,
+  snapshot: Snapshot,
+): Program | undefined {
+  return orphanProgram && snapshot.getProject(orphanProgram.id)?.program;
 }
 
 /**
@@ -1499,12 +1522,7 @@ interface ProgramInfo {
 const programInfos = new WeakMap<Program, ProgramInfo>();
 
 function getProgramInfo(program: Program): ProgramInfo {
-  let programInfo = programInfos.get(program);
-  if (programInfo === undefined) {
-    programInfo = {};
-    programInfos.set(program, programInfo);
-  }
-  return programInfo;
+  return getOrCreate(programInfos, program, (): ProgramInfo => ({}));
 }
 
 function getSourceFileNames(
@@ -1538,6 +1556,13 @@ function getConfigFileNames(program: Program): readonly string[] {
     program.getConfigFileNames());
 }
 
+/** The snapshot to compile a file from. */
+interface FileSnapshot {
+  snapshot: Snapshot;
+  /** Set if the file is compiled in the orphan program. */
+  syntheticProgramId?: SyntheticProjectId;
+}
+
 function prepareSnapshotForFile(
   typeScriptInstance: TypeScriptInstance,
   fileName: string,
@@ -1546,7 +1571,7 @@ function prepareSnapshotForFile(
   contents: string,
   forceSyntheticRoot: boolean,
   overriddenConfig: ParsedCommandLine | undefined,
-): { snapshot: Snapshot; syntheticProgramId?: SyntheticProjectId } {
+): FileSnapshot {
   // Layered first: a layered file appears in directory listings, so it can
   // change what the project's `include` globs match.
   const snapshot = layerFileContents(
@@ -1572,7 +1597,7 @@ function prepareSnapshotForFile(
 
   return ensureOrphanProgram(
     typeScriptInstance,
-    getPrimaryConfig(typeScriptInstance, overriddenConfig, primaryProject),
+    getPrimaryConfig(typeScriptInstance, primaryProject),
     fileName,
     forceSyntheticRoot,
   );
@@ -1581,13 +1606,12 @@ function prepareSnapshotForFile(
 /** The config the orphan program takes its roots and options from. */
 function getPrimaryConfig(
   typeScriptInstance: TypeScriptInstance,
-  overriddenConfig: ParsedCommandLine | undefined,
   primaryProject: Project | undefined,
 ): ParsedCommandLine {
   return (
-    overriddenConfig ??
+    getOverriddenConfig(typeScriptInstance) ??
     primaryProject?.parsedCommandLine ??
-    typeScriptInstance.api.parseConfigFile(typeScriptInstance.configFilePath)
+    parseProjectConfig(typeScriptInstance)
   );
 }
 
@@ -1605,13 +1629,14 @@ function ensureOrphanProgram(
   primaryConfig: ParsedCommandLine,
   fileName: string,
   forceRoot: boolean,
-): { snapshot: Snapshot; syntheticProgramId: SyntheticProjectId } {
+): Required<FileSnapshot> {
   const { orphanProgram, orphanRootFileNames } = typeScriptInstance;
   const canonicalFileName = typeScriptInstance.resolvedFilePathCache(fileName);
   if (orphanProgram) {
     const hasFile = (snapshot: Snapshot) =>
-      snapshot.getProject(orphanProgram.id)?.program.getSourceFile(fileName) !==
-      undefined;
+      getOrphanProgram(typeScriptInstance, snapshot)?.getSourceFile(
+        fileName,
+      ) !== undefined;
     const snapshot = typeScriptInstance.snapshot!;
     if (
       forceRoot ? orphanRootFileNames.has(canonicalFileName) : hasFile(snapshot)
@@ -1663,7 +1688,7 @@ function createOrphanProgram(
   typeScriptInstance: TypeScriptInstance,
   primaryConfig: ParsedCommandLine,
   fileName: string,
-): { snapshot: Snapshot; syntheticProgramId: SyntheticProjectId } {
+): Required<FileSnapshot> {
   const { params, configuration } = getOrphanProgramParams(
     typeScriptInstance,
     primaryConfig,
@@ -1687,7 +1712,7 @@ function reconfigureOrphanProgram(
   fileName: string,
   orphanProgram: SyntheticProgram,
   always = false,
-): { snapshot: Snapshot; syntheticProgramId: SyntheticProjectId } {
+): Required<FileSnapshot> {
   const { params, configuration } = getOrphanProgramParams(
     typeScriptInstance,
     primaryConfig,
@@ -1839,12 +1864,7 @@ function registerTypeScriptDependencies(
 
   for (const configFileName of configFileNames) {
     // Made native, for the same reason as above.
-    const normalizedConfigFileName = path.normalize(configFileName);
-    if (isWebpack5) {
-      loaderContext.addBuildDependency(normalizedConfigFileName);
-    } else {
-      loaderContext.addDependency(normalizedConfigFileName);
-    }
+    addConfigDependency(loaderContext, path.normalize(configFileName));
   }
 
   // A dependency can change this file's diagnostics without changing its
@@ -2126,6 +2146,7 @@ function toProjectImports(
 export function recheckAllTransitiveDependants(
   instance: TSInstance,
   compilation: webpack.Compilation,
+  getModulesByFile: () => ModulesByFile,
 ) {
   if (instance.loaderOptions.transpileOnly) {
     return;
@@ -2203,11 +2224,7 @@ export function recheckAllTransitiveDependants(
   // the layer still there.
   const hiddenLayerPaths = [...typeScriptInstance.hiddenLayerPaths];
   typeScriptInstance.hiddenLayerPaths.clear();
-  const primaryConfig = getPrimaryConfig(
-    typeScriptInstance,
-    overriddenConfig,
-    primaryProject,
-  );
+  const primaryConfig = getPrimaryConfig(typeScriptInstance, primaryProject);
   if (
     typeScriptInstance.orphanProgram === undefined &&
     (overriddenConfig !== undefined || orphanRootFileNames.size > 0)
@@ -2228,9 +2245,8 @@ export function recheckAllTransitiveDependants(
   }
   // `primaryProject` may belong to a snapshot that has been replaced since.
   const snapshot = typeScriptInstance.snapshot!;
-  const primaryProgram = snapshot.getConfiguredProject(configFilePath)!.program;
-  const orphanProjectProgram =
-    orphanProgram && snapshot.getProject(orphanProgram.id)?.program;
+  const primaryProgram = getPrimaryProgram(typeScriptInstance, snapshot)!;
+  const orphanProjectProgram = getOrphanProgram(typeScriptInstance, snapshot);
   // The orphan program also contains the whole primary project, so whenever
   // there is one it's the complete import graph to search.
   const graphProgram = orphanProjectProgram ?? primaryProgram;
@@ -2262,7 +2278,7 @@ export function recheckAllTransitiveDependants(
     comparableSourceFileNames,
   );
 
-  const modulesByFile = determineModulesByFile(compilation, instance);
+  const modulesByFile = getModulesByFile();
 
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
@@ -2578,13 +2594,12 @@ function getTypeCheckProgramDiagnostics(
   snapshot: Snapshot,
   typeScriptInstance: TypeScriptInstance,
 ): Diagnostic[] {
-  const { configOverrides, orphanProgram, configFilePath } = typeScriptInstance;
   // With config overrides, the synthetic program is the one with the
   // overridden options.
   const program =
-    configOverrides === undefined
-      ? snapshot.getConfiguredProject(configFilePath)?.program
-      : orphanProgram && snapshot.getProject(orphanProgram.id)?.program;
+    typeScriptInstance.configOverrides === undefined
+      ? getPrimaryProgram(typeScriptInstance, snapshot)
+      : getOrphanProgram(typeScriptInstance, snapshot);
   // A config that fails to parse is already reported as a hard failure.
   if (!program || getConfigFileParsingDiagnostics(program).length > 0) {
     return [];
@@ -2606,11 +2621,10 @@ function findExistingProjectFile(
   // With config overrides the project opened from tsconfig.json isn't the
   // one compiled, and under `context` it may hold no files at all.
   const config =
-    getOverriddenConfig(typeScriptInstance) ??
-    (snapshot === undefined
-      ? typeScriptInstance.api.parseConfigFile(configFilePath)
-      : undefined);
-  const program = snapshot?.getConfiguredProject(configFilePath)?.program;
+    snapshot === undefined
+      ? parseProjectConfig(typeScriptInstance)
+      : getOverriddenConfig(typeScriptInstance);
+  const program = snapshot && getPrimaryProgram(typeScriptInstance, snapshot);
   const fileNames =
     config?.fileNames ??
     (program &&
@@ -2642,13 +2656,11 @@ function findTransitiveDependants(
     comparableSourceFileNames,
   ).forEach((directImports, index) => {
     for (const importedFileName of directImports) {
-      const key = toComparablePath(typeScriptInstance, importedFileName);
-      const fileImporters = importers.get(key);
-      if (fileImporters) {
-        fileImporters.push(index);
-      } else {
-        importers.set(key, [index]);
-      }
+      getOrCreate(
+        importers,
+        toComparablePath(typeScriptInstance, importedFileName),
+        () => [],
+      ).push(index);
     }
   });
 

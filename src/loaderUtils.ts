@@ -1,3 +1,4 @@
+import * as path from 'path';
 import * as webpack from 'webpack';
 
 import type { FileLocation, LoaderOptions } from './types';
@@ -40,6 +41,18 @@ export function addErrorToModule(
     module.addError(error);
   } else {
     module.errors.push(error);
+  }
+}
+
+/** webpack 5 tracks config files as build dependencies; webpack 4 can't. */
+export function addConfigDependency(
+  loaderContext: webpack.LoaderContext<LoaderOptions>,
+  configFileName: string,
+) {
+  if (isWebpack5) {
+    loaderContext.addBuildDependency(configFileName);
+  } else {
+    loaderContext.addDependency(configFileName);
   }
 }
 
@@ -100,4 +113,27 @@ export function tsLoaderSource(loaderOptions: LoaderOptions) {
 
 export function toForwardSlashPath(fileName: string): string {
   return fileName.replace(/\\/g, '/');
+}
+
+/** The name webpack emits `fileName` under: relative to its output path. */
+export function toAssetPath(outputPath: string, fileName: string): string {
+  return toForwardSlashPath(path.relative(outputPath, fileName));
+}
+
+interface MapLike<K, V> {
+  get(key: K): V | undefined;
+  set(key: K, value: V): unknown;
+}
+
+export function getOrCreate<K, V>(
+  map: MapLike<K, V>,
+  key: K,
+  create: () => V,
+): V {
+  let value = map.get(key);
+  if (value === undefined) {
+    value = create();
+    map.set(key, value);
+  }
+  return value;
 }
