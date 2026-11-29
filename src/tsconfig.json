@@ -10,8 +10,8 @@
     "module": "node20",
     "declaration": true,
     "outDir": "../dist",
+    "declarationMap": true,
     "sourceMap": true,
-    "inlineSources": true,
     "skipLibCheck": true
   }
 }
