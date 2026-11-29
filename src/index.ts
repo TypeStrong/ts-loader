@@ -17,6 +17,7 @@ import {
 } from './typeScriptApi';
 import type {
   FilePath,
+  InputFiles,
   LoaderOptions,
   LoaderOptionsCache,
   LogLevel,
@@ -197,6 +198,7 @@ function getTypeScriptInstance(
       configFilePath,
       useCaseSensitiveFileNames,
       loader._compiler?.outputPath,
+      makeInputFiles(loader._compiler?.inputFileSystem),
     ),
     pendingDiagnostics: new Map(),
     pendingDeclarationFiles: new Map(),
@@ -350,6 +352,36 @@ function addPostCompileHooks(
       },
     );
   }
+}
+
+interface SyncFileSystem {
+  statSync: (fileName: string) => { isFile(): boolean };
+  readFileSync: (fileName: string) => string | Buffer;
+}
+
+function makeInputFiles(inputFileSystem: unknown): InputFiles {
+  const candidate = inputFileSystem as Partial<SyncFileSystem> | null;
+  const fileSystem: SyncFileSystem =
+    typeof candidate?.statSync === 'function' &&
+    typeof candidate.readFileSync === 'function'
+      ? (candidate as SyncFileSystem)
+      : fs;
+  return {
+    isFile(fileName) {
+      try {
+        return fileSystem.statSync(fileName).isFile();
+      } catch {
+        return false;
+      }
+    },
+    readFile(fileName) {
+      try {
+        return fileSystem.readFileSync(fileName).toString('utf8');
+      } catch {
+        return undefined;
+      }
+    },
+  };
 }
 
 /**
