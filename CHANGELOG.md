@@ -28,6 +28,12 @@
 
 - With vue-loader, a `.vue` file with `<script lang="ts">`, whose template is then compiled to TypeScript as well, no longer gives files that import it a false `TS1192: Module has no default export`. The script and the compiled template both reach ts-loader as the same file, and whichever was compiled last was what TypeScript saw for it. The script now keeps the file's name and the template gets its own.
 
+- [Make fewer requests to the TypeScript process when type checking](https://github.com/TypeStrong/ts-loader/pull/1751) - thanks @johnnyreilly
+
+- Type-checked builds are faster. A compiled file's errors and output are now fetched from the TypeScript process in one request, not three, and the check at the end of each build fetches its files' errors in batches. With 300 files, a cold build took about 10% less time and a rebuild after changing a widely imported file about 25% less.
+- With the `compilerOptions` or `context` loader option, a compiled file no longer sorts and compares the project's whole list of root files. That work grew with the square of the project's size.
+- No change in behaviour is intended. `src/` was reorganised to remove duplicated code.
+
 ## 10.0.0-beta.1
 
 - [Report full error messages and option errors, and survive a dead compiler process](https://github.com/TypeStrong/ts-loader/pull/1726) - thanks @johnnyreilly

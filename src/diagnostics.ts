@@ -1,9 +1,9 @@
+import { EOL } from 'os';
 import * as path from 'path';
 import picomatch from 'picomatch';
 import * as webpack from 'webpack';
 import type { Diagnostic } from 'typescript/sync';
 
-import * as constants from './constants';
 import type { Colors } from './colors';
 import type {
   ErrorInfo,
@@ -17,6 +17,7 @@ import {
   addErrorToModule,
   isWebpack5,
   makeError,
+  toForwardSlashPath,
   tsLoaderSource,
 } from './loaderUtils';
 
@@ -44,15 +45,13 @@ export function reportTypeScriptErrors(
 }
 
 /**
- * Reports diagnostics gathered from non-transpileOnly compiles, deferred
- * until webpack finishes building every module - mirroring classic's
- * afterCompile reporting. A module only gets its own error attached if
- * webpack hasn't already recorded one (avoiding double-counting), but it's
- * always pushed onto `compilation.errors` either way.
+ * Reports the diagnostics gathered while type checking, once webpack has
+ * built every module (classic's afterCompile timing). A module only gets the
+ * errors attached if webpack hasn't recorded one of its own for it, but they
+ * always go on `compilation.errors`.
  *
- * `instance.pendingDiagnostics` is never cleared: each entry is only
- * overwritten when its file recompiles, so errors keep being re-reported
- * until fixed - matching classic's `filesWithErrors` re-check.
+ * `pendingDiagnostics` is never cleared: an entry is replaced when its file
+ * is checked again, so errors are reported on every build until fixed.
  */
 export function reportPendingTypeScriptDiagnostics(
   instance: TSInstance,
@@ -105,10 +104,8 @@ export function reportPendingTypeScriptDiagnostics(
 }
 
 /**
- * Emits declaration (.d.ts, and .d.ts.map if `declarationMap` is set) files
- * as webpack assets, matching classic's `addDeclarationFilesAsAsset`. Like
- * `pendingDiagnostics`, `pendingDeclarationFiles` is never cleared, so
- * assets aren't lost on a rebuild that doesn't touch that file.
+ * Emits the declaration files as webpack assets. `pendingDeclarationFiles`
+ * is never cleared, so a rebuild that doesn't touch a file keeps its assets.
  */
 export function emitPendingDeclarationFiles(
   instance: TSInstance,
@@ -116,9 +113,9 @@ export function emitPendingDeclarationFiles(
 ) {
   for (const declarationFiles of instance.pendingDeclarationFiles.values()) {
     for (const { fileName, text } of declarationFiles) {
-      const assetPath = path
-        .relative(compilation.compiler.outputPath, fileName)
-        .replace(/\\/g, '/');
+      const assetPath = toForwardSlashPath(
+        path.relative(compilation.compiler.outputPath, fileName),
+      );
 
       if (isWebpack5) {
         compilation.emitAsset(assetPath, new webpack.sources.RawSource(text));
@@ -139,34 +136,33 @@ export function emitPendingDeclarationFiles(
   }
 }
 
-export function filterDiagnosticsForReporting(
+/**
+ * Diagnostics as webpack errors: deduplicated, and without those the
+ * `ignoreDiagnostics` and `reportFiles` options leave out.
+ */
+export function buildTypeScriptErrors(
   instance: TSInstance,
-  context: string,
   diagnostics: readonly Diagnostic[],
-): Diagnostic[] {
-  const matchesReportFiles = makeReportFilesMatcher(
-    instance.loaderOptions.reportFiles,
-  );
+  context: string,
+  module: webpack.Module | undefined,
+  names: ErrorFileNames = {},
+): webpack.WebpackError[] {
+  const { ignoreDiagnostics } = instance.loaderOptions;
+  const { matchesReportFiles } = instance;
 
-  return diagnostics.filter(diagnostic => {
-    if (
-      instance.loaderOptions.ignoreDiagnostics.indexOf(diagnostic.code) !== -1
-    ) {
-      return false;
-    }
-
-    if (
-      matchesReportFiles !== null &&
-      diagnostic.fileName !== undefined &&
-      !matchesReportFiles(
-        toGlobMatchablePath(path.relative(context, diagnostic.fileName)),
-      )
-    ) {
-      return false;
-    }
-
-    return true;
-  });
+  return dedupeDiagnostics(diagnostics)
+    .filter(
+      diagnostic =>
+        !ignoreDiagnostics.includes(diagnostic.code) &&
+        (matchesReportFiles === undefined ||
+          diagnostic.fileName === undefined ||
+          matchesReportFiles(
+            toGlobMatchablePath(path.relative(context, diagnostic.fileName)),
+          )),
+    )
+    .map(diagnostic =>
+      buildTypeScriptError(instance, diagnostic, context, module, names),
+    );
 }
 
 /**
@@ -174,19 +170,18 @@ export function filterDiagnosticsForReporting(
  * then a pattern can no longer use it to escape a glob character.
  */
 function toGlobMatchablePath(relativePath: string) {
-  return path.sep === '\\' ? relativePath.replace(/\\/g, '/') : relativePath;
+  return path.sep === '\\' ? toForwardSlashPath(relativePath) : relativePath;
 }
 
 /**
- * Builds a file-matcher from a `reportFiles` pattern array: a file must
- * match a positive pattern AND not match any negative (`!`-prefixed)
- * pattern. Returns `null` when `reportFiles` is empty (no filtering).
+ * A file must match a positive pattern and no negative (`!`-prefixed) one.
+ * `undefined` when `reportFiles` is empty: nothing is filtered.
  */
-function makeReportFilesMatcher(
+export function makeReportFilesMatcher(
   reportFiles: readonly string[],
-): ((fileName: string) => boolean) | null {
+): TSInstance['matchesReportFiles'] {
   if (reportFiles.length === 0) {
-    return null;
+    return undefined;
   }
 
   const positivePatterns: string[] = [];
@@ -210,24 +205,29 @@ function makeReportFilesMatcher(
     matchPositive(fileName) && !(matchNegative && matchNegative(fileName));
 }
 
-export function buildTypeScriptError(
+export interface ErrorFileNames {
+  /**
+   * For config and whole-program diagnostics. Classic ts-loader gave them no
+   * file or position of their own, so the position TypeScript 7 attaches
+   * (into tsconfig.json) is ignored and this file is named instead.
+   */
+  fallbackFile?: string;
+  /**
+   * The file's real path, when the API knows it under another name (see
+   * toApiFacingFileName).
+   */
+  displayFileName?: string;
+}
+
+function buildTypeScriptError(
   instance: TSInstance,
   diagnostic: Diagnostic,
   context: string,
   module: webpack.Module | undefined,
-  fallbackFile = '',
-  // Set only when `diagnostic` was fetched using a synthetic, API-facing
-  // file identity (see toApiFacingFileName) rather than the file's real
-  // path - the path shown to the user should be the real one.
-  displayFileName?: string,
+  { fallbackFile = '', displayFileName }: ErrorFileNames,
 ) {
-  // `fallbackFile` is only passed for config-file-parsing/whole-program
-  // diagnostics, which classic ts-loader treats as having no file of their
-  // own - even though TypeScript 7 does attach a position (into tsconfig.json)
-  // where classic doesn't, so it's deliberately ignored here to match.
   const hasFallbackFile = fallbackFile !== '';
-  // `startPosition`/`endPosition` (zero-based) are precomputed by the API on
-  // every diagnostic, present exactly when there's a real position.
+  // Zero-based, and present exactly when there's a real position.
   const start: FileLocation | undefined =
     !hasFallbackFile && diagnostic.startPosition
       ? {
@@ -272,9 +272,7 @@ export function buildTypeScriptError(
     end,
   );
 
-  // Tag the error with its module so webpack's stats can group/locate it
-  // even when only pushed onto `compilation.errors` (see
-  // reportPendingTypeScriptDiagnostics).
+  // So webpack's stats can place an error that is only on `compilation.errors`.
   if (module) {
     error.module = module;
   }
@@ -282,10 +280,7 @@ export function buildTypeScriptError(
   return error;
 }
 
-/**
- * Builds a map of every module in the compilation, keyed by its resource
- * file's path key. A file can be associated with more than one module.
- */
+/** A file can have more than one module. */
 export function determineModulesByFile(
   compilation: webpack.Compilation,
   instance: TSInstance,
@@ -364,14 +359,26 @@ function wasModuleBuilt(
   return !isWebpack5 || compilation.builtModules.has(module);
 }
 
+/** webpack 4 keeps a module's errors in a plain array. */
+interface Webpack4Module {
+  errors?: webpack.WebpackError[];
+}
+
+function getModuleErrors(
+  module: webpack.Module,
+): Iterable<webpack.WebpackError> {
+  return (
+    (isWebpack5
+      ? module.getErrors()
+      : (module as unknown as Webpack4Module).errors) ?? []
+  );
+}
+
 function moduleHasTSLoaderErrors(
   module: webpack.Module,
   loaderOptions: LoaderOptions,
 ) {
-  const errors: Iterable<webpack.WebpackError> = isWebpack5
-    ? (module.getErrors() ?? [])
-    : ((module as unknown as { errors?: webpack.WebpackError[] }).errors ?? []);
-  for (const error of errors) {
+  for (const error of getModuleErrors(module)) {
     if (isTSLoaderModuleError(error, loaderOptions)) {
       return true;
     }
@@ -383,27 +390,17 @@ function removeModuleTSLoaderError(
   module: webpack.Module,
   loaderOptions: LoaderOptions,
 ) {
+  const errors = Array.from(getModuleErrors(module)).filter(
+    error => !isTSLoaderModuleError(error, loaderOptions),
+  );
   if (isWebpack5) {
+    // webpack 5 can only clear a module's warnings along with its errors.
     const warnings = Array.from(module.getWarnings() ?? []);
-    const errors = Array.from(module.getErrors() ?? []);
     module.clearWarningsAndErrors();
     warnings.forEach(warning => module.addWarning(warning));
-    errors
-      .filter(error => !isTSLoaderModuleError(error, loaderOptions))
-      .forEach(error => module.addError(error));
+    errors.forEach(error => module.addError(error));
   } else {
-    const webpackModule = module as unknown as {
-      warnings: webpack.WebpackError[];
-      errors: webpack.WebpackError[];
-    };
-    const warnings = (webpackModule.warnings || []).slice();
-    const errors = (webpackModule.errors || []).slice();
-    webpackModule.warnings = [];
-    webpackModule.errors = [];
-    warnings.forEach(warning => webpackModule.warnings.push(warning));
-    errors
-      .filter(error => !isTSLoaderModuleError(error, loaderOptions))
-      .forEach(error => webpackModule.errors.push(error));
+    (module as unknown as Webpack4Module).errors = errors;
   }
 }
 
@@ -415,13 +412,11 @@ function isTSLoaderModuleError(
 }
 
 function moduleHasWebpackErrors(module: webpack.Module) {
-  return module.getNumberOfErrors
+  return isWebpack5
     ? module.getNumberOfErrors() > 0
-    : ((module as unknown as { errors?: webpack.WebpackError[] }).errors ?? [])
-        .length > 0;
+    : ((module as unknown as Webpack4Module).errors ?? []).length > 0;
 }
 
-/** The default error formatter, matching classic ts-loader's output. */
 function defaultErrorFormatter(error: ErrorInfo, colors: Colors) {
   const messageColor =
     error.severity === 'warning' ? colors.bold.yellow : colors.bold.red;
@@ -433,7 +428,7 @@ function defaultErrorFormatter(error: ErrorInfo, colors: Colors) {
       ? ''
       : messageColor(' in ') +
         colors.bold.cyan(`${error.file}(${error.line},${error.character})`)) +
-    constants.EOL +
+    EOL +
     messageColor(`      TS${error.code}: ${error.content}`)
   );
 }
@@ -449,14 +444,14 @@ function flattenDiagnosticMessageText(
   let result =
     indent === 0
       ? diagnostic.text
-      : constants.EOL + '  '.repeat(indent) + diagnostic.text;
+      : EOL + '  '.repeat(indent) + diagnostic.text;
   for (const chained of diagnostic.messageChain ?? []) {
     result += flattenDiagnosticMessageText(chained, indent + 1);
   }
   return result;
 }
 
-export function dedupeDiagnostics(diagnostics: readonly Diagnostic[]) {
+function dedupeDiagnostics(diagnostics: readonly Diagnostic[]) {
   const seen = new Set<string>();
 
   return diagnostics.filter(diagnostic => {

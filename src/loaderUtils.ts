@@ -50,14 +50,17 @@ export function makeError(
   location?: FileLocation,
   endLocation?: FileLocation,
 ): webpack.WebpackError {
+  const loc =
+    location === undefined
+      ? undefined
+      : makeWebpackLocation(location, endLocation);
+  const details = tsLoaderSource(loaderOptions);
+
   if (isWebpack5) {
     const error = new webpack.WebpackError(message);
     error.file = file;
-    error.loc =
-      location === undefined
-        ? { name: file }
-        : makeWebpackLocation(location, endLocation);
-    error.details = tsLoaderSource(loaderOptions);
+    error.loc = loc ?? { name: file };
+    error.details = details;
 
     return error;
   }
@@ -65,12 +68,9 @@ export function makeError(
   return {
     message,
     file,
-    loc:
-      location === undefined
-        ? undefined
-        : makeWebpackLocation(location, endLocation),
+    loc,
     location,
-    details: tsLoaderSource(loaderOptions),
+    details,
   } as unknown as webpack.WebpackError;
 }
 
@@ -96,4 +96,8 @@ function makeWebpackLocation(
 
 export function tsLoaderSource(loaderOptions: LoaderOptions) {
   return `ts-loader-${loaderOptions.instance}`;
+}
+
+export function toForwardSlashPath(fileName: string): string {
+  return fileName.replace(/\\/g, '/');
 }
