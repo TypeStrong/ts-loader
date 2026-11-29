@@ -16,6 +16,14 @@
 - A package named by the `compiler` option must now provide `<compiler>/fs` as well as `<compiler>/sync`. Before, `typescript/fs` was always taken from the package installed as `typescript`.
 - The minimum Node.js version is 22.12, not 22.0: earlier versions can't load TypeScript's API, and now get an error that says so.
 
+- [Fix type checking of virtual modules, and of builds after the TypeScript process is replaced](https://github.com/TypeStrong/ts-loader/pull/1741) - thanks @johnnyreilly
+
+- A module that only exists in webpack's input file system, such as one from a virtual-modules plugin, can be imported without a false `TS2307: Cannot find module` error. Before, a file compiled ahead of the virtual module it imports kept that error. In watch mode such a module is also no longer dropped when webpack's watcher, which looks at the disk, reports it as removed, and its contents are given again to a TypeScript process that is restarted.
+- When the TypeScript compiler process is replaced, files that webpack compiles but the tsconfig doesn't include are still checked again when something they depend on changes. Before, their type errors could go stale until they were next compiled.
+- When the TypeScript compiler process dies during type checking, the errors that build missed are reported by the next build even if it compiles no TypeScript file. Before, they waited for a build that did.
+- In watch mode, a file that TypeScript knows under a name ts-loader made up (a `.vue` file with `appendTsSuffixTo`, or any file without a TypeScript extension) is no longer watched under that name. webpack reported the name as removed after the first build, which started a rebuild of its own and could make imports of the file fail with `TS2307` or lose their types until it was next compiled. With `appendTsSuffixTo` and vue-loader, a change to a `.vue` file's script is also compiled again: its module depended on the suffixed name, not on the file, and was left out of the rebuild.
+- With webpack 4 in watch mode, a deleted file is now noticed in two more cases: when a file of the same name without `.ts` or `.tsx` exists beside it (`schema.graphql.ts` beside `schema.graphql`), and when the rebuild that follows compiles nothing through ts-loader.
+
 ## 10.0.0-beta.1
 
 - [Report full error messages and option errors, and survive a dead compiler process](https://github.com/TypeStrong/ts-loader/pull/1726) - thanks @johnnyreilly
