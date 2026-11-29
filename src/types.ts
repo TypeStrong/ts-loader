@@ -161,6 +161,11 @@ export interface TypeScriptInstance {
    * one - see layerFileContents.
    */
   unsentFileLayers: Map<FilePath, FileLayer>;
+  /**
+   * The api-facing name of every file this process has been sent a layer
+   * for, or is owed one - see forgetMissingFileLayers.
+   */
+  layeredFileNames: Map<FilePath, string>;
   primaryProjectOpened: boolean;
   /**
    * Forces a full rescan (`invalidateAll`) on the first updateSnapshot of a

@@ -67,6 +67,7 @@ export function createTypeScriptInstance(
     orphanRootFileNames: new Map(),
     fileLayers: new Map(),
     unsentFileLayers: new Map(),
+    layeredFileNames: new Map(),
     primaryProjectOpened: false,
     pendingInvalidation: true,
     directImportsCache: new Map(),
@@ -190,18 +191,52 @@ export function restartTypeScriptApiIfDead(instance: TSInstance): boolean {
   } catch {
     // dead
   }
+  replaceTypeScriptApi(instance);
+  return true;
+}
+
+/**
+ * webpack 4 never says which files were removed, and once the process has
+ * been sent a layer for a file, nothing the API offers makes it see that the
+ * file has gone and still notice if it comes back. So when a rebuild finds
+ * one gone, the process is replaced: the new one reads the disk as it is.
+ */
+function restartTypeScriptApiIfLayeredFileIsGone(instance: TSInstance) {
+  const typeScriptInstance = instance.typeScriptApiInstance;
+  if (!typeScriptInstance.pendingInvalidation) {
+    return;
+  }
+  if (typeScriptInstance.snapshot === undefined) {
+    // Nothing has been sent yet: enough not to send it.
+    forgetMissingFileLayers(typeScriptInstance);
+    return;
+  }
+  const { layeredFileNames, isFile } = typeScriptInstance;
+  if (
+    [...layeredFileNames.values()].some(fileName => isMissing(isFile, fileName))
+  ) {
+    replaceTypeScriptApi(instance);
+  }
+}
+
+function replaceTypeScriptApi(instance: TSInstance) {
+  const previous = instance.typeScriptApiInstance;
   try {
     previous.api.close();
   } catch {
-    // close() throws too once the process is gone
+    // close() throws once the process is gone
   }
-  // The dead process may be why a removal was never passed on.
+  // A dead process may be why a removal was never passed on.
   forgetRemovedFileLayers(
     previous,
     instance.resolvedFilePathCache,
     previous.pendingRemovedFiles,
   );
   forgetMissingFileLayers(previous);
+  const unsentFileLayers = new Map([
+    ...previous.fileLayers,
+    ...previous.unsentFileLayers,
+  ]);
   instance.typeScriptApiInstance = {
     ...createTypeScriptInstance(
       instance.loaderOptions,
@@ -215,12 +250,14 @@ export function restartTypeScriptApiIfDead(instance: TSInstance): boolean {
     // The new process has none of the layers the old one was sent. It
     // reads every other file from disk.
     fileLayers: previous.fileLayers,
-    unsentFileLayers: new Map([
-      ...previous.fileLayers,
-      ...previous.unsentFileLayers,
-    ]),
+    unsentFileLayers,
+    layeredFileNames: new Map(
+      [...unsentFileLayers].map(([layerKey, { fileName }]) => [
+        layerKey,
+        fileName,
+      ]),
+    ),
   };
-  return true;
 }
 
 export function getTypeScriptEmit(
@@ -242,6 +279,7 @@ export function getTypeScriptEmit(
     );
   }
 
+  restartTypeScriptApiIfLayeredFileIsGone(instance);
   const typeScriptInstance = instance.typeScriptApiInstance;
   // The API skips emit for a node_modules file unless it's an explicit root
   // (matching classic ts-loader's default refusal to compile .ts there);
@@ -1198,6 +1236,7 @@ function layerFileContents(
   const layerKey = resolvedFilePathCache(fileName);
   const fileLayer = { fileName, contents };
   typeScriptInstance.unsentFileLayers.set(layerKey, fileLayer);
+  typeScriptInstance.layeredFileNames.set(layerKey, fileName);
   // A restarted process can read the others for itself.
   if (hasContentsOnDisk(fileName, contents)) {
     typeScriptInstance.fileLayers.delete(layerKey);
@@ -1264,7 +1303,7 @@ function forgetRemovedFileLayers(
   removedFileNames: ReadonlySet<string> | undefined,
   compilingFileName?: string,
 ) {
-  const { fileLayers, unsentFileLayers } = typeScriptInstance;
+  const { fileLayers, unsentFileLayers, layeredFileNames } = typeScriptInstance;
   const compilingKey =
     compilingFileName === undefined
       ? undefined
@@ -1285,24 +1324,33 @@ function forgetRemovedFileLayers(
       }
       fileLayers.delete(layerKey);
       unsentFileLayers.delete(layerKey);
+      layeredFileNames.delete(layerKey);
     }
   }
 }
 
 /**
- * For a restart: webpack 4 never says which files were removed. A layer
- * stays if webpack has its file, under its own name or without the suffix
- * it was given.
+ * For a new process, when webpack hasn't said which files were removed
+ * (webpack 4 never does): drops the layers of files that have gone.
  */
 function forgetMissingFileLayers(typeScriptInstance: TypeScriptInstance) {
-  const { fileLayers, unsentFileLayers, isFile } = typeScriptInstance;
-  for (const layers of [fileLayers, unsentFileLayers]) {
-    for (const [layerKey, { fileName }] of layers) {
-      if (!isFile(fileName) && !isFile(fileName.replace(/\.tsx?$/, ''))) {
-        layers.delete(layerKey);
-      }
+  const { fileLayers, unsentFileLayers, layeredFileNames, isFile } =
+    typeScriptInstance;
+  for (const [layerKey, fileName] of layeredFileNames) {
+    if (isMissing(isFile, fileName)) {
+      fileLayers.delete(layerKey);
+      unsentFileLayers.delete(layerKey);
+      layeredFileNames.delete(layerKey);
     }
   }
+}
+
+/**
+ * A layered file is still there if webpack has it, under its own name or
+ * without the suffix it was given.
+ */
+function isMissing(isFile: TypeScriptInstance['isFile'], fileName: string) {
+  return !isFile(fileName) && !isFile(fileName.replace(/\.tsx?$/, ''));
 }
 
 /** The caller clears `unsentFileLayers` once its update has gone through. */
