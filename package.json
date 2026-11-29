@@ -6,12 +6,12 @@
   "types": "dist",
   "files": [
     "dist/**/*.js",
+    "dist/**/*.js.map",
     "dist/**/*.d.ts",
     "index.js"
   ],
   "scripts": {
     "build": "tsc --version && tsc --project \"./src\"",
-    "prepack": "tsc --project \"./src\" --sourceMap false --declarationMap false",
     "check:benchmark-tests": "tsc --version && tsc --project \"./test/benchmark-tests\"",
     "check:comparison-tests": "tsc --version && tsc --project \"./test/comparison-tests\"",
     "check:execution-tests": "tsc --version && tsc --project \"./test/execution-tests\"",
