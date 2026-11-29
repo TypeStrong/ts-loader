@@ -66,7 +66,6 @@ export interface LoaderOptions {
 }
 
 export interface TSFile {
-  fileName: string;
   text?: string;
   version: number;
 }

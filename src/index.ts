@@ -144,10 +144,10 @@ function getTypeScriptInstance(
   loaderOptions: LoaderOptions,
   loader: webpack.LoaderContext<LoaderOptions>,
 ) {
-  const existing = getTSInstanceFromCache(
-    loader._compiler!,
-    loaderOptions.instance,
-  );
+  // `loader` is short-lived, but the Compiler lives for the whole watch
+  // session.
+  const compiler = loader._compiler!;
+  const existing = getTSInstanceFromCache(compiler, loaderOptions.instance);
   if (existing) {
     return existing;
   }
@@ -189,8 +189,8 @@ function getTypeScriptInstance(
       configFilePath,
       useCaseSensitiveFileNames,
       resolvedFilePathCache,
-      loader._compiler?.outputPath,
-      makeInputFiles(loader._compiler?.inputFileSystem),
+      compiler.outputPath,
+      makeInputFiles(compiler.inputFileSystem),
     ),
     pendingDiagnostics: new Map(),
     pendingDeclarationFiles: new Map(),
@@ -201,10 +201,6 @@ function getTypeScriptInstance(
   } else {
     loader.addDependency(configFilePath);
   }
-
-  // Captured here: `loader` is short-lived, but the Compiler lives for the
-  // whole watch session.
-  const compiler = loader._compiler!;
 
   // Fires once per build/rebuild: tells the next build's first compile what
   // may be stale (see `pendingInvalidation`/`pendingChangedFiles` in types.ts).
@@ -599,7 +595,7 @@ function updateFileInCache(
   let file: TSFile | undefined = instance.files.get(resolvedPath);
 
   if (file === undefined) {
-    file = { fileName: filePath, version: 0 };
+    file = { version: 0 };
     instance.files.set(resolvedPath, file);
   }
 
