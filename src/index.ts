@@ -11,6 +11,7 @@ import {
 import {
   createTypeScriptInstance,
   getTypeScriptEmit,
+  getUnrequestedBlocks,
   recheckAllTransitiveDependants,
   recordProgramDiagnostics,
   restartTypeScriptApiIfDead,
@@ -332,7 +333,11 @@ function addPostCompileHooks(
           ) as webpack.WebpackError,
         );
       }
-      reportPendingTypeScriptDiagnostics(instance, compilation);
+      reportPendingTypeScriptDiagnostics(
+        instance,
+        compilation,
+        getUnrequestedBlocks(instance, compilation),
+      );
       emitPendingDeclarationFiles(instance, compilation);
     }
   };

@@ -6,11 +6,12 @@
 // - patch0: types.ts changes, so the template is checked again without being
 //   compiled: its error is still under the same name.
 // - patch1: app.ts stops importing component.vue, so no module asks for the
-//   template. It is kept all the same, with its error: webpack brings the
-//   module back from its cache without running the loaders...
-// - patch2: ...when app.ts imports component.vue again.
+//   template: its error is not reported...
+// - patch2: ...until app.ts imports component.vue again. webpack brings the
+//   template's module back from its cache without running the loaders, so
+//   ts-loader has to have kept what it knew of it.
 // - patch3: component.vue loses its template. Nothing asks for that block
-//   any more, and this time its file was compiled: its error has to go.
+//   any more, and its error goes.
 // - patch4: another file changes; the error stays gone.
 const options = { appendTsSuffixTo: [/\.vue$/] };
 

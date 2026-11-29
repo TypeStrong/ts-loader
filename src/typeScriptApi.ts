@@ -261,6 +261,12 @@ function replaceTypeScriptApi(instance: TSInstance) {
     changedFilesThisBuild: previous.changedFilesThisBuild,
     recheckWithoutSnapshot:
       previous.snapshot !== undefined || previous.recheckWithoutSnapshot,
+    // The new process has no layer to hide, but the importers of those the
+    // old one was hiding still have to be checked again.
+    hiddenLayerPaths: new Set([
+      ...previous.hiddenLayerPaths,
+      ...previous.unsentRemovedLayerPaths.values(),
+    ]),
     // The synthetic program is made again from these, by the next orphan
     // file compiled or by the end-of-build recheck. A root that is gone
     // would be an error in it.
@@ -1456,12 +1462,20 @@ function forgetRemovedFileLayers(
       // be hidden: the file can only come back by being compiled, which
       // layers it anew. A real file's name can't, or the API would miss it
       // being put back.
-      if (layerKey !== resolvedFilePathCache(layeredFile.resourcePath)) {
+      // And not a made-up name that a real file has too (`schema.graphql.ts`
+      // beside the removed `schema.graphql`).
+      if (
+        layerKey !== resolvedFilePathCache(layeredFile.resourcePath) &&
+        !fs.existsSync(layeredFile.fileName)
+      ) {
         typeScriptInstance.unsentRemovedLayerPaths.set(
           layerKey,
           path.resolve(layeredFile.fileName),
         );
       }
+      // Left over from a build whose recheck failed, it would be the file
+      // the next recheck opens the project with.
+      typeScriptInstance.changedFilesThisBuild.delete(layeredFile.fileName);
     }
   }
 }
@@ -2216,7 +2230,6 @@ export function recheckAllTransitiveDependants(
   // For a build in which no file was compiled, and so nothing has looked.
   restartTypeScriptApiIfLayeredFileIsGone(instance);
   const typeScriptInstance = instance.typeScriptApiInstance;
-  forgetBlocksWithoutModule(instance, compilation);
   const changedFileNames = typeScriptInstance.changedFilesThisBuild;
   const watcherChangedFiles = typeScriptInstance.watcherChangedFiles;
   const hadSnapshot = typeScriptInstance.snapshot !== undefined;
@@ -2261,7 +2274,7 @@ export function recheckAllTransitiveDependants(
   // Re-read every file compiled this build: if fileA imports fileB and both
   // changed, fileA's compile may have seen fileB's old content. A targeted
   // list rather than a full rescan, so directImportsCache survives.
-  const { primaryProject } = openPrimaryProject(
+  let { primaryProject } = openPrimaryProject(
     typeScriptInstance,
     instance.resolvedFilePathCache,
     anchorFileName,
@@ -2270,17 +2283,18 @@ export function recheckAllTransitiveDependants(
     // otherwise keep serving its pre-notification content.
     { ensurePrograms: true },
   );
-  if (!primaryProject) {
-    return;
-  }
-  if (typeScriptInstance.unsentRemovedLayerPaths.size > 0) {
+  if (primaryProject && typeScriptInstance.unsentRemovedLayerPaths.size > 0) {
     // The update above told the API of the removals; see layerUnsentFiles.
-    updateSnapshot(
+    // It replaces the snapshot `primaryProject` came from.
+    primaryProject = updateSnapshot(
       typeScriptInstance,
       instance.resolvedFilePathCache,
       anchorFileName,
       { ensurePrograms: true },
-    );
+    ).getConfiguredProject(typeScriptInstance.configFilePath);
+  }
+  if (!primaryProject) {
+    return;
   }
   const overriddenConfig = getOverriddenConfig(typeScriptInstance);
   if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
@@ -2570,46 +2584,26 @@ export function recheckAllTransitiveDependants(
 }
 
 /**
- * A block is only compiled while its file has it: a `.vue` file that loses
- * its template stops asking for one, and nothing says so. Its layer, and the
- * errors in it, would stay for the rest of the watch. So a block that no
- * module of the build is a request for goes the way of a removed file's -
- * but only in a build that compiled another part of its file. A block whose
- * module has merely left the build (nothing imports its file just now) is
- * kept: webpack brings such a module back from its cache without running the
- * loaders, so nothing would give the block back.
+ * The blocks that no module of the build is a request for. A `.vue` file
+ * that loses its template stops asking for one, and nothing says so; and a
+ * file nothing imports just now asks for none of its blocks. Such a block's
+ * layer is kept - webpack can bring its module back from its cache without
+ * running the loaders - and its errors are just not reported meanwhile.
  */
-function forgetBlocksWithoutModule(
+export function getUnrequestedBlocks(
   instance: TSInstance,
   compilation: webpack.Compilation,
-) {
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  const {
-    fileLayers,
-    unsentFileLayers,
-    layeredFiles,
-    orphanRootFileNames,
-    changedFilesThisBuild,
-  } = typeScriptInstance;
-  const blockLayers = [...layeredFiles].filter(
+): ReadonlySet<FilePath> {
+  const unrequestedBlocks = new Set<FilePath>();
+  const blockLayers = [...instance.typeScriptApiInstance.layeredFiles].filter(
     ([, layeredFile]) => layeredFile.block !== undefined,
   );
   if (blockLayers.length === 0) {
-    return;
+    return unrequestedBlocks;
   }
   const requestedBlocks = new Set<string>();
-  const compiledResources = new Set<FilePath>();
-  for (const fileName of changedFilesThisBuild) {
-    const layeredFile = layeredFiles.get(
-      instance.resolvedFilePathCache(fileName),
-    );
-    if (layeredFile !== undefined) {
-      compiledResources.add(
-        instance.resolvedFilePathCache(layeredFile.resourcePath),
-      );
-    }
-  }
-  function addRequestedBlock(module: webpack.Module) {
+  // A module that has been concatenated into another is still listed here.
+  compilation.modules.forEach(module => {
     const { resource } = module as webpack.NormalModule;
     const queryStart = resource === undefined ? -1 : resource.indexOf('?');
     if (queryStart === -1) {
@@ -2621,33 +2615,17 @@ function forgetBlocksWithoutModule(
         `${instance.resolvedFilePathCache(resource.slice(0, queryStart))}?${blockName}`,
       );
     }
-  }
-  // A module that has been concatenated into another is still listed here.
-  compilation.modules.forEach(addRequestedBlock);
+  });
   for (const [layerKey, layeredFile] of blockLayers) {
-    const resourceKey = instance.resolvedFilePathCache(
-      layeredFile.resourcePath,
-    );
     if (
-      !compiledResources.has(resourceKey) ||
-      requestedBlocks.has(`${resourceKey}?${layeredFile.block!.name}`)
+      !requestedBlocks.has(
+        `${instance.resolvedFilePathCache(layeredFile.resourcePath)}?${layeredFile.block!.name}`,
+      )
     ) {
-      continue;
+      unrequestedBlocks.add(layerKey);
     }
-    fileLayers.delete(layerKey);
-    unsentFileLayers.delete(layerKey);
-    layeredFiles.delete(layerKey);
-    orphanRootFileNames.delete(layerKey);
-    typeScriptInstance.unsentRemovedLayerPaths.set(
-      layerKey,
-      path.resolve(layeredFile.fileName),
-    );
-    instance.pendingDiagnostics.delete(layerKey);
-    instance.pendingDeclarationFiles.delete(layerKey);
-    // Left over from a build whose recheck failed, it would be the file
-    // this build's recheck opens the project with.
-    changedFilesThisBuild.delete(layeredFile.fileName);
   }
+  return unrequestedBlocks;
 }
 
 /**
