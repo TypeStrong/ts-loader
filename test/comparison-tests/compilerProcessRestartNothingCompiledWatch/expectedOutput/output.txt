@@ -1,0 +1,8 @@
+asset bundle.js 3.45 KiB [emitted] (name: bundle)
+asset plain.js 2.09 KiB [emitted] (name: plain)
+./app.ts 156 bytes [built] [code generated]
+./other.js 20 bytes [built] [code generated]
+./top.ts 227 bytes [built] [code generated]
+./mid.ts 156 bytes [built] [code generated]
+./hub.ts 116 bytes [built] [code generated]
+webpack compiled successfully

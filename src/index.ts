@@ -230,26 +230,31 @@ function getTypeScriptInstance(
       // a file) never reaches updateSnapshot, and its changes would
       // otherwise never reach the API. A file's latest change wins.
       const typeScriptInstance = instance.typeScriptApiInstance;
+      // The watcher looks at the disk, so it reports a file that only
+      // webpack's input file system holds (a virtual module) as removed.
+      const modifiedFileNames = [...(compiler.modifiedFiles ?? [])];
+      const removedFileNames: string[] = [];
+      for (const fileName of compiler.removedFiles ?? []) {
+        (typeScriptInstance.inputFiles.isFile(fileName) === true
+          ? modifiedFileNames
+          : removedFileNames
+        ).push(fileName);
+      }
       const changedFiles = new Set([
         ...(typeScriptInstance.pendingChangedFiles ?? []),
-        ...(compiler.modifiedFiles ?? []),
+        ...modifiedFileNames,
       ]);
       const removedFiles = new Set([
         ...(typeScriptInstance.pendingRemovedFiles ?? []),
-        ...(compiler.removedFiles ?? []),
+        ...removedFileNames,
       ]);
-      compiler.modifiedFiles?.forEach(fileName =>
-        removedFiles.delete(fileName),
-      );
-      compiler.removedFiles?.forEach(fileName => changedFiles.delete(fileName));
+      modifiedFileNames.forEach(fileName => removedFiles.delete(fileName));
+      removedFileNames.forEach(fileName => changedFiles.delete(fileName));
       typeScriptInstance.pendingChangedFiles = changedFiles;
       typeScriptInstance.pendingRemovedFiles = removedFiles;
       // Left `undefined` if a full recheck is still owed from an earlier build.
       if (typeScriptInstance.watcherChangedFiles) {
-        for (const fileName of [
-          ...(compiler.modifiedFiles ?? []),
-          ...(compiler.removedFiles ?? []),
-        ]) {
+        for (const fileName of [...modifiedFileNames, ...removedFileNames]) {
           typeScriptInstance.watcherChangedFiles.add(fileName);
         }
       }
@@ -356,29 +361,21 @@ function addPostCompileHooks(
 
 interface SyncFileSystem {
   statSync: (fileName: string) => { isFile(): boolean };
-  readFileSync: (fileName: string) => string | Buffer;
 }
 
 function makeInputFiles(inputFileSystem: unknown): InputFiles {
   const candidate = inputFileSystem as Partial<SyncFileSystem> | null;
   const fileSystem: SyncFileSystem =
-    typeof candidate?.statSync === 'function' &&
-    typeof candidate.readFileSync === 'function'
+    typeof candidate?.statSync === 'function'
       ? (candidate as SyncFileSystem)
       : fs;
   return {
     isFile(fileName) {
       try {
         return fileSystem.statSync(fileName).isFile();
-      } catch {
-        return false;
-      }
-    },
-    readFile(fileName) {
-      try {
-        return fileSystem.readFileSync(fileName).toString('utf8');
-      } catch {
-        return undefined;
+      } catch (error) {
+        const code = (error as { code?: unknown } | null)?.code;
+        return code === 'ENOENT' || code === 'ENOTDIR' ? false : undefined;
       }
     },
   };

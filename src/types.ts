@@ -112,15 +112,18 @@ export type CreateFileSystemLayer = typeof createFileSystemLayer;
  * (virtual modules, an in-memory file system).
  */
 export interface InputFiles {
-  isFile: (fileName: string) => boolean;
-  /** `undefined` if it can't be read. */
-  readFile: (fileName: string) => string | undefined;
+  /** `undefined` if it can't be told: asking failed, and not for want of the file. */
+  isFile: (fileName: string) => boolean | undefined;
 }
 
-interface FileLayer {
+export interface FileLayer {
   /** Api-facing, real-cased. */
   fileName: string;
   contents: string;
+  /** webpack's name for the file, which has no suffix ts-loader added. */
+  resourcePath: string;
+  /** Whether webpack's file system had `resourcePath` as a file when it was compiled. */
+  wasFile: boolean;
 }
 
 export interface TypeScriptInstance {
@@ -157,6 +160,11 @@ export interface TypeScriptInstance {
    */
   orphanRootFileNames: Map<FilePath, string>;
   /**
+   * This process replaced one that had a snapshot, so the end-of-build
+   * recheck has work to do even if no file is compiled first.
+   */
+  recheckWithoutSnapshot: boolean;
+  /**
    * The layers a restarted process has to be sent again: those of files that
    * were compiled with contents that aren't on disk (another loader ran
    * first, or the file only exists as a layer).
@@ -168,10 +176,10 @@ export interface TypeScriptInstance {
    */
   unsentFileLayers: Map<FilePath, FileLayer>;
   /**
-   * The api-facing name of every file this process has been sent a layer
-   * for, or is owed one - see forgetMissingFileLayers.
+   * Every file this process has been sent a layer for, or is owed one, as
+   * last compiled - see forgetMissingFileLayers.
    */
-  layeredFileNames: Map<FilePath, string>;
+  layeredFiles: Map<FilePath, FileLayer>;
   primaryProjectOpened: boolean;
   /**
    * Forces a full rescan (`invalidateAll`) on the first updateSnapshot of a
@@ -192,6 +200,16 @@ export interface TypeScriptInstance {
    * kept across builds and pruned by updateSnapshot.
    */
   directImportsCache: Map<FilePath, readonly string[]>;
+  /**
+   * The files whose `directImportsCache` entry lacks an import that didn't
+   * resolve - see forgetImportsNewFilesMaySatisfy.
+   */
+  filesWithUnresolvedImports: Set<FilePath>;
+  /**
+   * A file that isn't on disk has been layered for the first time since the
+   * last end-of-build recheck.
+   */
+  layerOnlyFileAdded: boolean;
   /**
    * The directories new project files could appear in, with their modified
    * times as last seen - see haveProjectDirectoriesChanged.
