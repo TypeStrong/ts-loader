@@ -112,11 +112,11 @@ export type CreateFileSystemLayer = typeof createFileSystemLayer;
  * (virtual modules, an in-memory file system).
  */
 export interface InputFiles {
-  /** `undefined` if it can't be told: asking failed, and not for want of the file. */
+  /** `undefined` if it can't be told: asking failed with an error code that isn't "no such file". */
   isFile: (fileName: string) => boolean | undefined;
   /**
-   * The same, asked afresh and leaving no trace: webpack's file system
-   * caches "no such file", and then doesn't see the file put back.
+   * The same, leaving no trace of "no such file": webpack's file system
+   * caches that answer, and then doesn't see the file put back.
    */
   isFileNow: (fileName: string) => boolean | undefined;
 }
@@ -188,9 +188,10 @@ export interface TypeScriptInstance {
   unsentFileLayers: Map<FilePath, FileLayer>;
   /**
    * Names of layers whose file was removed, to hide from the API in the next
-   * snapshot update - see forgetRemovedFileLayers.
+   * snapshot update - see forgetRemovedFileLayers. Canonical key -> the
+   * name as given to the API.
    */
-  unsentRemovedLayerPaths: Set<string>;
+  unsentRemovedLayerPaths: Map<FilePath, string>;
   /**
    * Those of `unsentRemovedLayerPaths` hidden since the last end-of-build
    * recheck, whose importers it has to check again.

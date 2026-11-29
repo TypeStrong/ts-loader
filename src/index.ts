@@ -376,14 +376,21 @@ function makeInputFiles(inputFileSystem: unknown): InputFiles {
     try {
       return fileSystem.statSync(fileName).isFile();
     } catch (error) {
+      // A file system that isn't Node's may give no code at all for a file
+      // it doesn't have. Any other code (EACCES, EBUSY, ...) says nothing
+      // about whether the file is there.
       const code = (error as { code?: unknown } | null)?.code;
-      return code === 'ENOENT' || code === 'ENOTDIR' ? false : undefined;
+      return code === undefined || code === 'ENOENT' || code === 'ENOTDIR'
+        ? false
+        : undefined;
     }
   }
   return {
     isFile,
     isFileNow(fileName) {
-      fileSystem.purge?.(fileName);
+      // webpack has purged what its watcher reported before a build starts,
+      // so the answer is fresh. No purge unless it is needed: a plugin may
+      // replace `purge` with one that empties the whole cache.
       const result = isFile(fileName);
       if (result !== true) {
         fileSystem.purge?.(fileName);

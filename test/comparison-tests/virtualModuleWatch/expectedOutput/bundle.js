@@ -16,7 +16,17 @@
   \****************/
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.app = void 0;\nconst generated_1 = __webpack_require__(/*! ./generated */ \"./generated.ts\");\nexports.app = generated_1.generated;\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
+eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.app = void 0;\nconst generated_1 = __webpack_require__(/*! ./generated */ \"./generated.ts\");\n__webpack_require__(/*! ./effects */ \"./effects.ts\");\nexports.app = generated_1.generated;\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
+
+/***/ }),
+
+/***/ "./effects.ts":
+/*!********************!*\
+  !*** ./effects.ts ***!
+  \********************/
+/***/ (() => {
+
+eval("{\nconsole.log(\"effects\");\n\n\n//# sourceURL=webpack:///./effects.ts?\n}");
 
 /***/ }),
 

@@ -71,7 +71,7 @@ export function createTypeScriptInstance(
     recheckWithoutSnapshot: false,
     fileLayers: new Map(),
     unsentFileLayers: new Map(),
-    unsentRemovedLayerPaths: new Set(),
+    unsentRemovedLayerPaths: new Map(),
     hiddenLayerPaths: new Set(),
     virtualResourcePaths: new Set(),
     everLayeredFiles: new Set(),
@@ -1369,7 +1369,7 @@ function layerFileContents(
     typeScriptInstance.virtualResourcePaths.delete(resourceKey);
   }
   typeScriptInstance.unsentFileLayers.set(layerKey, fileLayer);
-  typeScriptInstance.unsentRemovedLayerPaths.delete(path.resolve(fileName));
+  typeScriptInstance.unsentRemovedLayerPaths.delete(layerKey);
   typeScriptInstance.layeredFiles.set(layerKey, fileLayer);
   // A restarted process can read the others for itself.
   if (diskContents === contents) {
@@ -1457,7 +1457,8 @@ function forgetRemovedFileLayers(
       // layers it anew. A real file's name can't, or the API would miss it
       // being put back.
       if (layerKey !== resolvedFilePathCache(layeredFile.resourcePath)) {
-        typeScriptInstance.unsentRemovedLayerPaths.add(
+        typeScriptInstance.unsentRemovedLayerPaths.set(
+          layerKey,
           path.resolve(layeredFile.fileName),
         );
       }
@@ -1525,7 +1526,9 @@ function layerUnsentFiles(
 ) {
   const { unsentFileLayers, unsentRemovedLayerPaths, createFileSystemLayer } =
     typeScriptInstance;
-  const removedPaths = hideRemovedLayers ? [...unsentRemovedLayerPaths] : [];
+  const removedPaths = hideRemovedLayers
+    ? [...unsentRemovedLayerPaths.values()]
+    : [];
   return unsentFileLayers.size === 0 && removedPaths.length === 0
     ? undefined
     : createFileSystemLayer(
@@ -1542,7 +1545,7 @@ function forgetSentLayers(
 ) {
   typeScriptInstance.unsentFileLayers.clear();
   if (hidRemovedLayers) {
-    for (const fileName of typeScriptInstance.unsentRemovedLayerPaths) {
+    for (const fileName of typeScriptInstance.unsentRemovedLayerPaths.values()) {
       typeScriptInstance.hiddenLayerPaths.add(fileName);
     }
     typeScriptInstance.unsentRemovedLayerPaths.clear();
@@ -2547,15 +2550,24 @@ export function recheckAllTransitiveDependants(
  * A block is only compiled while its file has it: a `.vue` file that loses
  * its template stops asking for one, and nothing says so. Its layer, and the
  * errors in it, would stay for the rest of the watch. So a block that no
- * module of the build is a request for goes the way of a removed file's.
+ * module of the build is a request for goes the way of a removed file's -
+ * but only in a build that compiled another part of its file. A block whose
+ * module has merely left the build (nothing imports its file just now) is
+ * kept: webpack brings such a module back from its cache without running the
+ * loaders, so nothing would give the block back.
  */
 function forgetBlocksWithoutModule(
   instance: TSInstance,
   compilation: webpack.Compilation,
 ) {
   const typeScriptInstance = instance.typeScriptApiInstance;
-  const { fileLayers, unsentFileLayers, layeredFiles, orphanRootFileNames } =
-    typeScriptInstance;
+  const {
+    fileLayers,
+    unsentFileLayers,
+    layeredFiles,
+    orphanRootFileNames,
+    changedFilesThisBuild,
+  } = typeScriptInstance;
   const blockLayers = [...layeredFiles].filter(
     ([, layeredFile]) => layeredFile.block !== undefined,
   );
@@ -2563,7 +2575,18 @@ function forgetBlocksWithoutModule(
     return;
   }
   const requestedBlocks = new Set<string>();
-  compilation.modules.forEach(module => {
+  const compiledResources = new Set<FilePath>();
+  for (const fileName of changedFilesThisBuild) {
+    const layeredFile = layeredFiles.get(
+      instance.resolvedFilePathCache(fileName),
+    );
+    if (layeredFile !== undefined) {
+      compiledResources.add(
+        instance.resolvedFilePathCache(layeredFile.resourcePath),
+      );
+    }
+  }
+  function addRequestedBlock(module: webpack.Module) {
     const { resource } = module as webpack.NormalModule;
     const queryStart = resource === undefined ? -1 : resource.indexOf('?');
     if (queryStart === -1) {
@@ -2575,12 +2598,16 @@ function forgetBlocksWithoutModule(
         `${instance.resolvedFilePathCache(resource.slice(0, queryStart))}?${blockName}`,
       );
     }
-  });
+  }
+  // A module that has been concatenated into another is still listed here.
+  compilation.modules.forEach(addRequestedBlock);
   for (const [layerKey, layeredFile] of blockLayers) {
+    const resourceKey = instance.resolvedFilePathCache(
+      layeredFile.resourcePath,
+    );
     if (
-      requestedBlocks.has(
-        `${instance.resolvedFilePathCache(layeredFile.resourcePath)}?${layeredFile.block!.name}`,
-      )
+      !compiledResources.has(resourceKey) ||
+      requestedBlocks.has(`${resourceKey}?${layeredFile.block!.name}`)
     ) {
       continue;
     }
@@ -2588,11 +2615,15 @@ function forgetBlocksWithoutModule(
     unsentFileLayers.delete(layerKey);
     layeredFiles.delete(layerKey);
     orphanRootFileNames.delete(layerKey);
-    typeScriptInstance.unsentRemovedLayerPaths.add(
+    typeScriptInstance.unsentRemovedLayerPaths.set(
+      layerKey,
       path.resolve(layeredFile.fileName),
     );
     instance.pendingDiagnostics.delete(layerKey);
     instance.pendingDeclarationFiles.delete(layerKey);
+    // Left over from a build whose recheck failed, it would be the file
+    // this build's recheck opens the project with.
+    changedFilesThisBuild.delete(layeredFile.fileName);
   }
 }
 
@@ -2614,8 +2645,11 @@ function forgetImportsNewFilesMaySatisfy(
   }
 }
 
-/** TS2307 and TS2792: "Cannot find module". */
-const missingImportDiagnosticCodes = [2307, 2792];
+/**
+ * TS2307 and TS2792, "Cannot find module", and TS2882, the same for an
+ * import of nothing but the file's side effects.
+ */
+const missingImportDiagnosticCodes = [2307, 2792, 2882];
 
 /**
  * Only an import that was an error counts. One that an ambient declaration
@@ -2841,7 +2875,7 @@ function toWatchableFileName(
   if (layeredFile !== undefined) {
     return layeredFile.resourcePath;
   }
-  return unsentRemovedLayerPaths.has(path.resolve(fileName))
+  return unsentRemovedLayerPaths.has(instance.resolvedFilePathCache(fileName))
     ? undefined
     : fileName;
 }

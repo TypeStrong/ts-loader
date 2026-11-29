@@ -1,5 +1,12 @@
-asset bundle.js 5.05 KiB [emitted] (name: main)
+asset bundle.js 5.77 KiB [emitted] (name: main)
+cached modules 459 bytes [cached] 3 modules
 runtime modules 670 bytes 3 modules
-cached modules 273 bytes [cached] 2 modules
-./app.ts 359 bytes [built] [code generated]
-webpack compiled successfully
+./app.ts 353 bytes [built] [code generated]
+
+ERROR in component.vue.ts
+4:2-8
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mcomponent.vue.ts(4,3)[39m[22m
+[1m[31m      TS2322: Type '"hello"' is not assignable to type 'Rendered'.[39m[22m
+ts-loader-default_c2d89ce7f76746a5
+
+webpack compiled with 1 error
