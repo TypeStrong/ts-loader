@@ -2,33 +2,32 @@ import type * as webpack from 'webpack';
 
 import type { TSInstance } from './types';
 
-const marker: webpack.Compiler = {} as webpack.Compiler;
+/** Stands in for the compiler when a loader context has none. */
+const marker = {} as webpack.Compiler;
 
-const cache: WeakMap<webpack.Compiler, Map<string, TSInstance>> = new WeakMap();
+const cache = new WeakMap<webpack.Compiler, Map<string, TSInstance>>();
 
-export function getTSInstanceFromCache(
-  key: webpack.Compiler,
-  name: string,
-): TSInstance | undefined {
-  const compiler = key ?? marker;
-
-  let instances = cache.get(compiler);
+function getInstances(compiler: webpack.Compiler | undefined) {
+  const key = compiler ?? marker;
+  let instances = cache.get(key);
   if (!instances) {
     instances = new Map();
-    cache.set(compiler, instances);
+    cache.set(key, instances);
   }
+  return instances;
+}
 
-  return instances.get(name);
+export function getTSInstanceFromCache(
+  compiler: webpack.Compiler | undefined,
+  name: string,
+): TSInstance | undefined {
+  return getInstances(compiler).get(name);
 }
 
 export function setTSInstanceInCache(
-  key: webpack.Compiler | undefined,
+  compiler: webpack.Compiler | undefined,
   name: string,
   instance: TSInstance,
 ) {
-  const compiler = key ?? marker;
-
-  const instances = cache.get(compiler) ?? new Map<string, TSInstance>();
-  instances.set(name, instance);
-  cache.set(compiler, instances);
+  getInstances(compiler).set(name, instance);
 }

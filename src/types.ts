@@ -64,10 +64,6 @@ export interface LoaderOptions {
   useCaseSensitiveFileNames?: boolean;
 }
 
-export interface LoaderOptionsCache {
-  [name: string]: WeakMap<LoaderOptions, LoaderOptions>;
-}
-
 export interface TSFile {
   fileName: string;
   text?: string;
@@ -87,6 +83,22 @@ export interface SourceFileNames {
   fileNames: readonly string[];
   /** The same names in the form toComparablePath gives. */
   comparableFileNames: ReadonlySet<string>;
+}
+
+/** A project's files as last classified - see getProjectFiles. */
+export interface ProjectFiles {
+  /** The program's file list this was worked out from. */
+  sourceFileNames: SourceFileNames;
+  /** Without default-lib and external-library files. */
+  fileNames: readonly string[];
+  /** The declaration files among `fileNames`. */
+  dtsFileNames: readonly string[];
+}
+
+interface OrphanProgramParams {
+  rootFiles: string[];
+  compilerOptions: ParsedCommandLine['options'];
+  options: { projectReferences: ParsedCommandLine['projectReferences'] };
 }
 
 export interface ConfigOverrides {
@@ -130,6 +142,11 @@ export interface FileLayer {
   /** Whether webpack's file system had `resourcePath` as a file when it was compiled. */
   wasFile: boolean;
   /**
+   * The contents aren't what is on disk (another loader ran first, or the
+   * file only exists as a layer), so a restarted process has to be sent them.
+   */
+  differsFromDisk: boolean;
+  /**
    * Set for a part of `resourcePath` other than its script - see
    * getVueBlockName. `displayFileName` is the name its errors are shown
    * under, which is the script's.
@@ -140,6 +157,7 @@ export interface FileLayer {
 export interface TypeScriptInstance {
   api: API;
   createFileSystemLayer: CreateFileSystemLayer;
+  resolvedFilePathCache: ResolvedFilePathCache;
   /** Real-cased, as given to the API - not a canonical key (see FilePath). */
   configFilePath: string;
   /**
@@ -171,16 +189,19 @@ export interface TypeScriptInstance {
    */
   orphanRootFileNames: Map<FilePath, string>;
   /**
+   * What the orphan program was last asked to be, for the config it was
+   * worked out from. Cleared whenever `orphanRootFileNames` changes.
+   */
+  orphanProgramParams?: {
+    primaryConfig: ParsedCommandLine;
+    params: OrphanProgramParams;
+    configuration: string;
+  };
+  /**
    * This process replaced one that had a snapshot, so the end-of-build
    * recheck has work to do even if no file is compiled first.
    */
   recheckWithoutSnapshot: boolean;
-  /**
-   * The layers a restarted process has to be sent again: those of files that
-   * were compiled with contents that aren't on disk (another loader ran
-   * first, or the file only exists as a layer).
-   */
-  fileLayers: Map<FilePath, FileLayer>;
   /**
    * The files compiled since the last snapshot update, to layer in the next
    * one - see layerFileContents.
@@ -245,13 +266,8 @@ export interface TypeScriptInstance {
    * times as last seen - see haveProjectDirectoriesChanged.
    */
   projectDirectories?: ProjectDirectories;
-  /** Keyed by project (primary or orphan program) - see getProjectFileNames. */
-  projectFileNamesCache: Map<
-    FilePath,
-    { sourceFileNames: readonly string[]; result: readonly string[] }
-  >;
-  /** Keyed by project id - see getSourceFileNames. */
-  sourceFileNamesCache: Map<string, SourceFileNames>;
+  /** Keyed by project (primary or orphan program) - see getProjectFiles. */
+  projectFilesCache: Map<FilePath, ProjectFiles>;
   /**
    * Api-facing names of files compiled this build, consumed by
    * recheckAllTransitiveDependants at the end of the build.
@@ -286,9 +302,10 @@ export interface ResolvedFilePathCache {
 }
 
 export interface TSInstance {
-  version: number;
   colors: Colors;
   loaderOptions: LoaderOptions;
+  /** The `reportFiles` option, compiled; `undefined` if it filters nothing. */
+  matchesReportFiles: ((fileName: string) => boolean) | undefined;
   files: Map<FilePath, TSFile>;
   resolvedFilePathCache: ResolvedFilePathCache;
   typeScriptApiInstance: TypeScriptInstance;

@@ -6,6 +6,7 @@ import * as webpack from 'webpack';
 import { createColors } from './colors';
 import {
   emitPendingDeclarationFiles,
+  makeReportFilesMatcher,
   reportPendingTypeScriptDiagnostics,
 } from './diagnostics';
 import {
@@ -20,7 +21,6 @@ import type {
   FilePath,
   InputFiles,
   LoaderOptions,
-  LoaderOptionsCache,
   LogLevel,
   ResolvedFilePathCache,
   TSFile,
@@ -32,15 +32,14 @@ import * as logger from './logger';
 import type { RawSourceMap } from 'source-map';
 import { SourceMapConsumer, SourceMapGenerator } from 'source-map';
 
-const loaderOptionsCache: LoaderOptionsCache = {};
+/** The options webpack hands the loader -> the same with defaults applied. */
+const loaderOptionsCache = new WeakMap<LoaderOptions, LoaderOptions>();
 
 function loader(
   this: webpack.LoaderContext<LoaderOptions>,
   contents: string,
   inputSourceMap?: Record<string, unknown>,
 ) {
-  // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-  this.cacheable && this.cacheable();
   const callback = this.async();
   const configParseErrorMessage = successLoader(
     this,
@@ -180,15 +179,16 @@ function getTypeScriptInstance(
   );
 
   const instance: TSInstance = {
-    version: 0,
     colors,
     loaderOptions,
+    matchesReportFiles: makeReportFilesMatcher(loaderOptions.reportFiles),
     files,
     resolvedFilePathCache,
     typeScriptApiInstance: createTypeScriptInstance(
       loaderOptions,
       configFilePath,
       useCaseSensitiveFileNames,
+      resolvedFilePathCache,
       loader._compiler?.outputPath,
       makeInputFiles(loader._compiler?.inputFileSystem),
     ),
@@ -226,9 +226,7 @@ function getTypeScriptInstance(
       // The watcher looks at the disk, so it reports a file that only
       // webpack's input file system holds (a virtual module) as removed. It
       // isn't, and it hasn't changed either: webpack rebuilds it if it has.
-      // Which files are virtual is known from when they were compiled, so
-      // webpack's file system is only asked about those: is this one still
-      // there?
+      // Only files known to be virtual from their compile are asked about.
       const removedFileNames = [...(compiler.removedFiles ?? [])].filter(
         fileName => {
           const { virtualResourcePaths, inputFiles } = typeScriptInstance;
@@ -294,16 +292,14 @@ function getTypeScriptInstance(
 }
 
 /**
- * Diagnostics/declaration files for non-transpileOnly compiles are gathered
- * per-file but attached only once webpack finishes building every module
- * (see reportPendingTypeScriptDiagnostics/emitPendingDeclarationFiles),
- * matching classic ts-loader's afterCompile timing.
+ * Diagnostics and declaration files are gathered per file but only attached
+ * once webpack has built every module, matching classic ts-loader's
+ * afterCompile timing.
  *
- * Webpack 5 deprecated `afterCompile` reporting for `processAssets`; since
- * `compiler.hooks.compilation` only fires for compilations created *after*
- * this tap is registered, the current one (`loader._compilation`) needs
- * wiring up directly too. Webpack 4 has no `processAssets`, so it uses
- * `afterCompile` directly, which already fires once per compilation.
+ * Webpack 5 wants this done in `processAssets`. `compiler.hooks.compilation`
+ * only fires for compilations created after it is tapped, so the current one
+ * (`loader._compilation`) is wired up directly too. Webpack 4 has no
+ * `processAssets`, and uses `afterCompile`.
  */
 function addPostCompileHooks(
   loader: webpack.LoaderContext<LoaderOptions>,
@@ -550,17 +546,9 @@ function getOptionsHash(loaderOptions: LoaderOptions) {
 function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
   const loaderOptions = loaderUtils.getOptions(loaderContext);
 
-  const instanceName =
-    loaderOptions.instance || 'default_' + getOptionsHash(loaderOptions);
-
-  if (!loaderOptionsCache.hasOwnProperty(instanceName)) {
-    loaderOptionsCache[instanceName] = new WeakMap();
-  }
-
-  const cache = loaderOptionsCache[instanceName];
-
-  if (cache.has(loaderOptions)) {
-    return cache.get(loaderOptions) as LoaderOptions;
+  const cached = loaderOptionsCache.get(loaderOptions);
+  if (cached !== undefined) {
+    return cached;
   }
 
   validateLoaderOptions(loaderOptions);
@@ -593,10 +581,11 @@ function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
 
   options.ignoreDiagnostics = arrify(options.ignoreDiagnostics).map(Number);
   options.logLevel = options.logLevel.toUpperCase() as keyof typeof LogLevel;
-  options.instance = instanceName;
+  options.instance =
+    loaderOptions.instance || 'default_' + getOptionsHash(loaderOptions);
   options.configFile = options.configFile || 'tsconfig.json';
 
-  cache.set(loaderOptions, options);
+  loaderOptionsCache.set(loaderOptions, options);
 
   return options;
 }
@@ -612,13 +601,11 @@ function updateFileInCache(
   if (file === undefined) {
     file = { fileName: filePath, version: 0 };
     instance.files.set(resolvedPath, file);
-    instance.version++;
   }
 
   if (file.text !== contents) {
     file.version++;
     file.text = contents;
-    instance.version++;
   }
 
   return file.version;
@@ -741,46 +728,32 @@ function makeSourceMap(
   };
 }
 
-function mapToInputSourceMap(
+async function mapToInputSourceMap(
   sourceMap: RawSourceMap,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   inputSourceMap: RawSourceMap,
 ): Promise<RawSourceMap> {
-  return new Promise<RawSourceMap>((resolve, reject) => {
-    const inMap: RawSourceMap = {
-      file: loaderContext.remainingRequest,
-      mappings: inputSourceMap.mappings,
-      names: inputSourceMap.names,
-      sources: inputSourceMap.sources,
-      sourceRoot: inputSourceMap.sourceRoot,
-      sourcesContent: inputSourceMap.sourcesContent,
-      version: inputSourceMap.version,
-    };
-    Promise.all([
-      new SourceMapConsumer(inMap),
-      new SourceMapConsumer(sourceMap),
-    ])
-      .then(sourceMapConsumers => {
-        try {
-          const generator = SourceMapGenerator.fromSourceMap(
-            sourceMapConsumers[1],
-          );
-          generator.applySourceMap(sourceMapConsumers[0]);
-          const mappedSourceMap = generator.toJSON();
-
-          sourceMapConsumers.forEach(sourceMapConsumer =>
-            sourceMapConsumer.destroy(),
-          );
-          resolve(mappedSourceMap);
-        } catch (e) {
-          sourceMapConsumers.forEach(sourceMapConsumer =>
-            sourceMapConsumer.destroy(),
-          );
-          reject(e);
-        }
-      })
-      .catch(reject);
-  });
+  const inMap: RawSourceMap = {
+    file: loaderContext.remainingRequest,
+    mappings: inputSourceMap.mappings,
+    names: inputSourceMap.names,
+    sources: inputSourceMap.sources,
+    sourceRoot: inputSourceMap.sourceRoot,
+    sourcesContent: inputSourceMap.sourcesContent,
+    version: inputSourceMap.version,
+  };
+  const [inputConsumer, outputConsumer] = await Promise.all([
+    new SourceMapConsumer(inMap),
+    new SourceMapConsumer(sourceMap),
+  ]);
+  try {
+    const generator = SourceMapGenerator.fromSourceMap(outputConsumer);
+    generator.applySourceMap(inputConsumer);
+    return generator.toJSON();
+  } finally {
+    inputConsumer.destroy();
+    outputConsumer.destroy();
+  }
 }
 
 export = loader;
