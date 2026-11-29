@@ -59,6 +59,7 @@ describe(testToRun, () => {
         testToRun === 'unbundledFileErrorsWatch' ||
         testToRun === 'contextOptionWatch' ||
         testToRun === 'vueBlockRemovedWatch' ||
+        testToRun === 'orphanDeletedRestoredWatch' ||
         testToRun === 'pathsAliasWatch') { return; }
 
     it('should work with transpileOnly', createTest(testToRun, testPath, { transpileOnly: true }), TEST_TIMEOUT);
