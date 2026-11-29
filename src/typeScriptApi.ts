@@ -1478,8 +1478,8 @@ function forgetMissingOrphanRoots({
  * Only what is known counts: a file webpack's file system never had as a
  * file (a virtual resource), or can't tell about now, is taken to be there.
  */
-function isMissing({ isFile }: InputFiles, layeredFile: FileLayer) {
-  return layeredFile.wasFile && isFile(layeredFile.resourcePath) === false;
+function isMissing({ isFileNow }: InputFiles, layeredFile: FileLayer) {
+  return layeredFile.wasFile && isFileNow(layeredFile.resourcePath) === false;
 }
 
 /** The caller clears `unsentFileLayers` once its update has gone through. */
@@ -1628,13 +1628,23 @@ function ensureOrphanProgram(
           .snapshot!.getProject(orphanProgram.id)
           ?.program.getSourceFile(fileName))
   ) {
-    return reconfigureOrphanProgramIfStale(
+    const reconfigured = reconfigureOrphanProgramIfStale(
       typeScriptInstance,
       resolvedFilePathCache,
       primaryConfig,
       fileName,
       orphanProgram,
     );
+    // The program may only have had the file as a root that has since been
+    // dropped (the file was deleted, and is back): it is added again below.
+    if (
+      forceRoot ||
+      reconfigured.snapshot
+        .getProject(orphanProgram.id)
+        ?.program.getSourceFile(fileName)
+    ) {
+      return reconfigured;
+    }
   }
 
   // With config overrides this program holds every file, so the config's own
@@ -2132,7 +2142,15 @@ export function recheckAllTransitiveDependants(
   // So does a new process: a file compiled before it was started may belong
   // to the synthetic program, which it doesn't have yet.
   const anchorFileName =
-    (hadSnapshot ? changedFileNames.values().next().value : undefined) ??
+    (hadSnapshot
+      ? [...changedFileNames].find(
+          fileName =>
+            typeScriptInstance.orphanProgram !== undefined ||
+            !typeScriptInstance.orphanRootFileNames.has(
+              instance.resolvedFilePathCache(fileName),
+            ),
+        )
+      : undefined) ??
     findExistingProjectFile(
       typeScriptInstance,
       instance.resolvedFilePathCache,
@@ -2190,12 +2208,17 @@ export function recheckAllTransitiveDependants(
     );
   }
   const { orphanProgram } = typeScriptInstance;
-  if (overriddenConfig !== undefined && orphanProgram !== undefined) {
-    // No file may have been compiled this build to pick up a changed config.
+  if (orphanProgram !== undefined) {
+    // No file may have been compiled in it this build to pick up a changed
+    // config, or a root that was dropped because its file is gone.
     reconfigureOrphanProgramIfStale(
       typeScriptInstance,
       instance.resolvedFilePathCache,
-      overriddenConfig,
+      overriddenConfig ??
+        primaryProject.parsedCommandLine ??
+        typeScriptInstance.api.parseConfigFile(
+          typeScriptInstance.configFilePath,
+        ),
       anchorFileName,
       orphanProgram,
     );
