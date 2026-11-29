@@ -221,16 +221,18 @@ function getTypeScriptInstance(
       // a file) never reaches updateSnapshot, and its changes would
       // otherwise never reach the API. A file's latest change wins.
       const typeScriptInstance = instance.typeScriptApiInstance;
-      // The watcher looks at the disk, so it reports a file that only
-      // webpack's input file system holds (a virtual module) as removed.
       const modifiedFileNames = [...(compiler.modifiedFiles ?? [])];
-      const removedFileNames: string[] = [];
-      for (const fileName of compiler.removedFiles ?? []) {
-        (typeScriptInstance.inputFiles.isFile(fileName) === true
-          ? modifiedFileNames
-          : removedFileNames
-        ).push(fileName);
-      }
+      // The watcher looks at the disk, so it reports a file that only
+      // webpack's input file system holds (a virtual module) as removed. It
+      // isn't, and it hasn't changed either: webpack rebuilds it if it has.
+      // Known from when it was compiled: asking webpack's file system about
+      // a file that has gone leaves "no such file" in its cache.
+      const removedFileNames = [...(compiler.removedFiles ?? [])].filter(
+        fileName =>
+          !typeScriptInstance.virtualResourcePaths.has(
+            instance.resolvedFilePathCache(fileName),
+          ),
+      );
       const changedFiles = new Set([
         ...(typeScriptInstance.pendingChangedFiles ?? []),
         ...modifiedFileNames,

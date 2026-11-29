@@ -16,28 +16,32 @@ class VirtualFilesPlugin {
             ])
         );
         const disk = compiler.inputFileSystem;
-        const stats = contents => ({
-            isFile: () => true,
-            isDirectory: () => false,
-            isSymbolicLink: () => false,
-            size: contents.length,
-            // An unchanging time, or webpack rebuilds the module in every build.
-            mtime: new Date(1),
-            mtimeMs: 1,
-            ctimeMs: 1,
-            birthtimeMs: 1
-        });
+        function stats(contents) {
+            return {
+                isFile: () => true,
+                isDirectory: () => false,
+                isSymbolicLink: () => false,
+                size: contents.length,
+                // An unchanging time, or webpack rebuilds the module in every build.
+                mtime: new Date(1),
+                mtimeMs: 1,
+                ctimeMs: 1,
+                birthtimeMs: 1
+            };
+        }
         // The last argument is the callback of the async form.
-        const answer = (method, result) => (fileName, ...args) => {
-            const contents = files.get(fileName);
-            if (contents === undefined) {
-                return disk[method](fileName, ...args);
-            }
-            const callback = args[args.length - 1];
-            return typeof callback === 'function'
-                ? callback(null, result(contents))
-                : result(contents);
-        };
+        function answer(method, result) {
+            return (fileName, ...args) => {
+                const contents = files.get(fileName);
+                if (contents === undefined) {
+                    return disk[method](fileName, ...args);
+                }
+                const callback = args[args.length - 1];
+                return typeof callback === 'function'
+                    ? callback(null, result(contents))
+                    : result(contents);
+            };
+        }
         const virtual = {
             stat: answer('stat', stats),
             lstat: answer('lstat', stats),

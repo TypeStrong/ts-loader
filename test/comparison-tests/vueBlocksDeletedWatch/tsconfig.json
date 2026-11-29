@@ -1,0 +1,9 @@
+{
+	"compilerOptions": {
+		"module": "commonjs",
+		"declaration": true
+	},
+	"include": [
+		"*.ts"
+	]
+}

@@ -71,6 +71,8 @@ export function createTypeScriptInstance(
     recheckWithoutSnapshot: false,
     fileLayers: new Map(),
     unsentFileLayers: new Map(),
+    unsentRemovedLayerPaths: new Set(),
+    virtualResourcePaths: new Set(),
     layeredFiles: new Map(),
     primaryProjectOpened: false,
     pendingInvalidation: true,
@@ -271,6 +273,7 @@ function replaceTypeScriptApi(instance: TSInstance) {
     fileLayers: previous.fileLayers,
     unsentFileLayers,
     layeredFiles: new Map(unsentFileLayers),
+    virtualResourcePaths: previous.virtualResourcePaths,
   };
 }
 
@@ -322,6 +325,7 @@ export function getTypeScriptEmit(
     instance.resolvedFilePathCache,
     apiFileName,
     path.normalize(loaderContext.resourcePath),
+    blockName !== undefined,
     contents,
     forceSyntheticRoot,
     overriddenConfig,
@@ -836,6 +840,9 @@ function updateSnapshot(
     resolvedFilePathCache,
     knownFileNames,
   );
+  const toApiFacingFileNames = pendingChangedOrRemovedFiles
+    ? makeApiFacingFileNamesLookup(typeScriptInstance, resolvedFilePathCache)
+    : undefined;
   const newlyIncludedFileNames = findNewlyIncludedFileNames(
     typeScriptInstance,
     resolvedFilePathCache,
@@ -856,6 +863,7 @@ function updateSnapshot(
                       fileName => !createdFiles.has(fileName),
                     ),
                   ),
+                toApiFacingFileNames!,
               ) ?? []),
               // The config files are build dependencies, which webpack's
               // watcher doesn't report, so the API would never re-read them.
@@ -869,9 +877,10 @@ function updateSnapshot(
                 ].map(fileName => path.resolve(fileName)),
               ),
             ],
-            created: mapApiFacingFileNames(createdFiles),
+            created: mapApiFacingFileNames(createdFiles, toApiFacingFileNames!),
             deleted: mapApiFacingFileNames(
               typeScriptInstance.pendingRemovedFiles,
+              toApiFacingFileNames!,
             ),
           }
         : changedFileNames && changedFileNames.size > 0
@@ -898,9 +907,11 @@ function updateSnapshot(
       ...(typeScriptInstance.pendingChangedFiles ?? []),
       ...(typeScriptInstance.pendingRemovedFiles ?? []),
     ]) {
-      typeScriptInstance.directImportsCache.delete(
-        resolvedFilePathCache(toApiFacingFileName(rawFileName)),
-      );
+      for (const fileName of toApiFacingFileNames!(rawFileName)) {
+        typeScriptInstance.directImportsCache.delete(
+          resolvedFilePathCache(fileName),
+        );
+      }
     }
   }
   typeScriptInstance.pendingInvalidation = false;
@@ -918,11 +929,13 @@ function updateSnapshot(
     removedFileNames,
     fileName,
   );
+  const hideRemovedLayers =
+    removedFileNames === undefined || removedFileNames.size === 0;
   const params: CreateSnapshotParams = {
     ...changes,
     openFiles: [apiFacingFileName],
     fileNotifications,
-    fileSystem: layerUnsentFiles(typeScriptInstance),
+    fileSystem: layerUnsentFiles(typeScriptInstance, hideRemovedLayers),
   };
   // The API keeps no "latest snapshot" of its own, so each one must be built
   // via `update` on the previous to keep its cache
@@ -932,7 +945,7 @@ function updateSnapshot(
     : typeScriptInstance.api.createSnapshot(params);
 
   // Only now: a failed update must leave them owed.
-  typeScriptInstance.unsentFileLayers.clear();
+  forgetSentLayers(typeScriptInstance, hideRemovedLayers);
   typeScriptInstance.snapshot = snapshot;
   previousSnapshot?.dispose?.();
   // Notifications, a new root or new options can all change a program's files.
@@ -1207,13 +1220,44 @@ function getLastKnownFileNames(
 /** `undefined` for an empty set, so the field is omitted from the request. */
 function mapApiFacingFileNames(
   fileNames: ReadonlySet<string> | undefined,
+  toApiFacingFileNames: (fileName: string) => string[],
 ): string[] | undefined {
   if (!fileNames || fileNames.size === 0) {
     return undefined;
   }
-  return [...fileNames].map(fileName =>
-    path.resolve(toApiFacingFileName(fileName)),
-  );
+  return [...fileNames].flatMap(toApiFacingFileNames);
+}
+
+/**
+ * For one of webpack's names, every name the API may know the file under:
+ * the one a compile would give it, and those of its layers - a `.vue`
+ * file's blocks each have one (see getVueBlockName).
+ */
+function makeApiFacingFileNamesLookup(
+  typeScriptInstance: TypeScriptInstance,
+  resolvedFilePathCache: ResolvedFilePathCache,
+): (fileName: string) => string[] {
+  const layerFileNames = new Map<FilePath, string[]>();
+  for (const {
+    fileName,
+    resourcePath,
+  } of typeScriptInstance.layeredFiles.values()) {
+    const resourceKey = resolvedFilePathCache(resourcePath);
+    const fileNames = layerFileNames.get(resourceKey);
+    if (fileNames) {
+      fileNames.push(fileName);
+    } else {
+      layerFileNames.set(resourceKey, [fileName]);
+    }
+  }
+  return fileName => [
+    ...new Set(
+      [
+        toApiFacingFileName(fileName),
+        ...(layerFileNames.get(resolvedFilePathCache(fileName)) ?? []),
+      ].map(apiFileName => path.resolve(apiFileName)),
+    ),
+  ];
 }
 
 /** Opens (or reuses) the project for `configFilePath`. */
@@ -1263,6 +1307,7 @@ function layerFileContents(
   resolvedFilePathCache: ResolvedFilePathCache,
   fileName: string,
   resourcePath: string,
+  isBlock: boolean,
   contents: string,
 ): Snapshot {
   const layerKey = resolvedFilePathCache(fileName);
@@ -1270,17 +1315,48 @@ function layerFileContents(
     fileName,
     contents,
     resourcePath,
+    isBlock,
     // Only a file that was there can be seen to have gone.
     wasFile: typeScriptInstance.inputFiles.isFile(resourcePath) === true,
   };
-  const diskContents = readDiskFile(fileName);
+  const previousSnapshot =
+    typeScriptInstance.pendingInvalidation ||
+    typeScriptInstance.pendingChangedFiles !== undefined ||
+    typeScriptInstance.pendingRemovedFiles !== undefined
+      ? undefined
+      : typeScriptInstance.snapshot;
+  const snapshotIsCurrent =
+    previousSnapshot !== undefined &&
+    snapshotHasContents(
+      typeScriptInstance,
+      previousSnapshot,
+      fileName,
+      contents,
+    );
+  // Text the API holds without having been given it, it read from disk:
+  // reading every compiled file again here would only repeat that.
+  const diskContents =
+    snapshotIsCurrent && !typeScriptInstance.layeredFiles.has(layerKey)
+      ? contents
+      : readDiskFile(fileName);
   if (
     diskContents === undefined &&
     !typeScriptInstance.layeredFiles.has(layerKey)
   ) {
     typeScriptInstance.layerOnlyFileAdded = true;
   }
+  const resourceKey = resolvedFilePathCache(resourcePath);
+  if (
+    diskContents === undefined &&
+    fileLayer.wasFile &&
+    !fs.existsSync(resourcePath)
+  ) {
+    typeScriptInstance.virtualResourcePaths.add(resourceKey);
+  } else {
+    typeScriptInstance.virtualResourcePaths.delete(resourceKey);
+  }
   typeScriptInstance.unsentFileLayers.set(layerKey, fileLayer);
+  typeScriptInstance.unsentRemovedLayerPaths.delete(path.resolve(fileName));
   typeScriptInstance.layeredFiles.set(layerKey, fileLayer);
   // A restarted process can read the others for itself.
   if (diskContents === contents) {
@@ -1288,12 +1364,7 @@ function layerFileContents(
   } else {
     typeScriptInstance.fileLayers.set(layerKey, fileLayer);
   }
-  if (
-    typeScriptInstance.snapshot === undefined ||
-    typeScriptInstance.pendingInvalidation ||
-    typeScriptInstance.pendingChangedFiles !== undefined ||
-    typeScriptInstance.pendingRemovedFiles !== undefined
-  ) {
+  if (previousSnapshot === undefined) {
     return openPrimaryProject(
       typeScriptInstance,
       resolvedFilePathCache,
@@ -1302,22 +1373,14 @@ function layerFileContents(
       { ensurePrograms: true },
     ).snapshot;
   }
-  const previousSnapshot = typeScriptInstance.snapshot;
-  if (
-    snapshotHasContents(
-      typeScriptInstance,
-      previousSnapshot,
-      fileName,
-      contents,
-    )
-  ) {
+  if (snapshotIsCurrent) {
     return previousSnapshot;
   }
   const snapshot = previousSnapshot.update({
     fileSystem: layerUnsentFiles(typeScriptInstance),
     ensurePrograms: true,
   });
-  typeScriptInstance.unsentFileLayers.clear();
+  forgetSentLayers(typeScriptInstance);
   typeScriptInstance.snapshot = snapshot;
   previousSnapshot.dispose();
   // New contents can add or drop imports, and so files.
@@ -1351,7 +1414,8 @@ function forgetRemovedFileLayers(
   removedFileNames: ReadonlySet<string> | undefined,
   compilingFileName?: string,
 ) {
-  const { fileLayers, unsentFileLayers, layeredFiles } = typeScriptInstance;
+  const { fileLayers, unsentFileLayers, layeredFiles, orphanRootFileNames } =
+    typeScriptInstance;
   const compilingKey =
     compilingFileName === undefined
       ? undefined
@@ -1370,6 +1434,19 @@ function forgetRemovedFileLayers(
       fileLayers.delete(layerKey);
       unsentFileLayers.delete(layerKey);
       layeredFiles.delete(layerKey);
+      // Or it stays a root of the synthetic program, which is then
+      // reconfigured the next time a file is compiled in it.
+      orphanRootFileNames.delete(layerKey);
+      // The API keeps a layer whatever it is told of the file, and finds it
+      // again when it next lists the directory. A name ts-loader made up can
+      // be hidden: the file can only come back by being compiled, which
+      // layers it anew. A real file's name can't, or the API would miss it
+      // being put back.
+      if (!fs.existsSync(layeredFile.fileName)) {
+        typeScriptInstance.unsentRemovedLayerPaths.add(
+          path.resolve(layeredFile.fileName),
+        );
+      }
     }
   }
 }
@@ -1398,16 +1475,38 @@ function isMissing({ isFile }: InputFiles, layeredFile: FileLayer) {
   return layeredFile.wasFile && isFile(layeredFile.resourcePath) === false;
 }
 
-/** The caller clears `unsentFileLayers` once its update has gone through. */
-function layerUnsentFiles(typeScriptInstance: TypeScriptInstance) {
-  const { unsentFileLayers, createFileSystemLayer } = typeScriptInstance;
-  return unsentFileLayers.size === 0
+/**
+ * The caller calls forgetSentLayers once its update has gone through.
+ *
+ * `hideRemovedLayers` is false for the update that tells the API of the
+ * removals: hidden in that same update, a file the config's `include`
+ * matched was reported as not found (TS6053) for one build.
+ */
+function layerUnsentFiles(
+  typeScriptInstance: TypeScriptInstance,
+  hideRemovedLayers = true,
+) {
+  const { unsentFileLayers, unsentRemovedLayerPaths, createFileSystemLayer } =
+    typeScriptInstance;
+  const removedPaths = hideRemovedLayers ? [...unsentRemovedLayerPaths] : [];
+  return unsentFileLayers.size === 0 && removedPaths.length === 0
     ? undefined
     : createFileSystemLayer(
         [...unsentFileLayers.values()].map(
           ({ fileName, contents }): [string, string] => [fileName, contents],
         ),
+        removedPaths.length === 0 ? undefined : { removedPaths },
       );
+}
+
+function forgetSentLayers(
+  typeScriptInstance: TypeScriptInstance,
+  hidRemovedLayers = true,
+) {
+  typeScriptInstance.unsentFileLayers.clear();
+  if (hidRemovedLayers) {
+    typeScriptInstance.unsentRemovedLayerPaths.clear();
+  }
 }
 
 /**
@@ -1470,6 +1569,7 @@ function prepareSnapshotForFile(
   resolvedFilePathCache: ResolvedFilePathCache,
   fileName: string,
   resourcePath: string,
+  isBlock: boolean,
   contents: string,
   forceSyntheticRoot: boolean,
   overriddenConfig: ParsedCommandLine | undefined,
@@ -1481,6 +1581,7 @@ function prepareSnapshotForFile(
     resolvedFilePathCache,
     fileName,
     resourcePath,
+    isBlock,
     contents,
   );
   if (overriddenConfig !== undefined) {
@@ -2069,11 +2170,6 @@ export function recheckAllTransitiveDependants(
   ) {
     return;
   }
-  // Consumed up front so a later throw here can't replay the same recheck
-  // (with a now-stale program) on the next build.
-  typeScriptInstance.changedFilesThisBuild = new Set();
-  typeScriptInstance.watcherChangedFiles = new Set();
-
   // Any real project file can anchor the refresh below - it's only needed to
   // get the current program. A build that compiled nothing through ts-loader
   // (e.g. only an unbundled file changed) falls back to one still on disk.
@@ -2081,10 +2177,22 @@ export function recheckAllTransitiveDependants(
   // to the synthetic program, which it doesn't have yet.
   const anchorFileName =
     (hadSnapshot ? changedFileNames.values().next().value : undefined) ??
-    findExistingProjectFile(typeScriptInstance, instance.resolvedFilePathCache);
+    findExistingProjectFile(
+      typeScriptInstance,
+      instance.resolvedFilePathCache,
+    ) ??
+    // The config may list no file at all.
+    [...typeScriptInstance.orphanRootFileNames.values()].find(fileName =>
+      fs.existsSync(fileName),
+    );
   if (anchorFileName === undefined) {
+    // What changed stays owed to a build that has a file to open.
     return;
   }
+  // Consumed up front so a later throw here can't replay the same recheck
+  // (with a now-stale program) on the next build.
+  typeScriptInstance.changedFilesThisBuild = new Set();
+  typeScriptInstance.watcherChangedFiles = new Set();
 
   // Re-read every file compiled this build: if fileA imports fileB and both
   // changed, fileA's compile may have seen fileB's old content. A targeted
@@ -2318,6 +2426,10 @@ export function recheckAllTransitiveDependants(
       );
       return (
         declarationFilePathRegex.test(projectFileName) &&
+        // A block is a part of a file whose script has the declarations.
+        !typeScriptInstance.layeredFiles.get(
+          instance.resolvedFilePathCache(projectFileName),
+        )?.isBlock &&
         (comparableChangedFileNames.has(comparableFileName) ||
           filesToCheck.has(comparableFileName) ||
           !instance.pendingDeclarationFiles.has(

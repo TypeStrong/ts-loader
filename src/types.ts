@@ -124,6 +124,8 @@ export interface FileLayer {
   resourcePath: string;
   /** Whether webpack's file system had `resourcePath` as a file when it was compiled. */
   wasFile: boolean;
+  /** A part of `resourcePath` other than its script - see getVueBlockName. */
+  isBlock: boolean;
 }
 
 export interface TypeScriptInstance {
@@ -175,6 +177,16 @@ export interface TypeScriptInstance {
    * one - see layerFileContents.
    */
   unsentFileLayers: Map<FilePath, FileLayer>;
+  /**
+   * Names of layers whose file was removed, to hide from the API in the next
+   * snapshot update - see forgetRemovedFileLayers.
+   */
+  unsentRemovedLayerPaths: Set<string>;
+  /**
+   * webpack's names of the compiled files that its input file system holds
+   * and the disk doesn't (virtual modules).
+   */
+  virtualResourcePaths: Set<FilePath>;
   /**
    * Every file this process has been sent a layer for, or is owed one, as
    * last compiled - see forgetMissingFileLayers.
