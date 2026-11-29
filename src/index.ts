@@ -31,15 +31,6 @@ import * as logger from './logger';
 import type { RawSourceMap } from 'source-map';
 import { SourceMapConsumer, SourceMapGenerator } from 'source-map';
 
-/**
- * we can only use SourceMapConsumer if the version available has a destroy method
- * see https://github.com/mozilla/source-map/blob/master/CHANGELOG.md#070
- */
-const canUseSourceMapConsumer =
-  typeof SourceMapConsumer === 'function' &&
-  typeof SourceMapConsumer.prototype === 'object' &&
-  typeof SourceMapConsumer.prototype.destroy === 'function';
-
 const loaderOptionsCache: LoaderOptionsCache = {};
 
 function loader(
@@ -669,7 +660,7 @@ function makeSourceMapAndFinish(
 
   setModuleMeta(loaderContext, fileVersion);
 
-  if (sourceMap === undefined || !inputSourceMap || !canUseSourceMapConsumer) {
+  if (sourceMap === undefined || !inputSourceMap) {
     callback(null, output, sourceMap);
     return;
   }
