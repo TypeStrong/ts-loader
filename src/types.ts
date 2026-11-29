@@ -107,6 +107,16 @@ interface ProjectDirectories {
 
 export type CreateFileSystemLayer = typeof createFileSystemLayer;
 
+/**
+ * webpack's input file system, which can hold files that aren't on disk
+ * (virtual modules, an in-memory file system).
+ */
+export interface InputFiles {
+  isFile: (fileName: string) => boolean;
+  /** `undefined` if it can't be read. */
+  readFile: (fileName: string) => string | undefined;
+}
+
 interface FileLayer {
   /** Api-facing, real-cased. */
   fileName: string;
@@ -129,11 +139,7 @@ export interface TypeScriptInstance {
   useCaseSensitiveFileNames: boolean;
   /** webpack's `output.path` - see haveProjectDirectoriesChanged. */
   outputPath: string | undefined;
-  /**
-   * Whether webpack has a file of this name: asked of its input file system,
-   * which can hold files that aren't on disk (virtual modules).
-   */
-  isFile: (fileName: string) => boolean;
+  inputFiles: InputFiles;
   transpileConfig?: ParsedCommandLine;
   transpileConfigDiagnostics?: readonly Diagnostic[];
   /** The primary project's config files, as last read - see updateSnapshot. */

@@ -28,6 +28,7 @@ import {
 import type {
   ConfigOverrides,
   CreateFileSystemLayer,
+  InputFiles,
   LoaderOptions,
   SourceFileNames,
   SyntheticProgram,
@@ -47,7 +48,7 @@ export function createTypeScriptInstance(
   configFilePath: string,
   useCaseSensitiveFileNames: boolean,
   outputPath: string | undefined,
-  isFile: (fileName: string) => boolean,
+  inputFiles: InputFiles,
 ): TypeScriptInstance {
   const typeScriptApiModule = loadTypeScriptApiModule(loaderOptions.compiler);
   // No `fs` callbacks: the API reads disk directly, with webpack's content
@@ -62,7 +63,7 @@ export function createTypeScriptInstance(
     configOverrides: getConfigOverrides(loaderOptions),
     useCaseSensitiveFileNames,
     outputPath,
-    isFile,
+    inputFiles,
     transpileConfig: undefined,
     orphanRootFileNames: new Map(),
     fileLayers: new Map(),
@@ -211,9 +212,11 @@ function restartTypeScriptApiIfLayeredFileIsGone(instance: TSInstance) {
     forgetMissingFileLayers(typeScriptInstance);
     return;
   }
-  const { layeredFileNames, isFile } = typeScriptInstance;
+  const { layeredFileNames, inputFiles } = typeScriptInstance;
   if (
-    [...layeredFileNames.values()].some(fileName => isMissing(isFile, fileName))
+    [...layeredFileNames.values()].some(fileName =>
+      isMissing(inputFiles, fileName),
+    )
   ) {
     replaceTypeScriptApi(instance);
   }
@@ -243,7 +246,7 @@ function replaceTypeScriptApi(instance: TSInstance) {
       previous.configFilePath,
       previous.useCaseSensitiveFileNames,
       previous.outputPath,
-      previous.isFile,
+      previous.inputFiles,
     ),
     // Their dependants still need the end-of-build recheck.
     changedFilesThisBuild: previous.changedFilesThisBuild,
@@ -710,12 +713,17 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
   // Loaded here, not by a top-level import: on a Node.js or TypeScript that
   // can't load them, that would fail before the errors below could explain.
   try {
-    const { API } = require(specifier) as Pick<TypeScriptApiModule, 'API'>;
+    const { API } = require(specifier) as Partial<TypeScriptApiModule>;
+    if (typeof API !== 'function') {
+      throw new Error('it has no "API" export.');
+    }
     specifier = `${compilerPackage}/fs`;
-    const { createFileSystemLayer } = require(specifier) as Pick<
-      TypeScriptApiModule,
-      'createFileSystemLayer'
-    >;
+    const { createFileSystemLayer } = require(
+      specifier,
+    ) as Partial<TypeScriptApiModule>;
+    if (typeof createFileSystemLayer !== 'function') {
+      throw new Error('it has no "createFileSystemLayer" export.');
+    }
     return { API, createFileSystemLayer };
   } catch (error) {
     const loadError = `Could not load the TypeScript API from "${specifier}": ${
@@ -728,9 +736,11 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 12)) {
       // Said together, or the second is only learnt after fixing the first.
       const typeScriptHint =
-        version === undefined || isTypeScript71OrLater(version)
-          ? ''
-          : ` It also needs TypeScript 7.1 or later; "${compilerPackage}" is version ${version}. For earlier versions of TypeScript, use ts-loader 9.`;
+        version === undefined
+          ? ` It also needs TypeScript 7.1 or later, and "${compilerPackage}" could not be found.`
+          : isTypeScript71OrLater(version)
+            ? ''
+            : ` It also needs TypeScript 7.1 or later; "${compilerPackage}" is version ${version}. For earlier versions of TypeScript, use ts-loader 9.`;
       throw new Error(
         `ts-loader needs Node.js 22.12 or later; this is Node.js ${
           process.versions.node
@@ -1238,7 +1248,7 @@ function layerFileContents(
   typeScriptInstance.unsentFileLayers.set(layerKey, fileLayer);
   typeScriptInstance.layeredFileNames.set(layerKey, fileName);
   // A restarted process can read the others for itself.
-  if (hasContentsOnDisk(fileName, contents)) {
+  if (hasContentsOnDisk(typeScriptInstance.inputFiles, fileName, contents)) {
     typeScriptInstance.fileLayers.delete(layerKey);
   } else {
     typeScriptInstance.fileLayers.set(layerKey, fileLayer);
@@ -1280,15 +1290,13 @@ function layerFileContents(
   return snapshot;
 }
 
-function hasContentsOnDisk(fileName: string, contents: string): boolean {
-  try {
-    // webpack strips a byte order mark before a loader sees the file.
-    return (
-      fs.readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '') === contents
-    );
-  } catch {
-    return false;
-  }
+function hasContentsOnDisk(
+  { readFile }: InputFiles,
+  fileName: string,
+  contents: string,
+): boolean {
+  // webpack strips a byte order mark before a loader sees the file.
+  return readFile(fileName)?.replace(/^\uFEFF/, '') === contents;
 }
 
 /**
@@ -1318,7 +1326,8 @@ function forgetRemovedFileLayers(
       if (
         fileLayer === undefined ||
         layerKey === compilingKey ||
-        (suffix !== '' && typeScriptInstance.isFile(fileLayer.fileName))
+        (suffix !== '' &&
+          typeScriptInstance.inputFiles.isFile(fileLayer.fileName))
       ) {
         continue;
       }
@@ -1334,10 +1343,10 @@ function forgetRemovedFileLayers(
  * (webpack 4 never does): drops the layers of files that have gone.
  */
 function forgetMissingFileLayers(typeScriptInstance: TypeScriptInstance) {
-  const { fileLayers, unsentFileLayers, layeredFileNames, isFile } =
+  const { fileLayers, unsentFileLayers, layeredFileNames, inputFiles } =
     typeScriptInstance;
   for (const [layerKey, fileName] of layeredFileNames) {
-    if (isMissing(isFile, fileName)) {
+    if (isMissing(inputFiles, fileName)) {
       fileLayers.delete(layerKey);
       unsentFileLayers.delete(layerKey);
       layeredFileNames.delete(layerKey);
@@ -1349,7 +1358,7 @@ function forgetMissingFileLayers(typeScriptInstance: TypeScriptInstance) {
  * A layered file is still there if webpack has it, under its own name or
  * without the suffix it was given.
  */
-function isMissing(isFile: TypeScriptInstance['isFile'], fileName: string) {
+function isMissing({ isFile }: InputFiles, fileName: string) {
   return !isFile(fileName) && !isFile(fileName.replace(/\.tsx?$/, ''));
 }
 
