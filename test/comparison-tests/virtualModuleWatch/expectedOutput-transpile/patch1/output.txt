@@ -1,6 +1,6 @@
-asset bundle.js 2.93 KiB [emitted] (name: main)
-cached modules 166 bytes [cached] 2 modules
-./app.ts 202 bytes [built] [code generated] [1 warning]
+asset bundle.js 3.32 KiB [emitted] (name: main)
+cached modules 311 bytes [cached] 3 modules
+./app.ts 200 bytes [built] [code generated] [1 warning]
 
 WARNING in ./app.ts
 Module Warning (from ../../index.js):

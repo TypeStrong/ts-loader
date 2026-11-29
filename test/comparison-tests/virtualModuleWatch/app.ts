@@ -1,4 +1,4 @@
 import { generated } from './generated';
-import './effects';
+import './setup';
 
 export const app: number = generated;

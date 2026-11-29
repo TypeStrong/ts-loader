@@ -3,8 +3,9 @@ const VirtualFilesPlugin = require('./virtual-files-plugin');
 
 // generated.ts only exists in webpack's input file system, so TypeScript
 // learns of it when ts-loader compiles it - after app.ts, which imports it.
-// - first build: app.ts's imports must resolve all the same, the one of
-//   effects.ts for its side effects (a different error, TS2882) included.
+// - first build: app.ts's import must resolve all the same. So must
+//   setup.ts's import of effects.ts, also virtual, for its side effects:
+//   that one fails with another error (TS2882).
 // - patch0: webpack's watcher reports generated.ts as removed; it isn't.
 // - patch1: the compiler process has died (see below). The new one has to be
 //   told generated.ts again, though webpack doesn't rebuild it: app.ts's error
