@@ -85,6 +85,7 @@ export function createTypeScriptInstance(
     recheckEverything: false,
     unsentFileLayers: new Map(),
     unsentRemovedLayerPaths: new Map(),
+    removedFileLayers: new Map(),
     hiddenLayerPaths: new Set(),
     virtualResourcePaths: new Set(),
     everLayeredFiles: new Set(),
@@ -1296,6 +1297,7 @@ function layerFileContents(
   } = typeScriptInstance;
   const layerKey = resolvedFilePathCache(fileName);
   const resourceKey = resolvedFilePathCache(resourcePath);
+  refreshChangedFileLayers(typeScriptInstance);
   const previousLayer = layeredFiles.get(layerKey);
   // A rebuild compiles again every file that imports a changed one, each
   // with the text it had before. A file that was on disk when it was last
@@ -1362,6 +1364,7 @@ function layerFileContents(
   };
   typeScriptInstance.unsentFileLayers.set(layerKey, fileLayer);
   typeScriptInstance.unsentRemovedLayerPaths.delete(layerKey);
+  typeScriptInstance.removedFileLayers.delete(layerKey);
   layeredFiles.set(layerKey, fileLayer);
   if (previousSnapshot === undefined) {
     return openPrimaryProject(typeScriptInstance, fileName, {
@@ -1415,14 +1418,24 @@ function forgetRemovedFileLayers(
     if (layerKey === compilingKey || !removedKeys.has(resourceKey)) {
       continue;
     }
+    const hasOwnName = layerKey === resourceKey;
+    // Still there: put back since the watcher looked, or reported under
+    // another casing of its name.
+    if (hasOwnName && refreshFileLayer(typeScriptInstance, layerKey)) {
+      continue;
+    }
     forgetFileLayer(typeScriptInstance, layerKey);
     // The API keeps a layer whatever it is told of the file, and finds it
-    // again when it next lists the directory. A name ts-loader made up can
-    // be hidden: the file can only come back by being compiled, which
-    // layers it anew. A real file's name can't, or the API would miss it
-    // being put back - and nor can a made-up name that a real file has too
-    // (`schema.graphql.ts` beside the removed `schema.graphql`).
-    if (layerKey !== resourceKey && !fs.existsSync(layeredFile.fileName)) {
+    // again when it next lists the directory, so its name is hidden. A name
+    // ts-loader made up only comes back by being compiled, which layers it
+    // anew. A file's own name can come back without that, and is kept for
+    // refreshChangedFileLayers. A made-up name that a real file has too
+    // (`schema.graphql.ts` beside the removed `schema.graphql`) can't be
+    // hidden, or the API would miss that file.
+    if (hasOwnName) {
+      typeScriptInstance.removedFileLayers.set(layerKey, layeredFile);
+    }
+    if (hasOwnName || !fs.existsSync(layeredFile.fileName)) {
       typeScriptInstance.unsentRemovedLayerPaths.set(
         layerKey,
         path.resolve(layeredFile.fileName),
@@ -1432,6 +1445,65 @@ function forgetRemovedFileLayers(
     // the next recheck opens the project with.
     typeScriptInstance.changedFilesThisBuild.delete(layeredFile.fileName);
   }
+}
+
+/**
+ * Once it has a layer for a file, the API reads no more of the file itself.
+ * A change to one that webpack no longer compiles would never reach it, and
+ * a removed one, whose layer is hidden, would stay hidden when put back. So
+ * the layer of each file that webpack's watcher reports is brought into step
+ * with the disk, to stand until the file is next compiled.
+ */
+function refreshChangedFileLayers(typeScriptInstance: TypeScriptInstance) {
+  for (const changedFileName of typeScriptInstance.pendingChangedFiles ?? []) {
+    refreshFileLayer(
+      typeScriptInstance,
+      typeScriptInstance.resolvedFilePathCache(changedFileName),
+    );
+  }
+}
+
+/**
+ * Gives the layer the file's text as it is on disk. Returns false if there
+ * is nothing to do it with: no layer, or no file to read.
+ *
+ * Only for a layer of the file's own name: what one of a name ts-loader made
+ * up holds is in no file.
+ */
+function refreshFileLayer(
+  typeScriptInstance: TypeScriptInstance,
+  layerKey: FilePath,
+): boolean {
+  const { layeredFiles, removedFileLayers } = typeScriptInstance;
+  const removedLayer = removedFileLayers.get(layerKey);
+  const previousLayer = layeredFiles.get(layerKey) ?? removedLayer;
+  if (
+    previousLayer === undefined ||
+    typeScriptInstance.resolvedFilePathCache(previousLayer.resourcePath) !==
+      layerKey
+  ) {
+    return false;
+  }
+  const contents = readDiskFile(previousLayer.fileName);
+  if (contents === undefined) {
+    return false;
+  }
+  const fileLayer: FileLayer = {
+    ...previousLayer,
+    contents,
+    wasFile: true,
+    differsFromDisk: false,
+  };
+  layeredFiles.set(layerKey, fileLayer);
+  if (removedLayer !== undefined || contents !== previousLayer.contents) {
+    typeScriptInstance.unsentFileLayers.set(layerKey, fileLayer);
+  }
+  removedFileLayers.delete(layerKey);
+  typeScriptInstance.unsentRemovedLayerPaths.delete(layerKey);
+  typeScriptInstance.virtualResourcePaths.delete(layerKey);
+  // Read since the watcher's report, so its compile needn't read it again.
+  typeScriptInstance.filesSeenOnDisk.add(layerKey);
+  return true;
 }
 
 function forgetFileLayer(
@@ -2196,6 +2268,11 @@ export function recheckAllTransitiveDependants(
   // For a build in which no file was compiled, and so nothing has looked.
   restartTypeScriptApiIfLayeredFileIsGone(instance);
   const typeScriptInstance = instance.typeScriptApiInstance;
+  // Nothing else has webpack report a removed file that is put back, when
+  // no module imports it.
+  for (const removedLayer of typeScriptInstance.removedFileLayers.values()) {
+    compilation.missingDependencies.add(removedLayer.resourcePath);
+  }
   const changedFileNames = typeScriptInstance.changedFilesThisBuild;
   const watcherChangedFiles = typeScriptInstance.watcherChangedFiles;
   const hadSnapshot = typeScriptInstance.snapshot !== undefined;
@@ -2315,6 +2392,8 @@ function refreshRecheckPrograms(
   changedFileNames: ReadonlySet<string>,
 ): RecheckPrograms | undefined {
   const { configFilePath, orphanRootFileNames } = typeScriptInstance;
+  // For a build in which no file was compiled, and so nothing has looked.
+  refreshChangedFileLayers(typeScriptInstance);
   // Re-read every file compiled this build: if fileA imports fileB and both
   // changed, fileA's compile may have seen fileB's old content. A targeted
   // list rather than a full rescan, so directImportsCache survives.
