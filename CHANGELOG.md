@@ -44,6 +44,11 @@
 
 - In watch mode, a type-checked rebuild no longer reads from disk every file it compiles. When a widely imported file changes, each file that imports it is compiled again with the text it had before, and since the virtual modules fix above ts-loader read every one of them from disk, to see whether what it had been handed was what the disk holds. It now looks at a file on disk when it first compiles it, when the text it is handed has changed, or when webpack's watcher has reported the file, and otherwise keeps what it found the last time. With 300 files, 157 of which import the changed one, a rebuild made 158 such reads and now makes 1, and took roughly 5% to 18% less time on macOS and Windows and 1% to 3% less on Linux.
 
+- [Keep TypeScript in step with files that webpack no longer compiles](https://github.com/TypeStrong/ts-loader/pull/1761) - thanks @johnnyreilly
+
+- With webpack 5 in watch mode, a file that ts-loader compiled and that is then deleted stays deleted for type checking. Before, files that import it reported `TS2307: Cannot find module` at first, and lost the error the next time they were checked, although the file was still gone. When the file is put back, that is noticed even if no module imports it.
+- With webpack 5 in watch mode, a change to a file that ts-loader compiled earlier and webpack no longer bundles (nothing imports it now except for its types, or only the tsconfig includes it) is seen by type checking. Before, files that import it went on being checked against the text it had when it was last compiled.
+
 - [Report a file's errors once, on the module that compiled it](https://github.com/TypeStrong/ts-loader/pull/1760) - thanks @johnnyreilly
 
 - A file without a TypeScript extension that `appendTsSuffixTo` doesn't match (a `.custom` or `.graphql` file sent through ts-loader, say) has its type errors reported once. Before, each was reported twice, the second time under the file's name with `.ts` added, and that copy stayed after the file was fixed.

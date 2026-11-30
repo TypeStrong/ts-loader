@@ -60,6 +60,8 @@ describe(testToRun, () => {
         testToRun === 'contextOptionWatch' ||
         testToRun === 'vueBlockRemovedWatch' ||
         testToRun === 'orphanDeletedRestoredWatch' ||
+        testToRun === 'deletedFileStaysDeletedWatch' ||
+        testToRun === 'noLongerBundledFileWatch' ||
         testToRun === 'vueRecheckedWhileNotImportedWatch' ||
         testToRun === 'pathsAliasWatch') { return; }
 
