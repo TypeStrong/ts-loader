@@ -473,44 +473,42 @@ function resolveConfigFilePath(requestDirPath: string, configFile: string) {
   }
 }
 
-type ValidLoaderOptions = keyof LoaderOptions;
 /**
+ * In the order the error below lists them. An object, so that the compiler
+ * rejects it when an option is added to `LoaderOptions` and not here.
+ *
  * `getCustomTransformers`, `projectReferences`, `resolveModuleName` and
  * `resolveTypeReferenceDirective` are accepted for backwards compatibility
  * but inert: the TypeScript 7 API is given none of them. See
  * test/execution-tests/inertLoaderOptions.
  */
-const validLoaderOptions: ValidLoaderOptions[] = [
-  'silent',
-  'logLevel',
-  'logInfoToStdOut',
-  'instance',
-  'compiler',
-  'configFile',
-  'context',
-  'compilerOptions',
-  'transpileOnly',
-  'ignoreDiagnostics',
-  'errorFormatter',
-  'colors',
-  'appendTsSuffixTo',
-  'appendTsxSuffixTo',
-  'getCustomTransformers',
-  'reportFiles',
-  'allowTsInNodeModules',
-  'projectReferences',
-  'resolveModuleName',
-  'resolveTypeReferenceDirective',
-  'useCaseSensitiveFileNames',
-];
+const validLoaderOptions = Object.keys({
+  silent: true,
+  logLevel: true,
+  logInfoToStdOut: true,
+  instance: true,
+  compiler: true,
+  configFile: true,
+  context: true,
+  compilerOptions: true,
+  transpileOnly: true,
+  ignoreDiagnostics: true,
+  errorFormatter: true,
+  colors: true,
+  appendTsSuffixTo: true,
+  appendTsxSuffixTo: true,
+  getCustomTransformers: true,
+  reportFiles: true,
+  allowTsInNodeModules: true,
+  projectReferences: true,
+  resolveModuleName: true,
+  resolveTypeReferenceDirective: true,
+  useCaseSensitiveFileNames: true,
+} satisfies Record<keyof LoaderOptions, true>);
 
 function validateLoaderOptions(loaderOptions: LoaderOptions) {
-  const loaderOptionKeys = Object.keys(loaderOptions);
-  for (let i = 0; i < loaderOptionKeys.length; i++) {
-    const option = loaderOptionKeys[i];
-    const isUnexpectedOption =
-      (validLoaderOptions as string[]).indexOf(option) === -1;
-    if (isUnexpectedOption) {
+  for (const option of Object.keys(loaderOptions)) {
+    if (!validLoaderOptions.includes(option)) {
       throw new Error(`ts-loader was supplied with an unexpected loader option: ${option}
 
 Please take a look at the options you are supplying; the following are valid options:
@@ -638,6 +636,11 @@ function arrify<T>(value: T | T[] | undefined) {
   return value === undefined ? [] : Array.isArray(value) ? value : [value];
 }
 
+/**
+ * A function of its own, under this name, because the name is a frame of
+ * the stack trace users see for the error below, as it was in classic
+ * ts-loader (see the nodeModulesMeaningfulErrorWhenImportingTs test).
+ */
 function makeSourceMapAndFinish(
   sourceMapText: string | undefined,
   outputText: string | undefined,
@@ -649,8 +652,9 @@ function makeSourceMapAndFinish(
   allowTsInNodeModules: boolean,
   inputSourceMap?: Record<string, unknown>,
 ) {
+  setModuleMeta(loaderContext, fileVersion);
+
   if (outputText === null || outputText === undefined) {
-    setModuleMeta(loaderContext, fileVersion);
     // Most commonly a node_modules file: the API skips emit for external
     // library files.
     const additionalGuidance =
@@ -676,8 +680,6 @@ function makeSourceMapAndFinish(
     contents,
     loaderContext,
   );
-
-  setModuleMeta(loaderContext, fileVersion);
 
   if (sourceMap === undefined || !inputSourceMap) {
     callback(null, output, sourceMap);
