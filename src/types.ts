@@ -211,6 +211,13 @@ export interface TypeScriptInstance {
    */
   recheckWithoutSnapshot: boolean;
   /**
+   * This process replaced one that died, and what ts-loader had worked out
+   * with that one went with it: which files import which, and what a
+   * recheck that failed had left to check. So the next end-of-build recheck
+   * checks every file of the project.
+   */
+  recheckEverything: boolean;
+  /**
    * The files compiled since the last snapshot update, to layer in the next
    * one - see layerFileContents.
    */
