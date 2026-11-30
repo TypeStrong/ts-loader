@@ -273,14 +273,9 @@ function replaceTypeScriptApi(instance: TSInstance) {
       ...previous.unsentRemovedLayerPaths.values(),
     ]),
     // The synthetic program is made again from these, by the next orphan
-    // file compiled or by the end-of-build recheck. A root that is gone
-    // would be an error in it.
-    orphanRootFileNames: new Map(
-      [...previous.orphanRootFileNames].filter(
-        ([layerKey, fileName]) =>
-          previous.layeredFiles.has(layerKey) || fs.existsSync(fileName),
-      ),
-    ),
+    // file compiled or by the end-of-build recheck. The roots that are gone,
+    // which would be errors in it, were dropped above.
+    orphanRootFileNames: previous.orphanRootFileNames,
     unsentFileLayers,
     layeredFiles: new Map(unsentFileLayers),
     everLayeredFiles: new Set(unsentFileLayers.keys()),
@@ -1834,17 +1829,13 @@ function registerTypeScriptDependencies(
     }
   }
 
-  // transpileOnly never looks at another file's types, so a dependency's
-  // content can't affect this file's transpiled output.
-  if (!instance.loaderOptions.transpileOnly) {
-    registerResolvedImportDependencies(
-      typeScriptInstance,
-      apiFileName,
-      resolvedModules,
-      getSourceFileNames(typeScriptInstance, program).comparableFileNames,
-      addDependency,
-    );
-  }
+  registerResolvedImportDependencies(
+    typeScriptInstance,
+    apiFileName,
+    resolvedModules,
+    getSourceFileNames(typeScriptInstance, program).comparableFileNames,
+    addDependency,
+  );
 
   for (const configFileName of configFileNames) {
     // Made native, for the same reason as above.
