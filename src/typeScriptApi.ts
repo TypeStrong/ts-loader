@@ -1304,8 +1304,8 @@ function layerFileContents(
   // A rebuild compiles again every file that imports a changed one, each
   // with the text it had before. A file that was on disk when it was last
   // looked at, and that webpack's watcher hasn't reported since, isn't
-  // looked at again: a read of each took over 5% of such a rebuild on macOS
-  // and Windows.
+  // looked at again: a read of each took 5% or more of such a rebuild on
+  // macOS and Windows.
   const unchangedOnDisk =
     previousLayer !== undefined &&
     previousLayer.contents === contents &&
