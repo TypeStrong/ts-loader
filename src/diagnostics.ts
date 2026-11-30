@@ -227,28 +227,16 @@ function buildTypeScriptError(
   module: webpack.Module | undefined,
   { fallbackFile = '', displayFileName }: ErrorFileNames,
 ) {
-  const hasFallbackFile = fallbackFile !== '';
-  // Zero-based, and present exactly when there's a real position.
-  const start: FileLocation | undefined =
-    !hasFallbackFile && diagnostic.startPosition
-      ? {
-          line: diagnostic.startPosition.line + 1,
-          character: diagnostic.startPosition.character + 1,
-        }
+  // With a fallback file, the diagnostic's own file and position are ignored.
+  const located = fallbackFile === '' ? diagnostic : undefined;
+  const start = toFileLocation(located?.startPosition);
+  const end =
+    located && located.end > located.pos
+      ? toFileLocation(located.endPosition)
       : undefined;
-  const end: FileLocation | undefined =
-    !hasFallbackFile &&
-    diagnostic.endPosition &&
-    diagnostic.end > diagnostic.pos
-      ? {
-          line: diagnostic.endPosition.line + 1,
-          character: diagnostic.endPosition.character + 1,
-        }
-      : undefined;
-  const diagnosticFile =
-    !hasFallbackFile && diagnostic.fileName
-      ? path.normalize(displayFileName ?? diagnostic.fileName)
-      : '';
+  const diagnosticFile = located?.fileName
+    ? path.normalize(displayFileName ?? located.fileName)
+    : '';
   const errorInfo: ErrorInfo = {
     code: diagnostic.code,
     severity: (diagnosticCategoryNames[diagnostic.category] ??
@@ -279,6 +267,18 @@ function buildTypeScriptError(
   }
 
   return error;
+}
+
+/**
+ * TypeScript counts lines and characters from zero; webpack and the error
+ * formatter count from one.
+ */
+function toFileLocation(
+  position: Diagnostic['startPosition'],
+): FileLocation | undefined {
+  return (
+    position && { line: position.line + 1, character: position.character + 1 }
+  );
 }
 
 /** A file can have more than one module. */
