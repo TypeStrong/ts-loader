@@ -33,6 +33,8 @@ interface Args {
   rootB: string;
   labelA: string;
   labelB: string;
+  descriptionA: string;
+  descriptionB: string;
   fileCount: number;
   warmup: number;
   iterations: number;
@@ -74,6 +76,11 @@ function parseArgs(argv: string[]): Args {
     rootB,
     labelA: get('--label-a', 'A'),
     labelB: get('--label-b', 'B'),
+    // What each side is, for the line under the table. A path says nothing
+    // once the results are read somewhere else (a PR comment), so the
+    // workflow passes the branch and commit instead.
+    descriptionA: get('--description-a', `\`${rootA}\``),
+    descriptionB: get('--description-b', `\`${rootB}\``),
     fileCount,
     warmup,
     iterations,
@@ -269,7 +276,7 @@ function toMarkdown(results: ScenarioResult[], args: Args): string {
   }
   lines.push('');
   lines.push(
-    `_${args.labelA} = \`${args.rootA}\`, ${args.labelB} = \`${args.rootB}\`. ${args.warmup} warmup + ${args.iterations} measured iterations per scenario, median reported. Report-only - no threshold fails this check._`
+    `_${args.labelA} = ${args.descriptionA}, ${args.labelB} = ${args.descriptionB}. Each row is the median of up to ${args.iterations * ITERATION_MULTIPLIER} cold builds, or up to ${args.iterations * INCREMENTAL_ITERATION_MULTIPLIER} rebuilds, after ${args.warmup} warmup iteration${args.warmup === 1 ? '' : 's'}. Report-only - no threshold fails this check._`
   );
   return lines.join('\n');
 }
@@ -343,6 +350,8 @@ async function main(): Promise<void> {
     rootB: args.rootB,
     labelA: args.labelA,
     labelB: args.labelB,
+    descriptionA: args.descriptionA,
+    descriptionB: args.descriptionB,
     fileCount: args.fileCount,
     warmup: args.warmup,
     iterations: args.iterations,
