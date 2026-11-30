@@ -36,7 +36,7 @@ eval("{__webpack_require__.r(__webpack_exports__);\n/* harmony export */ __webpa
   \***********************************************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nconst name = 'component';\nexports[\"default\"] = { name };\n\n\n//# sourceURL=webpack:///./component.vue?\n}");
+eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports[\"default\"] = { name: 'component' };\n\n\n//# sourceURL=webpack:///./component.vue?\n}");
 
 /***/ }),
 
