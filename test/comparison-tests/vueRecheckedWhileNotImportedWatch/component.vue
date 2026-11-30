@@ -1,8 +1,4 @@
-import type { Name } from './types';
-
-const name: Name = 'component';
-
-export default { name };
+export default { name: 'component' };
 // template
 import type { Name } from './types';
 
