@@ -49,6 +49,11 @@
 - With webpack 5 in watch mode, a file that ts-loader compiled and that is then deleted stays deleted for type checking. Before, files that import it reported `TS2307: Cannot find module` at first, and lost the error the next time they were checked, although the file was still gone. When the file is put back, that is noticed even if no module imports it.
 - With webpack 5 in watch mode, a change to a file that ts-loader compiled earlier and webpack no longer bundles (nothing imports it now except for its types, or only the tsconfig includes it) is seen by type checking. Before, files that import it went on being checked against the text it had when it was last compiled.
 
+- [Check the whole project again after the TypeScript process dies](https://github.com/TypeStrong/ts-loader/pull/1762) - thanks @johnnyreilly
+
+- When the TypeScript compiler process dies and is replaced, the next type check covers every file of the project. Before, it only covered the files that import one compiled since, found from what the new process knows. A file whose import had been deleted in the build the process died in kept its clean result, with no `TS2307: Cannot find module`, until it was next edited.
+- A build no longer fails with `no project found for opened file` when a file that was compiled in a build the process died in has been deleted before the next build.
+
 - [Report a file's errors once, on the module that compiled it](https://github.com/TypeStrong/ts-loader/pull/1760) - thanks @johnnyreilly
 
 - A file without a TypeScript extension that `appendTsSuffixTo` doesn't match (a `.custom` or `.graphql` file sent through ts-loader, say) has its type errors reported once. Before, each was reported twice, the second time under the file's name with `.ts` added, and that copy stayed after the file was fixed.
