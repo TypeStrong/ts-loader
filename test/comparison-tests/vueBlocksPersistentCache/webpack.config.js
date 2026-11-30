@@ -9,7 +9,9 @@ var path = require('path');
 //   isn't called at all, so the cache has to hold all four errors: it keeps a
 //   module's errors, and not the compilation's.
 // - patch1: app.ts changes, so ts-loader runs, with the blocks restored from
-//   the cache. Their errors are still reported, once each.
+//   the cache. Their errors are still reported, once each. (other.js changes
+//   again too: webpack doesn't trust the cache for a file changed as recently
+//   as patch0 changed it, so whether it would be restored comes down to timing.)
 const options = { appendTsSuffixTo: [/suffixed\.vue$/] };
 
 module.exports = {
