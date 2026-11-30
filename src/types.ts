@@ -216,6 +216,11 @@ export interface TypeScriptInstance {
    */
   unsentRemovedLayerPaths: Map<FilePath, string>;
   /**
+   * The layers of removed files that were compiled under their own name,
+   * until their file is put back - see refreshChangedFileLayers.
+   */
+  removedFileLayers: Map<FilePath, FileLayer>;
+  /**
    * Those of `unsentRemovedLayerPaths` hidden since the last end-of-build
    * recheck, whose importers it has to check again.
    */
