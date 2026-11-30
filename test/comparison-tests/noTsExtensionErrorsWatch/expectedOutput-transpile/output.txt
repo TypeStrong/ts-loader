@@ -1,0 +1,4 @@
+asset bundle.js 1.71 KiB [emitted] (name: main)
+./app.ts 116 bytes [built] [code generated]
+./thing.custom 122 bytes [built] [code generated]
+webpack compiled successfully

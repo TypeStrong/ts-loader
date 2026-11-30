@@ -148,10 +148,9 @@ export interface FileLayer {
   differsFromDisk: boolean;
   /**
    * Set for a part of `resourcePath` other than its script - see
-   * getVueBlockName. `displayFileName` is the name its errors are shown
-   * under, which is the script's.
+   * getVueBlockName.
    */
-  block: { name: string; displayFileName: string } | undefined;
+  block: { name: string } | undefined;
 }
 
 export interface TypeScriptInstance {
@@ -295,8 +294,16 @@ export interface TypeScriptInstance {
   programErrors?: webpack.WebpackError[];
 }
 
-interface PendingTypeScriptDiagnostics {
+export interface PendingTypeScriptDiagnostics {
+  /** The name the errors are shown under. */
   fileName: string;
+  /**
+   * The resource of the webpack module the file was compiled as: its path,
+   * and the query if it has one, as a Vue block does. `undefined` for a
+   * file no loader call has compiled, whose module, if it has one, is the
+   * one of the file itself.
+   */
+  resource?: string;
   errors: webpack.WebpackError[];
 }
 
@@ -317,6 +324,10 @@ export interface TSInstance {
   files: Map<FilePath, TSFile>;
   resolvedFilePathCache: ResolvedFilePathCache;
   typeScriptApiInstance: TypeScriptInstance;
+  /**
+   * By the name TypeScript knows the file under, which is not always the
+   * one webpack does - see toApiFacingFileName.
+   */
   pendingDiagnostics: Map<FilePath, PendingTypeScriptDiagnostics>;
   pendingDeclarationFiles: Map<FilePath, PendingDeclarationFile[]>;
   /** The compiler options `pendingDeclarationFiles` was emitted with, serialized. */

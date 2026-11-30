@@ -10,6 +10,7 @@ import type {
   FileLocation,
   FilePath,
   LoaderOptions,
+  PendingTypeScriptDiagnostics,
   Severity,
   TSInstance,
 } from './types';
@@ -74,17 +75,14 @@ export function reportPendingTypeScriptDiagnostics(
     removeCompilationTSLoaderErrors(compilation, instance);
   }
 
-  const { layeredFiles } = instance.typeScriptApiInstance;
-  for (const [filePath, { fileName, errors }] of instance.pendingDiagnostics) {
+  for (const [filePath, pending] of instance.pendingDiagnostics) {
     if (unrequestedBlocks.has(filePath)) {
       continue;
     }
-    // A block shares `fileName` with its file's script, whose errors on the
-    // module it would replace: its own go on the compilation only.
-    const associatedModules =
-      layeredFiles.get(filePath)?.block === undefined
-        ? modulesByFile.get(instance.resolvedFilePathCache(fileName))
-        : undefined;
+    const { errors } = pending;
+    const associatedModules = modulesByFile.get(
+      getPendingModuleKey(instance, pending),
+    );
 
     if (associatedModules === undefined) {
       compilation.errors.push(...errors);
@@ -104,6 +102,19 @@ export function reportPendingTypeScriptDiagnostics(
       compilation.errors.push(...errors);
     });
   }
+}
+
+/**
+ * The key in `ModulesByFile` of the module a file's errors belong on: the
+ * one that compiled it. webpack's persistent cache keeps a module's errors
+ * and not the compilation's, so on any other module, or on none, they are
+ * lost when that module is restored from the cache.
+ */
+export function getPendingModuleKey(
+  instance: TSInstance,
+  { resource, fileName }: PendingTypeScriptDiagnostics,
+): FilePath {
+  return instance.resolvedFilePathCache(resource ?? fileName);
 }
 
 /**
@@ -323,6 +334,10 @@ function removeCompilationTSLoaderErrors(
   compilation: webpack.Compilation,
   instance: TSInstance,
 ) {
+  const pendingModuleKeys = new Set<FilePath>();
+  for (const pending of instance.pendingDiagnostics.values()) {
+    pendingModuleKeys.add(getPendingModuleKey(instance, pending));
+  }
   compilation.errors = compilation.errors.filter(error => {
     const webpackError = error as webpack.WebpackError;
     if (!isTSLoaderModuleError(webpackError, instance.loaderOptions)) {
@@ -332,9 +347,7 @@ function removeCompilationTSLoaderErrors(
     return (
       !!module?.resource &&
       !wasModuleBuilt(compilation, module) &&
-      !instance.pendingDiagnostics.has(
-        instance.resolvedFilePathCache(module.resource),
-      )
+      !pendingModuleKeys.has(instance.resolvedFilePathCache(module.resource))
     );
   });
 }

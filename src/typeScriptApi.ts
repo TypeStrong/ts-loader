@@ -25,6 +25,7 @@ import type { StringLiteralLikeNode } from 'typescript/ast';
 import * as constants from './constants';
 import {
   buildTypeScriptErrors,
+  getPendingModuleKey,
   isRestoredModuleOfInstance,
   reportTypeScriptErrors,
 } from './diagnostics';
@@ -35,6 +36,7 @@ import type {
   FileLayer,
   InputFiles,
   LoaderOptions,
+  PendingTypeScriptDiagnostics,
   ProjectFiles,
   SourceFileNames,
   SyntheticProgram,
@@ -355,9 +357,7 @@ export function getTypeScriptEmit(
     typeScriptInstance,
     apiFileName,
     path.normalize(loaderContext.resourcePath),
-    blockName === undefined
-      ? undefined
-      : { name: blockName, displayFileName: fileName },
+    blockName === undefined ? undefined : { name: blockName },
     contents,
     forceSyntheticRoot,
     overriddenConfig,
@@ -437,18 +437,16 @@ export function getTypeScriptEmit(
   );
 
   // Reported at the end of the build - see reportPendingTypeScriptDiagnostics.
-  // A block has its own entry, or it would replace the script's errors.
-  instance.pendingDiagnostics.set(
-    instance.resolvedFilePathCache(
-      blockName === undefined ? fileName : apiFileName,
-    ),
-    {
-      fileName,
-      errors: buildLoaderErrors(instance, loaderContext, diagnostics, {
-        displayFileName: fileName,
-      }),
-    },
-  );
+  // Under TypeScript's name for the file, which is the one the end-of-build
+  // recheck knows: under webpack's, the recheck took a file whose two names
+  // differ as never checked, and reported its errors a second time.
+  instance.pendingDiagnostics.set(instance.resolvedFilePathCache(apiFileName), {
+    fileName,
+    resource: loaderContext.resource,
+    errors: buildLoaderErrors(instance, loaderContext, diagnostics, {
+      displayFileName: fileName,
+    }),
+  });
 
   typeScriptInstance.changedFilesThisBuild.add(apiFileName);
 
@@ -2436,8 +2434,13 @@ function collectFilesToRecheck(
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
     const comparableFileName = toForwardSlashPath(projectFilePath);
-    const neverChecked = !instance.pendingDiagnostics.has(projectFilePath);
-    const fileModules = modulesByFile.get(projectFilePath);
+    const pending = instance.pendingDiagnostics.get(projectFilePath);
+    const neverChecked = pending === undefined;
+    const fileModules = modulesByFile.get(
+      pending === undefined
+        ? projectFilePath
+        : getPendingModuleKey(instance, pending),
+    );
     if (fileModules !== undefined) {
       // A module webpack restored from its persistent cache was last checked
       // by an earlier process. Its errors may no longer hold, and a file it
@@ -2487,7 +2490,7 @@ function recordRecheckDiagnostics(
   filesToCheck: ReadonlyMap<string, string>,
 ) {
   const typeScriptInstance = instance.typeScriptApiInstance;
-  const { layeredFiles, resolvedFilePathCache } = typeScriptInstance;
+  const { resolvedFilePathCache } = typeScriptInstance;
   const checks = [...filesToCheck].map(([comparableFileName, fileName]) => ({
     fileName,
     program: getCheckProgram(programs, comparableFileName),
@@ -2507,19 +2510,24 @@ function recordRecheckDiagnostics(
       const filePath = resolvedFilePathCache(fileName);
       recordMissingImports(typeScriptInstance, filePath, diagnostics);
 
-      // As its compile reports them: its own name is one nobody can open.
-      const blockFileName = layeredFiles.get(filePath)?.block?.displayFileName;
-
-      instance.pendingDiagnostics.set(filePath, {
-        fileName: blockFileName ?? fileName,
-        errors: buildTypeScriptErrors(
-          instance,
-          diagnostics,
-          context,
-          modulesByFile.get(filePath)?.[0],
-          { displayFileName: blockFileName },
-        ),
-      });
+      // A file a loader call compiled stays as its compile reported it:
+      // TypeScript's name for it may be one nobody can open, and its module
+      // is not always found by that name.
+      const previous = instance.pendingDiagnostics.get(filePath);
+      const compiled = previous?.resource === undefined ? undefined : previous;
+      const pending: PendingTypeScriptDiagnostics = {
+        fileName: compiled?.fileName ?? fileName,
+        resource: compiled?.resource,
+        errors: [],
+      };
+      pending.errors = buildTypeScriptErrors(
+        instance,
+        diagnostics,
+        context,
+        modulesByFile.get(getPendingModuleKey(instance, pending))?.[0],
+        { displayFileName: compiled?.fileName },
+      );
+      instance.pendingDiagnostics.set(filePath, pending);
     });
   }
 }
@@ -2592,17 +2600,17 @@ function forgetGoneFiles(
   modulesByFile: ModulesByFile,
   comparableSourceFileNames: ReadonlySet<string>,
 ) {
-  for (const pendingByFile of [
-    instance.pendingDiagnostics,
-    instance.pendingDeclarationFiles,
-  ]) {
-    for (const filePath of pendingByFile.keys()) {
-      if (
-        !modulesByFile.has(filePath) &&
-        !comparableSourceFileNames.has(toForwardSlashPath(filePath))
-      ) {
-        pendingByFile.delete(filePath);
-      }
+  const isGone = (filePath: FilePath, moduleKey = filePath) =>
+    !modulesByFile.has(moduleKey) &&
+    !comparableSourceFileNames.has(toForwardSlashPath(filePath));
+  for (const [filePath, pending] of instance.pendingDiagnostics) {
+    if (isGone(filePath, getPendingModuleKey(instance, pending))) {
+      instance.pendingDiagnostics.delete(filePath);
+    }
+  }
+  for (const filePath of instance.pendingDeclarationFiles.keys()) {
+    if (isGone(filePath)) {
+      instance.pendingDeclarationFiles.delete(filePath);
     }
   }
 }

@@ -1,0 +1,41 @@
+asset bundle.js 7.87 KiB [emitted] (name: main)
+runtime modules 670 bytes 3 modules
+modules by path ./*.vue 985 bytes
+  modules with errors 659 bytes [true errors]
+    ./suffixed.vue?vue&type=script&lang=ts 157 bytes [built] [code generated] [1 error]
+    ./suffixed.vue?vue&type=template&ts=true 177 bytes [built] [code generated] [1 error]
+    ./plain.vue?vue&type=script&lang=ts 151 bytes [built] [code generated] [1 error]
+    ./plain.vue?vue&type=template&ts=true 174 bytes [built] [code generated] [1 error]
+  ./suffixed.vue 166 bytes [built] [code generated]
+  ./plain.vue 160 bytes [built] [code generated]
+./app.ts 122 bytes [built] [code generated]
+./other.js 20 bytes [built] [code generated]
+
+ERROR in suffixed.vue.ts
+./suffixed.vue?vue&type=script&lang=ts 1:6-11
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36msuffixed.vue.ts(1,7)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ @ ./suffixed.vue 1:0-60 3:20-26
+
+ERROR in suffixed.vue.ts
+./suffixed.vue?vue&type=template&ts=true 1:6-11
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36msuffixed.vue.ts(1,7)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ @ ./suffixed.vue 2:0-66 3:28-34
+
+ERROR in plain.vue
+./plain.vue?vue&type=script&lang=ts 1:6-11
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mplain.vue(1,7)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ @ ./plain.vue 1:0-57 3:20-26
+
+ERROR in plain.vue
+./plain.vue?vue&type=template&ts=true 1:6-11
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mplain.vue(1,7)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ @ ./plain.vue 2:0-63 3:28-34
+
+4 errors have detailed information that is not shown.
+Use 'stats.errorDetails: true' resp. '--stats-error-details' to show it.
+
+webpack compiled with 4 errors
