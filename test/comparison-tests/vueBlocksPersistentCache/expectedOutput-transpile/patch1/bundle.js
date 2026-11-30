@@ -26,7 +26,7 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
   \******************/
 /***/ ((module) => {
 
-eval("{module.exports = 2;\n\n\n//# sourceURL=webpack:///./other.js?\n}");
+eval("{module.exports = 3;\n\n\n//# sourceURL=webpack:///./other.js?\n}");
 
 /***/ }),
 
