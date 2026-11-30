@@ -47,10 +47,10 @@ export function reportTypeScriptErrors(
 }
 
 /**
- * Reports the diagnostics gathered while type checking, once webpack has
- * built every module (classic's afterCompile timing). A module only gets the
- * errors attached if webpack hasn't recorded one of its own for it, but they
- * always go on `compilation.errors`.
+ * Reports the diagnostics gathered while type checking (when: see
+ * addPostCompileHooks). A module only gets the errors attached if webpack
+ * hasn't recorded one of its own for it, but they always go on
+ * `compilation.errors`.
  *
  * `pendingDiagnostics` is never cleared: an entry is replaced when its file
  * is checked again, so errors are reported on every build until fixed.

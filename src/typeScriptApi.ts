@@ -435,8 +435,7 @@ export function getTypeScriptEmit(
     instance,
   );
 
-  // Reported at end of build (reportPendingTypeScriptDiagnostics), once we
-  // can tell whether webpack already recorded its own error for the module.
+  // Reported at the end of the build - see reportPendingTypeScriptDiagnostics.
   // A block has its own entry, or it would replace the script's errors.
   instance.pendingDiagnostics.set(
     instance.resolvedFilePathCache(
@@ -450,7 +449,6 @@ export function getTypeScriptEmit(
     },
   );
 
-  // Its dependants are rechecked once per build by recheckAllTransitiveDependants.
   typeScriptInstance.changedFilesThisBuild.add(apiFileName);
 
   return {
@@ -817,11 +815,9 @@ function updateSnapshot(
     pendingRemovedFiles: removedFiles,
     directImportsCache,
   } = typeScriptInstance;
-  // Which files the API should re-read, most conservative first:
-  // 1. `pendingInvalidation` - nothing known (first build, webpack 4): rescan all.
-  // 2. `pendingChangedFiles`/`pendingRemovedFiles` - webpack 5's watcher list.
-  // 3. `changedFileNames`.
-  // At most one applies: 1 and 2 are consumed by the first call of a build.
+  // What the API re-reads: everything (`pendingInvalidation`), else webpack's
+  // watcher list (`pendingChangedFiles`/`pendingRemovedFiles`), else
+  // `changedFileNames`. The first two are consumed by a build's first call.
   const toApiFacingFileNames =
     changedFiles || removedFiles
       ? makeApiFacingFileNamesLookup(typeScriptInstance)
@@ -1087,13 +1083,13 @@ function haveProjectDirectoriesChanged(
       continue;
     }
     changed = true;
+    // A new directory always changes its parent's time, so listing the
+    // changed ones again keeps the tree complete.
     if (modifiedTime === -1) {
       modifiedTimes.delete(directory);
     } else if (
       !addDirectoryTree(directory, modifiedTimes, directories.skippedDirectory)
     ) {
-      // A new directory always changes its parent's time, so listing the
-      // changed ones again keeps the tree complete.
       directories.modifiedTimes = undefined;
       directories.unwatchable = true;
       return true;
@@ -1510,8 +1506,8 @@ function getOrphanProgram(
 /**
  * What has been asked of a program, kept for as long as the program lasts:
  * each answer costs a round trip, and a snapshot's programs don't change
- * (a new snapshot has new `Program` objects). Asking for the file list on
- * every compiled file was over half the time of a 4800-file build.
+ * (a new snapshot has new `Program` objects). Asked for on every compiled
+ * file, the file list was over half the time of a 4800-file build.
  */
 interface ProgramInfo {
   sourceFileNames?: SourceFileNames;
@@ -1619,10 +1615,9 @@ function getPrimaryConfig(
  * The one synthetic program shared by every "orphan" file the primary
  * project doesn't include - like classic ts-loader's single program. Its
  * roots are the primary project's, plus each orphan the program doesn't
- * already contain via an import (or always, under `forceRoot` - the API
- * skips emit for a node_modules file that isn't a root). As a superset of
- * the primary project it's also the full import graph for
- * recheckAllTransitiveDependants.
+ * already contain via an import (or always, under `forceRoot` - see
+ * getTypeScriptEmit). As a superset of the primary project it's also the
+ * full import graph for recheckAllTransitiveDependants.
  */
 function ensureOrphanProgram(
   typeScriptInstance: TypeScriptInstance,
@@ -2010,10 +2005,10 @@ function registerResolvedImportDependencies(
 }
 
 /**
- * `getDirectResolvedImports` through `directImportsCache`. Keys go through
- * `resolvedFilePathCache`: names here are forward-slashed (from the API)
- * while registerResolvedImportDependencies writes OS-native ones (from
- * webpack), whose entries would otherwise never be found on Windows.
+ * `getDirectResolvedImports` through `directImportsCache`. Its keys go
+ * through `resolvedFilePathCache`: a compile writes an entry under
+ * webpack's spelling of the name and this reads it under the API's, which
+ * differ on Windows.
  */
 function getCachedDirectResolvedImports(
   typeScriptInstance: TypeScriptInstance,
@@ -2159,9 +2154,8 @@ function toProjectImports(
  *   only reached via a type-only import): all of them when webpack can't say
  *   what changed, otherwise just the changed ones.
  *
- * Runs once per build, not per compiled file: each call scans the project,
- * and per file it was over 80% of build time for a wide-fanout change on a
- * 300-file project.
+ * Once per build, not per compiled file: each call scans the project, and
+ * per file it was over 80% of a 300-file rebuild with a wide fan-out.
  */
 export function recheckAllTransitiveDependants(
   instance: TSInstance,
@@ -2263,9 +2257,8 @@ function findRecheckAnchor(
 interface RecheckPrograms {
   primaryProgram: Program;
   /**
-   * The orphan program if there is one, else the primary. The orphan program
-   * also contains the whole primary project, so it's the complete import
-   * graph to search.
+   * The orphan program if there is one, else the primary: the complete
+   * import graph - see ensureOrphanProgram.
    */
   graphProgram: Program;
   /** The files compiled in `primaryProgram`, by comparable name. */
@@ -2803,10 +2796,9 @@ function findTransitiveDependants(
   projectFileNames: readonly string[],
   comparableSourceFileNames: ReadonlySet<string>,
 ): Map<string, string> {
-  // Importers by imported file, as indexes into `projectFileNames`. Those
-  // names are forward-slashed but resolved imports are OS-native; everything
-  // is compared via toComparablePath, or multi-hop dependants are missed on
-  // Windows.
+  // Importers by imported file, as indexes into `projectFileNames`. Keyed by
+  // comparable name: resolved imports are OS-native and those names aren't,
+  // so multi-hop dependants were missed on Windows.
   const importers = new Map<string, number[]>();
   getCachedDirectResolvedImports(
     typeScriptInstance,
@@ -2904,10 +2896,9 @@ function toComparablePaths(
 }
 
 /**
- * Called from the end-of-build recheck for the whole project, not per
- * compiled file: an allowJs .js file never reaches the loader, and emitting
- * every project file on each loader call made a 300-file build with
- * `declaration` take 16s, not 1.2s.
+ * Called from the end-of-build recheck, not per compiled file: an allowJs
+ * .js file never reaches the loader, and emitting every project file on
+ * each loader call took a 300-file build with `declaration` from 1.2s to 16s.
  */
 function recordDeclarationFiles(
   instance: TSInstance,

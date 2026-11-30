@@ -465,6 +465,12 @@ function resolveConfigFilePath(requestDirPath: string, configFile: string) {
 }
 
 type ValidLoaderOptions = keyof LoaderOptions;
+/**
+ * `getCustomTransformers`, `projectReferences`, `resolveModuleName` and
+ * `resolveTypeReferenceDirective` are accepted for backwards compatibility
+ * but inert: the TypeScript 7 API is given none of them. See
+ * test/execution-tests/inertLoaderOptions.
+ */
 const validLoaderOptions: ValidLoaderOptions[] = [
   'silent',
   'logLevel',
@@ -484,8 +490,6 @@ const validLoaderOptions: ValidLoaderOptions[] = [
   'reportFiles',
   'allowTsInNodeModules',
   'projectReferences',
-  // Accepted for backwards compatibility but inert: they aren't passed on to
-  // the TypeScript 7 API. See test/execution-tests/resolveModuleName.
   'resolveModuleName',
   'resolveTypeReferenceDirective',
   'useCaseSensitiveFileNames',
