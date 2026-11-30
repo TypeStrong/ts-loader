@@ -151,6 +151,13 @@ export interface FileLayer {
    * getVueBlockName.
    */
   block: { name: string } | undefined;
+  /** The name the file's errors are shown under. */
+  displayFileName: string;
+  /**
+   * The resource of the webpack module the file was compiled as: its path,
+   * and the query if it has one, as a Vue block does.
+   */
+  resource: string;
 }
 
 export interface TypeScriptInstance {
@@ -298,10 +305,9 @@ export interface PendingTypeScriptDiagnostics {
   /** The name the errors are shown under. */
   fileName: string;
   /**
-   * The resource of the webpack module the file was compiled as: its path,
-   * and the query if it has one, as a Vue block does. `undefined` for a
-   * file no loader call has compiled, whose module, if it has one, is the
-   * one of the file itself.
+   * The resource of the webpack module the file was compiled as - see
+   * `FileLayer.resource`. `undefined` for a file no loader call has
+   * compiled, whose module, if it has one, is the one of the file itself.
    */
   resource?: string;
   errors: webpack.WebpackError[];

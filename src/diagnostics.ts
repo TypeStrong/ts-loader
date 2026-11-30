@@ -97,6 +97,10 @@ export function reportPendingTypeScriptDiagnostics(
         removeModuleTSLoaderError(module, instance.loaderOptions);
       }
 
+      errors.forEach(error => {
+        // Checked again while its module was out of the build, it had none.
+        error.module ??= module;
+      });
       if (!moduleHasWebpackErrors(module)) {
         errors.forEach(error => addErrorToModule(module, error));
       }
@@ -114,7 +118,10 @@ export function reportPendingTypeScriptDiagnostics(
  */
 export function getPendingModuleKey(
   instance: TSInstance,
-  { resource, fileName }: PendingTypeScriptDiagnostics,
+  {
+    resource,
+    fileName,
+  }: Pick<PendingTypeScriptDiagnostics, 'fileName' | 'resource'>,
 ): FilePath {
   return instance.resolvedFilePathCache(resource ?? fileName);
 }
