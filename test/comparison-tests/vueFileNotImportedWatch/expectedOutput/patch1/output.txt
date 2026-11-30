@@ -11,12 +11,4 @@ ts-loader-default_c2d89ce7f76746a5
  @ ./component.vue 1:0-61 3:20-26
  @ ./app.ts 7:40-66
 
-ERROR in component.vue.ts
-./component.vue?vue&type=template&ts=true 2:2-8
-[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mcomponent.vue.ts(2,3)[39m[22m
-[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
-ts-loader-default_c2d89ce7f76746a5
- @ ./component.vue 2:0-67 3:28-34
- @ ./app.ts 7:40-66
-
-webpack compiled with 2 errors
+webpack compiled with 1 error
