@@ -1,12 +1,12 @@
 // As vue-loader does, the script and the compiled template of component.vue
-// both reach ts-loader, as requests for the same file. Each has a type error
-// that depends on deep.ts, which they reach through types.ts.
+// both reach ts-loader, as requests for the same file. The template has a
+// type error that depends on deep.ts, which it reaches through types.ts.
 // - patch0: app.ts stops importing component.vue.
-// - patch1: deep.ts changes. Both parts are checked again, while neither
-//   has a module.
-// - patch2: app.ts imports component.vue again. webpack brings both modules
-//   back from its cache without running the loaders, and the errors found in
-//   patch1 are reported on them.
+// - patch1: deep.ts changes. The template is checked again, while it has no
+//   module.
+// - patch2: app.ts imports component.vue again. webpack brings the modules
+//   back from its cache without running the loaders, and the error found in
+//   patch1 is reported on the template's.
 const options = { appendTsSuffixTo: [/\.vue$/] };
 
 module.exports = {
