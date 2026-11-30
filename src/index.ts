@@ -222,7 +222,7 @@ function getTypeScriptInstance(
         ...modifiedFileNames,
         ...(compiler.removedFiles ?? []),
       ]) {
-        typeScriptInstance.filesCheckedOnDisk.delete(
+        typeScriptInstance.filesSeenOnDisk.delete(
           instance.resolvedFilePathCache(fileName),
         );
       }
@@ -265,7 +265,7 @@ function getTypeScriptInstance(
     } else {
       instance.typeScriptApiInstance.pendingInvalidation = true;
       instance.typeScriptApiInstance.watcherChangedFiles = undefined;
-      instance.typeScriptApiInstance.filesCheckedOnDisk.clear();
+      instance.typeScriptApiInstance.filesSeenOnDisk.clear();
     }
   });
 

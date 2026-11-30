@@ -87,7 +87,7 @@ export function createTypeScriptInstance(
     hiddenLayerPaths: new Set(),
     virtualResourcePaths: new Set(),
     everLayeredFiles: new Set(),
-    filesCheckedOnDisk: new Set(),
+    filesSeenOnDisk: new Set(),
     layeredFiles: new Map(),
     primaryProjectOpened: false,
     pendingInvalidation: true,
@@ -1296,23 +1296,24 @@ function layerFileContents(
     resolvedFilePathCache,
     layeredFiles,
     virtualResourcePaths,
-    filesCheckedOnDisk,
+    filesSeenOnDisk,
   } = typeScriptInstance;
   const layerKey = resolvedFilePathCache(fileName);
   const resourceKey = resolvedFilePathCache(resourcePath);
   const previousLayer = layeredFiles.get(layerKey);
   // A rebuild compiles again every file that imports a changed one, each
-  // with the text it had before. The file system isn't asked about those a
-  // second time: a read of each took over 5% of such a rebuild on macOS and
-  // Windows.
+  // with the text it had before. A file that was on disk when it was last
+  // looked at, and that webpack's watcher hasn't reported since, isn't
+  // looked at again: a read of each took over 5% of such a rebuild on macOS
+  // and Windows.
   const unchangedOnDisk =
     previousLayer !== undefined &&
     previousLayer.contents === contents &&
-    filesCheckedOnDisk.has(layerKey);
+    filesSeenOnDisk.has(layerKey);
   // Only a file that was there can be seen to have gone.
-  const wasFile = unchangedOnDisk
-    ? previousLayer.wasFile
-    : typeScriptInstance.inputFiles.isFile(resourcePath) === true;
+  const wasFile =
+    unchangedOnDisk ||
+    typeScriptInstance.inputFiles.isFile(resourcePath) === true;
   const previousSnapshot = hasPendingChanges(typeScriptInstance)
     ? undefined
     : typeScriptInstance.snapshot;
@@ -1345,10 +1346,13 @@ function layerFileContents(
     } else {
       virtualResourcePaths.delete(resourceKey);
     }
-    // Not a name ts-loader made up (see toApiFacingFileName): webpack watches
-    // no file of that name, so a change to one would never be reported.
-    if (layerKey === resourceKey) {
-      filesCheckedOnDisk.add(layerKey);
+    // Only under the name webpack watches the file by: a change to a file
+    // of a name ts-loader made up (an added suffix, a Vue block's) is never
+    // reported.
+    if (diskContents !== undefined && wasFile && layerKey === resourceKey) {
+      filesSeenOnDisk.add(layerKey);
+    } else {
+      filesSeenOnDisk.delete(layerKey);
     }
   }
   typeScriptInstance.everLayeredFiles.add(layerKey);
@@ -1440,7 +1444,7 @@ function forgetFileLayer(
 ) {
   typeScriptInstance.unsentFileLayers.delete(layerKey);
   typeScriptInstance.layeredFiles.delete(layerKey);
-  typeScriptInstance.filesCheckedOnDisk.delete(layerKey);
+  typeScriptInstance.filesSeenOnDisk.delete(layerKey);
   // Or it stays a root of the synthetic program, which is then reconfigured
   // the next time a file is compiled in it.
   forgetOrphanRoot(typeScriptInstance, layerKey);
