@@ -3,6 +3,11 @@ name: benchmark
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      base:
+        description: The branch, tag or commit to compare against
+        # This file's own branch: `main` has the same file with `main` here.
+        default: next
 
 # Without this, two runs racing on the same PR can both find no existing
 # marker comment and each create their own duplicate (post-benchmark-comment.js
@@ -42,7 +47,7 @@ jobs:
     env:
       # Where the build-ts-loader action builds the PR branch - on Windows it
       # copies the checkout to C:\source\ts-loader first. The base branch is
-      # checked out alongside it at "$ROOT-main".
+      # checked out alongside it at "$ROOT-base".
       ROOT: ${{ matrix.os == 'windows-latest' && 'C:/source/ts-loader' || github.workspace }}
     steps:
       - uses: actions/checkout@v7
@@ -61,23 +66,41 @@ jobs:
       - name: checkout base branch into a worktree
         working-directory: ${{ env.ROOT }}
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || 'origin/main' }}
-        run: git worktree add "$ROOT-main" "$BASE_SHA"
+          # A manual run has no pull request to take the base from.
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
+        run: |
+          # A branch is only known here as origin's.
+          base_sha=$(git rev-parse --verify --quiet "origin/$BASE^{commit}" || git rev-parse --verify "$BASE^{commit}")
+          git worktree add "$ROOT-base" "$base_sha"
 
       - name: install & build (base branch)
-        working-directory: ${{ env.ROOT }}-main
+        working-directory: ${{ env.ROOT }}-base
         run: |
           npm ci
           npm run build
 
       # --root-a is the PR branch built by the build-ts-loader action;
       # --root-b is the base branch worktree built in the previous step.
+      # The descriptions go under the table, to say what was compared: the
+      # two paths are the same on every run.
       - name: run benchmark
         working-directory: ${{ env.ROOT }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_NAME: ${{ github.event.pull_request.base.ref || inputs.base }}
         run: |
+          base_sha=$(git -C "$ROOT-base" rev-parse HEAD)
+          if [ -n "$HEAD_SHA" ]; then
+            # The checkout of a pull request is its merge with the base.
+            description_a="${HEAD_SHA:0:7} merged into $BASE_NAME"
+          else
+            description_a="$GITHUB_REF_NAME at ${GITHUB_SHA:0:7}"
+          fi
           npm run benchmark -- \
             --root-a "$ROOT" --label-a "PR branch" \
-            --root-b "$ROOT-main" --label-b "base branch"
+            --description-a "$description_a" \
+            --root-b "$ROOT-base" --label-b "base branch" \
+            --description-b "$BASE_NAME at ${base_sha:0:7}"
 
       - name: write job summary
         if: always()
