@@ -15,8 +15,10 @@ import type {
 } from './types';
 import {
   addErrorToModule,
+  getOrCreate,
   isWebpack5,
   makeError,
+  toAssetPath,
   toForwardSlashPath,
   tsLoaderSource,
 } from './loaderUtils';
@@ -56,6 +58,7 @@ export function reportTypeScriptErrors(
 export function reportPendingTypeScriptDiagnostics(
   instance: TSInstance,
   compilation: webpack.Compilation,
+  getModulesByFile: () => ModulesByFile,
   // See getUnrequestedBlocks.
   unrequestedBlocks: ReadonlySet<FilePath>,
 ) {
@@ -63,7 +66,7 @@ export function reportPendingTypeScriptDiagnostics(
     return;
   }
 
-  const modulesByFile = determineModulesByFile(compilation, instance);
+  const modulesByFile = getModulesByFile();
 
   // transpileOnly reports a file's errors on its module straight away, and
   // only the config's errors arrive here; there is nothing to replace.
@@ -113,9 +116,7 @@ export function emitPendingDeclarationFiles(
 ) {
   for (const declarationFiles of instance.pendingDeclarationFiles.values()) {
     for (const { fileName, text } of declarationFiles) {
-      const assetPath = toForwardSlashPath(
-        path.relative(compilation.compiler.outputPath, fileName),
-      );
+      const assetPath = toAssetPath(compilation.compiler.outputPath, fileName);
 
       if (isWebpack5) {
         compilation.emitAsset(assetPath, new webpack.sources.RawSource(text));
@@ -281,10 +282,16 @@ function buildTypeScriptError(
 }
 
 /** A file can have more than one module. */
+export type ModulesByFile = ReadonlyMap<FilePath, readonly webpack.Module[]>;
+
+/**
+ * Walks every module of the build, so it's called once per build - see
+ * `report` in index.ts.
+ */
 export function determineModulesByFile(
   compilation: webpack.Compilation,
   instance: TSInstance,
-): Map<FilePath, webpack.Module[]> {
+): ModulesByFile {
   const modulesByFile = new Map<FilePath, webpack.Module[]>();
 
   compilation.modules.forEach(module => {
@@ -293,14 +300,13 @@ export function determineModulesByFile(
       return;
     }
 
-    const resolvedPath = instance.resolvedFilePathCache(resource);
-    const existing = modulesByFile.get(resolvedPath);
-    if (existing) {
-      if (!existing.includes(module)) {
-        existing.push(module);
-      }
-    } else {
-      modulesByFile.set(resolvedPath, [module]);
+    const fileModules = getOrCreate(
+      modulesByFile,
+      instance.resolvedFilePathCache(resource),
+      () => [],
+    );
+    if (!fileModules.includes(module)) {
+      fileModules.push(module);
     }
   });
 

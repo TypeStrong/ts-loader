@@ -5,11 +5,14 @@ import * as webpack from 'webpack';
 
 import { createColors } from './colors';
 import {
+  determineModulesByFile,
   emitPendingDeclarationFiles,
   makeReportFilesMatcher,
   reportPendingTypeScriptDiagnostics,
 } from './diagnostics';
+import type { ModulesByFile } from './diagnostics';
 import {
+  closeTypeScriptApi,
   createTypeScriptInstance,
   getTypeScriptEmit,
   getUnrequestedBlocks,
@@ -196,11 +199,7 @@ function getTypeScriptInstance(
     pendingDeclarationFiles: new Map(),
   };
 
-  if (loaderUtils.isWebpack5) {
-    loader.addBuildDependency(configFilePath);
-  } else {
-    loader.addDependency(configFilePath);
-  }
+  loaderUtils.addConfigDependency(loader, configFilePath);
 
   // Fires once per build/rebuild: tells the next build's first compile what
   // may be stale (see `pendingInvalidation`/`pendingChangedFiles` in types.ts).
@@ -265,11 +264,7 @@ function getTypeScriptInstance(
   // leaking one per compiler otherwise. `watchClose` covers watch mode;
   // `shutdown` (webpack 5 only) covers run/close.
   const disposeTypeScriptApiInstance = () => {
-    try {
-      instance.typeScriptApiInstance.api.close();
-    } catch {
-      // close() throws if the child process is already dead; don't let that
-      // crash webpack during teardown.
+    if (!closeTypeScriptApi(instance.typeScriptApiInstance)) {
       log.logInfo(
         'failed to close TypeScript API child process, it may have already been closed',
       );
@@ -305,8 +300,11 @@ function addPostCompileHooks(
     if (!compilation.compiler.isChild()) {
       // The recheck empties this set before it does any work.
       const changedFiles = instance.typeScriptApiInstance.changedFilesThisBuild;
+      let modulesByFile: ModulesByFile | undefined;
+      const getModulesByFile = () =>
+        (modulesByFile ??= determineModulesByFile(compilation, instance));
       try {
-        recheckAllTransitiveDependants(instance, compilation);
+        recheckAllTransitiveDependants(instance, compilation, getModulesByFile);
         recordProgramDiagnostics(instance, compilation);
       } catch (error) {
         if (!restartTypeScriptApiIfDead(instance)) {
@@ -328,6 +326,7 @@ function addPostCompileHooks(
       reportPendingTypeScriptDiagnostics(
         instance,
         compilation,
+        getModulesByFile,
         getUnrequestedBlocks(instance, compilation),
       );
       emitPendingDeclarationFiles(instance, compilation);
@@ -423,23 +422,14 @@ function createResolvedFilePathCache(
   const resolvedPathCache = new Map<string, FilePath>();
   const fileNameLowerCaseRegExp = /[^\u0130\u0131\u00DFa-z0-9\\/:\-_. ]+/g;
 
-  return useCaseSensitiveFileNames ? pathResolve : toFileNameLowerCase;
+  return resolveFilePath;
 
-  function pathResolve(filePath: string): FilePath {
-    let cachedPath = resolvedPathCache.get(filePath);
-    if (cachedPath === undefined) {
-      cachedPath = path.resolve(filePath) as FilePath;
-      resolvedPathCache.set(filePath, cachedPath);
-    }
-    return cachedPath;
-  }
-
-  function toFileNameLowerCase(filePath: string): FilePath {
+  function resolveFilePath(filePath: string): FilePath {
     let cachedPath = resolvedPathCache.get(filePath);
     if (cachedPath === undefined) {
       const resolvedPath = path.resolve(filePath);
       cachedPath = (
-        fileNameLowerCaseRegExp.test(resolvedPath)
+        !useCaseSensitiveFileNames && fileNameLowerCaseRegExp.test(resolvedPath)
           ? resolvedPath.replace(fileNameLowerCaseRegExp, ch =>
               ch.toLowerCase(),
             )

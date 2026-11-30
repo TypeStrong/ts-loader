@@ -1,5 +1,6 @@
 import type * as webpack from 'webpack';
 
+import { getOrCreate } from './loaderUtils';
 import type { TSInstance } from './types';
 
 const cache = new WeakMap<webpack.Compiler, Map<string, TSInstance>>();
@@ -16,10 +17,5 @@ export function setTSInstanceInCache(
   name: string,
   instance: TSInstance,
 ) {
-  let instances = cache.get(compiler);
-  if (!instances) {
-    instances = new Map();
-    cache.set(compiler, instances);
-  }
-  instances.set(name, instance);
+  getOrCreate(cache, compiler, () => new Map()).set(name, instance);
 }
