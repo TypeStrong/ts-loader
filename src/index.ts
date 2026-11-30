@@ -218,6 +218,14 @@ function getTypeScriptInstance(
       // otherwise never reach the API. A file's latest change wins.
       const typeScriptInstance = instance.typeScriptApiInstance;
       const modifiedFileNames = [...(compiler.modifiedFiles ?? [])];
+      for (const fileName of [
+        ...modifiedFileNames,
+        ...(compiler.removedFiles ?? []),
+      ]) {
+        typeScriptInstance.filesCheckedOnDisk.delete(
+          instance.resolvedFilePathCache(fileName),
+        );
+      }
       // The watcher looks at the disk, so it reports a file that only
       // webpack's input file system holds (a virtual module) as removed. It
       // isn't, and it hasn't changed either: webpack rebuilds it if it has.
@@ -257,6 +265,7 @@ function getTypeScriptInstance(
     } else {
       instance.typeScriptApiInstance.pendingInvalidation = true;
       instance.typeScriptApiInstance.watcherChangedFiles = undefined;
+      instance.typeScriptApiInstance.filesCheckedOnDisk.clear();
     }
   });
 

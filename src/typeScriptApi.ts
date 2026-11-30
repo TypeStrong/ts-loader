@@ -87,6 +87,7 @@ export function createTypeScriptInstance(
     hiddenLayerPaths: new Set(),
     virtualResourcePaths: new Set(),
     everLayeredFiles: new Set(),
+    filesCheckedOnDisk: new Set(),
     layeredFiles: new Map(),
     primaryProjectOpened: false,
     pendingInvalidation: true,
@@ -1291,11 +1292,26 @@ function layerFileContents(
   block: FileLayer['block'],
   contents: string,
 ): Snapshot {
-  const { resolvedFilePathCache, layeredFiles, virtualResourcePaths } =
-    typeScriptInstance;
+  const {
+    resolvedFilePathCache,
+    layeredFiles,
+    virtualResourcePaths,
+    filesCheckedOnDisk,
+  } = typeScriptInstance;
   const layerKey = resolvedFilePathCache(fileName);
+  const resourceKey = resolvedFilePathCache(resourcePath);
+  const previousLayer = layeredFiles.get(layerKey);
+  // A rebuild compiles again every file that imports a changed one, each
+  // with the text it had before. The file system isn't asked about those a
+  // second time: that was a read from disk per compiled file per rebuild.
+  const unchangedOnDisk =
+    previousLayer !== undefined &&
+    previousLayer.contents === contents &&
+    filesCheckedOnDisk.has(layerKey);
   // Only a file that was there can be seen to have gone.
-  const wasFile = typeScriptInstance.inputFiles.isFile(resourcePath) === true;
+  const wasFile = unchangedOnDisk
+    ? previousLayer.wasFile
+    : typeScriptInstance.inputFiles.isFile(resourcePath) === true;
   const previousSnapshot = hasPendingChanges(typeScriptInstance)
     ? undefined
     : typeScriptInstance.snapshot;
@@ -1307,31 +1323,41 @@ function layerFileContents(
       fileName,
       contents,
     );
-  // Text the API holds without ever having been given it, it read from
-  // disk: reading every compiled file again here would only repeat that.
-  // Not `layeredFiles`: the API keeps the layer of a file that is dropped
-  // from there.
-  const diskContents =
-    snapshotIsCurrent && !typeScriptInstance.everLayeredFiles.has(layerKey)
-      ? contents
-      : readDiskFile(fileName);
-  typeScriptInstance.everLayeredFiles.add(layerKey);
-  if (diskContents === undefined && !layeredFiles.has(layerKey)) {
-    typeScriptInstance.layerOnlyFileAdded = true;
-  }
-  const resourceKey = resolvedFilePathCache(resourcePath);
-  if (diskContents === undefined && wasFile && !fs.existsSync(resourcePath)) {
-    virtualResourcePaths.add(resourceKey);
+  let differsFromDisk: boolean;
+  if (unchangedOnDisk) {
+    differsFromDisk = previousLayer.differsFromDisk;
   } else {
-    virtualResourcePaths.delete(resourceKey);
+    // Text the API holds without ever having been given it, it read from
+    // disk: reading every compiled file again here would only repeat that.
+    // Not `layeredFiles`: the API keeps the layer of a file that is dropped
+    // from there.
+    const diskContents =
+      snapshotIsCurrent && !typeScriptInstance.everLayeredFiles.has(layerKey)
+        ? contents
+        : readDiskFile(fileName);
+    differsFromDisk = diskContents !== contents;
+    if (diskContents === undefined && previousLayer === undefined) {
+      typeScriptInstance.layerOnlyFileAdded = true;
+    }
+    if (diskContents === undefined && wasFile && !fs.existsSync(resourcePath)) {
+      virtualResourcePaths.add(resourceKey);
+    } else {
+      virtualResourcePaths.delete(resourceKey);
+    }
+    // Not a name ts-loader made up (see toApiFacingFileName): webpack watches
+    // no file of that name, so a change to one would never be reported.
+    if (layerKey === resourceKey) {
+      filesCheckedOnDisk.add(layerKey);
+    }
   }
+  typeScriptInstance.everLayeredFiles.add(layerKey);
   const fileLayer: FileLayer = {
     fileName,
     contents,
     resourcePath,
     block,
     wasFile,
-    differsFromDisk: diskContents !== contents,
+    differsFromDisk,
   };
   typeScriptInstance.unsentFileLayers.set(layerKey, fileLayer);
   typeScriptInstance.unsentRemovedLayerPaths.delete(layerKey);
@@ -1413,6 +1439,7 @@ function forgetFileLayer(
 ) {
   typeScriptInstance.unsentFileLayers.delete(layerKey);
   typeScriptInstance.layeredFiles.delete(layerKey);
+  typeScriptInstance.filesCheckedOnDisk.delete(layerKey);
   // Or it stays a root of the synthetic program, which is then reconfigured
   // the next time a file is compiled in it.
   forgetOrphanRoot(typeScriptInstance, layerKey);

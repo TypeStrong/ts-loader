@@ -40,6 +40,10 @@
 - Type checking a project with more than about 120,000 imports no longer fails with `Maximum call stack size exceeded`. It did whenever all of those imports were resolved at once, which a build did for the files webpack doesn't bundle, and for every other file after one was created in watch mode.
 - A package named by the `compiler` option must now export `all` from `<compiler>/sync`, as TypeScript 7.1 does.
 
+- [Stop reading every recompiled file from disk on a rebuild](https://github.com/TypeStrong/ts-loader/pull/1756) - thanks @johnnyreilly
+
+- In watch mode, a type-checked rebuild no longer reads from disk every file it compiles. When a widely imported file changes, each file that imports it is compiled again with the text it had before, and since the virtual modules fix above ts-loader read every one of them from disk, to see whether what it had been handed was what the disk holds. It now looks at a file on disk when it first compiles it, when the text it is handed has changed, or when webpack's watcher has reported the file, and otherwise keeps what it found the last time. With 300 files, 157 of which import the changed one, a rebuild made 158 such reads and now makes 1.
+
 ## 10.0.0-beta.1
 
 - [Report full error messages and option errors, and survive a dead compiler process](https://github.com/TypeStrong/ts-loader/pull/1726) - thanks @johnnyreilly

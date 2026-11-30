@@ -223,6 +223,11 @@ export interface TypeScriptInstance {
   /** Every file this process has ever been given a layer for, or is owed one. */
   everLayeredFiles: Set<FilePath>;
   /**
+   * The compiled files whose copy on disk has been looked at, and that
+   * webpack's watcher hasn't reported since - see layerFileContents.
+   */
+  filesCheckedOnDisk: Set<FilePath>;
+  /**
    * webpack's names of the compiled files that its input file system holds
    * and the disk doesn't (virtual modules).
    */
