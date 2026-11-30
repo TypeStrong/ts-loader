@@ -1,11 +1,4 @@
 asset bundle.js 1.65 KiB [emitted] (name: main)
 cached modules 77 bytes [cached] 1 module
 ./app.ts 121 bytes [built] [code generated]
-
-ERROR in component.vue.ts
-./component.vue?vue&type=script&lang=ts 3:6-10
-[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mcomponent.vue.ts(3,7)[39m[22m
-[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
-ts-loader-default_c2d89ce7f76746a5
-
-webpack compiled with 1 error
+webpack compiled successfully
