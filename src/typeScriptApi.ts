@@ -357,7 +357,11 @@ export function getTypeScriptEmit(
     typeScriptInstance,
     apiFileName,
     path.normalize(loaderContext.resourcePath),
-    blockName === undefined ? undefined : { name: blockName },
+    {
+      block: blockName === undefined ? undefined : { name: blockName },
+      displayFileName: fileName,
+      resource: loaderContext.resource,
+    },
     contents,
     forceSyntheticRoot,
     overriddenConfig,
@@ -1283,11 +1287,13 @@ function openPrimaryProject(
  * API has already read the same text of from disk isn't sent at once: its
  * layer waits for the next update anything else needs.
  */
+type CompiledAs = Pick<FileLayer, 'block' | 'displayFileName' | 'resource'>;
+
 function layerFileContents(
   typeScriptInstance: TypeScriptInstance,
   fileName: string,
   resourcePath: string,
-  block: FileLayer['block'],
+  compiledAs: CompiledAs,
   contents: string,
 ): Snapshot {
   const {
@@ -1355,10 +1361,10 @@ function layerFileContents(
   }
   typeScriptInstance.everLayeredFiles.add(layerKey);
   const fileLayer: FileLayer = {
+    ...compiledAs,
     fileName,
     contents,
     resourcePath,
-    block,
     wasFile,
     differsFromDisk,
   };
@@ -1593,7 +1599,7 @@ function prepareSnapshotForFile(
   typeScriptInstance: TypeScriptInstance,
   fileName: string,
   resourcePath: string,
-  block: FileLayer['block'],
+  compiledAs: CompiledAs,
   contents: string,
   forceSyntheticRoot: boolean,
   overriddenConfig: ParsedCommandLine | undefined,
@@ -1604,7 +1610,7 @@ function prepareSnapshotForFile(
     typeScriptInstance,
     fileName,
     resourcePath,
-    block,
+    compiledAs,
     contents,
   );
   const primaryProject = snapshot.getConfiguredProject(
@@ -2434,12 +2440,14 @@ function collectFilesToRecheck(
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
     const comparableFileName = toForwardSlashPath(projectFilePath);
-    const pending = instance.pendingDiagnostics.get(projectFilePath);
-    const neverChecked = pending === undefined;
+    const neverChecked = !instance.pendingDiagnostics.has(projectFilePath);
     const fileModules = modulesByFile.get(
-      pending === undefined
-        ? projectFilePath
-        : getPendingModuleKey(instance, pending),
+      getPendingModuleKey(
+        instance,
+        getCompiledFile(instance, projectFilePath) ?? {
+          fileName: projectFileName,
+        },
+      ),
     );
     if (fileModules !== undefined) {
       // A module webpack restored from its persistent cache was last checked
@@ -2513,8 +2521,7 @@ function recordRecheckDiagnostics(
       // A file a loader call compiled stays as its compile reported it:
       // TypeScript's name for it may be one nobody can open, and its module
       // is not always found by that name.
-      const previous = instance.pendingDiagnostics.get(filePath);
-      const compiled = previous?.resource === undefined ? undefined : previous;
+      const compiled = getCompiledFile(instance, filePath);
       const pending: PendingTypeScriptDiagnostics = {
         fileName: compiled?.fileName ?? fileName,
         resource: compiled?.resource,
@@ -2537,6 +2544,29 @@ function recordRecheckDiagnostics(
  * with the types it imports, so every rechecked file is emitted again, along
  * with the files compiled this build and those not emitted yet.
  */
+/**
+ * How a loader call last compiled the file, if one did. Its layer knows as
+ * well as its stored errors, which are dropped while the file is in neither
+ * the build nor the program: webpack can bring its module back from its
+ * cache without compiling it again.
+ */
+function getCompiledFile(
+  instance: TSInstance,
+  filePath: FilePath,
+): Pick<PendingTypeScriptDiagnostics, 'fileName' | 'resource'> | undefined {
+  const pending = instance.pendingDiagnostics.get(filePath);
+  if (pending?.resource !== undefined) {
+    return pending;
+  }
+  const layeredFile = instance.typeScriptApiInstance.layeredFiles.get(filePath);
+  return (
+    layeredFile && {
+      fileName: layeredFile.displayFileName,
+      resource: layeredFile.resource,
+    }
+  );
+}
+
 function recordStaleDeclarationFiles(
   instance: TSInstance,
   programs: RecheckPrograms,
