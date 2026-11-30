@@ -82,6 +82,7 @@ export function createTypeScriptInstance(
     inputFiles,
     orphanRootFileNames: new Map(),
     recheckWithoutSnapshot: false,
+    recheckEverything: false,
     unsentFileLayers: new Map(),
     unsentRemovedLayerPaths: new Map(),
     removedFileLayers: new Map(),
@@ -221,7 +222,7 @@ export function restartTypeScriptApiIfDead(instance: TSInstance): boolean {
     instance.typeScriptApiInstance.api.transpileModule('', {});
     return false;
   } catch {
-    replaceTypeScriptApi(instance);
+    replaceTypeScriptApi(instance, true);
     return true;
   }
 }
@@ -248,7 +249,7 @@ function restartTypeScriptApiIfLayeredFileIsGone(instance: TSInstance) {
       isMissing(inputFiles, layeredFile),
     )
   ) {
-    replaceTypeScriptApi(instance);
+    replaceTypeScriptApi(instance, false);
   }
 }
 
@@ -262,7 +263,7 @@ export function closeTypeScriptApi({ api }: TypeScriptInstance): boolean {
   }
 }
 
-function replaceTypeScriptApi(instance: TSInstance) {
+function replaceTypeScriptApi(instance: TSInstance, afterDeath: boolean) {
   const previous = instance.typeScriptApiInstance;
   closeTypeScriptApi(previous);
   // A dead process may be why a removal was never passed on.
@@ -289,12 +290,7 @@ function replaceTypeScriptApi(instance: TSInstance) {
     changedFilesThisBuild: previous.changedFilesThisBuild,
     recheckWithoutSnapshot:
       previous.snapshot !== undefined || previous.recheckWithoutSnapshot,
-    // The new process has no layer to hide, but the importers of those the
-    // old one was hiding still have to be checked again.
-    hiddenLayerPaths: new Set([
-      ...previous.hiddenLayerPaths,
-      ...previous.unsentRemovedLayerPaths.values(),
-    ]),
+    recheckEverything: afterDeath || previous.recheckEverything,
     // The synthetic program is made again from these, by the next orphan
     // file compiled or by the end-of-build recheck. The roots that are gone,
     // which would be errors in it, were dropped above.
@@ -2299,6 +2295,8 @@ export function recheckAllTransitiveDependants(
   // (with a now-stale program) on the next build.
   typeScriptInstance.changedFilesThisBuild = new Set();
   typeScriptInstance.watcherChangedFiles = new Set();
+  const { recheckEverything } = typeScriptInstance;
+  typeScriptInstance.recheckEverything = false;
 
   const programs = refreshRecheckPrograms(
     typeScriptInstance,
@@ -2316,6 +2314,7 @@ export function recheckAllTransitiveDependants(
     programs,
     changedFileNames,
     watcherChangedFiles,
+    recheckEverything,
   );
   recordRecheckDiagnostics(
     instance,
@@ -2347,14 +2346,20 @@ function findRecheckAnchor(
   changedFileNames: ReadonlySet<string>,
   hadSnapshot: boolean,
 ): string | undefined {
-  const { orphanRootFileNames, resolvedFilePathCache } = typeScriptInstance;
+  const { orphanRootFileNames, layeredFiles, resolvedFilePathCache } =
+    typeScriptInstance;
   return (
     (hadSnapshot
-      ? [...changedFileNames].find(
-          fileName =>
-            typeScriptInstance.orphanProgram !== undefined ||
-            !orphanRootFileNames.has(resolvedFilePathCache(fileName)),
-        )
+      ? [...changedFileNames].find(fileName => {
+          const filePath = resolvedFilePathCache(fileName);
+          return (
+            (typeScriptInstance.orphanProgram !== undefined ||
+              !orphanRootFileNames.has(filePath)) &&
+            // One left over from a build whose recheck failed may have been
+            // removed since, and the API can't open what it has no file for.
+            (layeredFiles.has(filePath) || fs.existsSync(fileName))
+          );
+        })
       : undefined) ??
     findExistingProjectFile(typeScriptInstance) ??
     // The config may list no file at all.
@@ -2488,6 +2493,7 @@ function collectFilesToRecheck(
   }: RecheckPrograms,
   changedFileNames: ReadonlySet<string>,
   watcherChangedFiles: ReadonlySet<string> | undefined,
+  recheckEverything: boolean,
 ): Map<string, string> {
   const typeScriptInstance = instance.typeScriptApiInstance;
   const { resolvedFilePathCache } = typeScriptInstance;
@@ -2523,14 +2529,15 @@ function collectFilesToRecheck(
       // reaches only through type-only imports may have changed since
       // without webpack seeing a reason to rebuild it.
       if (
-        neverChecked &&
-        fileModules.some(fileModule =>
-          isRestoredModuleOfInstance(
-            compilation,
-            fileModule,
-            instance.loaderOptions,
-          ),
-        )
+        recheckEverything ||
+        (neverChecked &&
+          fileModules.some(fileModule =>
+            isRestoredModuleOfInstance(
+              compilation,
+              fileModule,
+              instance.loaderOptions,
+            ),
+          ))
       ) {
         filesToCheck.set(comparableFileName, projectFileName);
       }
@@ -2546,6 +2553,7 @@ function collectFilesToRecheck(
       compilation.fileDependencies.add(watchableFileName);
     }
     if (
+      recheckEverything ||
       !comparableWatcherChangedFiles ||
       comparableWatcherChangedFiles.has(comparableFileName) ||
       // A file created since the last build that the config includes.

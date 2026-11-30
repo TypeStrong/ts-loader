@@ -1,0 +1,10 @@
+asset bundle.js 4.11 KiB [emitted] (name: main)
+cached modules 346 bytes [cached] 3 modules
+javascript modules 462 bytes
+  ./a.ts 112 bytes [built] [code generated]
+  ./mid.ts 230 bytes [built] [code generated]
+  ./dep.ts 120 bytes [built] [code generated]
+
+ERROR in ts-loader: the TypeScript compiler process stopped unexpectedly during type checking and was restarted, so this build's type errors may be incomplete.
+
+webpack compiled with 1 error
