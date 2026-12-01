@@ -11,6 +11,8 @@
     "@babel/preset-env",
     "@babel/preset-react",
     "babel-loader",
-    "loader-utils"
+    "loader-utils",
+    "vue",
+    "vue-loader"
   ]
 }

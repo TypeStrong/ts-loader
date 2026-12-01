@@ -54,7 +54,13 @@ If you would like to regenerate a single test then combine `--save-output` with
 
 **When doing this, do make sure you get the casing of the name of the test right.  If you get it wrong you'll spend a long time wondering why tests are failing...**
 
-`npm run comparison-tests` starts by running `git clean -xfd test/comparison-tests`, which deletes every file there that git doesn't know about. Stage a new test's files with `git add` before you run it, or they are gone before the test starts.
+## How the tests run
+
+Each test is copied to a staging directory (`/.test/<name>`) and built there, in its own process, so the tests run several at a time: one per CPU core by default, or as many as `--concurrency <n>` says. A test's output is only printed if it fails, with the lines that differ from the expected output. In CI, the `actualOutput` of every test is uploaded as an artifact when the run fails.
+
+A test that fails is run again, alone, up to 3 times in all. A test that only passed when run again is listed in the summary, as it may be flaky.
+
+The dependencies the tests use (e.g. `vue` and `vue-loader`) are devDependencies of ts-loader itself: a test has no `package.json` of its own to install.
 
 ## Generated test files
 

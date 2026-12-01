@@ -58,6 +58,16 @@ jobs:
             npm run comparison-tests
           fi
 
+      # What each test actually produced, to compare with its expectedOutput
+      - name: upload actual output
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: comparison-tests-actual-output-ubuntu
+          path: .test/*/actualOutput
+          include-hidden-files: true
+          if-no-files-found: ignore
+
   probe_macos:
     name: Comparison test probe (macOS)
     if: inputs.os == 'all' || inputs.os == 'macos-latest'
@@ -86,6 +96,16 @@ jobs:
           else
             npm run comparison-tests
           fi
+
+      # What each test actually produced, to compare with its expectedOutput
+      - name: upload actual output
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: comparison-tests-actual-output-macos
+          path: .test/*/actualOutput
+          include-hidden-files: true
+          if-no-files-found: ignore
 
   probe_windows:
     name: Comparison test probe (Windows)
@@ -116,3 +136,13 @@ jobs:
           else
             npm run comparison-tests
           fi
+
+      # What each test actually produced, to compare with its expectedOutput
+      - name: upload actual output
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: comparison-tests-actual-output-windows
+          path: C:\source\ts-loader\.test\*\actualOutput
+          include-hidden-files: true
+          if-no-files-found: ignore

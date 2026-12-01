@@ -1,6 +1,5 @@
 const assert = require("assert");
 const fs = require('fs');
-const execSync = require('child_process').execSync;
 const path = require('path');
 const webpack = require('webpack');
 const pathExists = require('../pathExists');
@@ -35,10 +34,24 @@ if (saveOutputMode) {
 
 const FLAKY = '_FLAKY_';
 
+// The waits a watch test needs. All were found by experiment: with any of
+// them at zero, tests fail.
+// Before a watcher starts, so watchpack doesn't take the files just copied
+// for files that changed since the build began (it needs > its FS_ACCURACY).
+// See PR 1109: https://github.com/TypeStrong/ts-loader/pull/1109
+const WAIT_BEFORE_WATCHING = 200;
+// Before a patch is applied, so the watcher is in place: a file deleted
+// sooner can go unnoticed.
+const WAIT_BEFORE_PATCH = 250;
+// How long webpack waits for more changes before it rebuilds, so the files of
+// a patch are built together.
+const AGGREGATE_TIMEOUT = 300;
+
 // set up new paths
 const rootPath = path.resolve(__dirname, '../../');
 const rootPathWithIncorrectWindowsSeparator = rootPath.replace(/\\/g, '/');
 const stagingPath = path.resolve(rootPath, '.test');
+const CHECKOUT_PATH = '/checkout/ts-loader';
 
 const testPath = path.join(__dirname, testToRun);
 const testIsFlaky = pathExists(path.join(testPath, FLAKY));
@@ -98,16 +111,11 @@ function createTest(test, testPath, options) {
             const program = getProgram.getProgram(path.resolve(paths.testStagingPath, "lib/tsconfig.json"), { newLine: getProgram.newLineKind.LineFeed });
             program.emit();
         }
-        if(test === "sourceMapsShouldConsiderInputSourceMap") {
-            execSync("npm ci", { cwd: paths.testStagingPath, stdio: 'inherit' });
-        }
 
         // ensure output directories
         fs.mkdirSync(paths.actualOutput, { recursive: true });
 
 
-        // Need to wait > FS_ACCURACY as defined in watchpack.
-        // See PR 1109 for details: https://github.com/TypeStrong/ts-loader/pull/1109
         setTimeout(() => {
             testState.config = createWebpackConfig(paths, options);
             testState.startWatching = () => {
@@ -117,10 +125,10 @@ function createTest(test, testPath, options) {
                     return;
                 }
                 testState.compiler = compiler;
-                testState.watcher = compiler.watch({ aggregateTimeout: 1500 }, createWebpackWatchHandler(done, paths, testState, options, test));
+                testState.watcher = compiler.watch({ aggregateTimeout: AGGREGATE_TIMEOUT }, createWebpackWatchHandler(done, paths, testState, options, test));
             };
             testState.startWatching();
-        }, 200);
+        }, WAIT_BEFORE_WATCHING);
 
     };
 }
@@ -456,8 +464,6 @@ function copyPatchOrEndTest(testStagingPath, watcher, testState, done) {
     const patchPath = path.join(testStagingPath, 'patch' + testState.iteration);
     if (fs.existsSync(patchPath)) {
         testState.iteration++;
-        // can get inconsistent results if copying right away
-        // Probably due to the reaons in PR 1109: https://github.com/TypeStrong/ts-loader/pull/1109
         setTimeout(() => {
             if (!testState.newCompilerPerPatch) {
                 copySync(patchPath, testStagingPath);
@@ -468,9 +474,9 @@ function copyPatchOrEndTest(testStagingPath, watcher, testState, done) {
             watcher.close(() => testState.compiler.close(() => {
                 copySync(patchPath, testStagingPath);
                 applyPatchDeletions(patchPath, testStagingPath);
-                testState.startWatching();
+                setTimeout(testState.startWatching, WAIT_BEFORE_WATCHING);
             }));
-        }, 1000);
+        }, WAIT_BEFORE_PATCH);
     }
     else {
         watcher.close(() => {
@@ -517,7 +523,7 @@ function getNormalisedFileContent(file, location) {
     let fileContent;
     const filePath = path.join(location, file);
     try {
-        let originalContent = fs.readFileSync(filePath).toString();
+        let originalContent = withoutCheckoutPath(fs.readFileSync(filePath).toString());
         if (filePath.endsWith(".tsbuildinfo")) {
             try {
                 const json = JSON.parse(originalContent);
@@ -589,6 +595,18 @@ function getNormalisedFileContent(file, location) {
     return fileContent;
 }
 
+/**
+ * The rules below recognise the checkout by its folder's name, so give it the
+ * name they expect, whatever it is really called.
+ * @param {string} content
+ */
+function withoutCheckoutPath(content) {
+    return content
+        .replaceAll(rootPath, CHECKOUT_PATH)
+        .replaceAll(rootPathWithIncorrectWindowsSeparator, CHECKOUT_PATH)
+        .replaceAll(rootPath.replaceAll('\\', '\\\\'), CHECKOUT_PATH);
+}
+
 function normaliseString(platformSpecificContent) {
     return platformSpecificContent
         .replace(/(?:\\[rn]|[\r\n]+)+/g, '\n') // https://stackoverflow.com/a/20023647/761388
@@ -612,18 +630,66 @@ function normaliseString(platformSpecificContent) {
 function compareActualAndExpected(_test, actual, expected, patch, file) {
     const actualString = actual.toString();
     const expectedString = expected.toString();
+    if (actualString === expectedString) {
+        return;
+    }
+    const message = (patch ? patch + '/' : patch) + file + ' is different between actual and expected\n\n' +
+        describeDifference(expectedString, actualString);
     if (testIsFlaky) {
-        try {
-            assert.equal(actualString, expectedString, (patch ? patch + '/' : patch) + file + ' is different between actual and expected');
-        }
-        catch (e) {
-            console.log("\nFlaky test error!\n");
-            console.log("MESSAGE:\n" + e.message, '\n');
-            console.log('EXPECTED:\n', e.expected, '\n');
-            console.log("ACTUAL:\n", e.actual, '\n');
-        }
+        console.log("\nFlaky test error!\n");
+        console.log(message, '\n');
+        return;
     }
-    else {
-        assert.equal(actualString, expectedString, (patch ? patch + '/' : patch) + file + ' is different between actual and expected');
+    // Not an AssertionError: Jasmine would print its `actual` and `expected` in full
+    throw new Error(message);
+}
+
+/**
+ * The lines that differ, as a diff would show them: the lines the two texts
+ * start and end with in common are left out, but for a few around the change.
+ * @param {string} expected
+ * @param {string} actual
+ */
+function describeDifference(expected, actual) {
+    const CONTEXT_LINES = 3;
+    const MAX_LINES = 60;
+    const MAX_LINE_LENGTH = 600;
+    const expectedLines = expected.split('\n');
+    const actualLines = actual.split('\n');
+
+    let start = 0;
+    while (start < expectedLines.length && start < actualLines.length &&
+        expectedLines[start] === actualLines[start]) {
+        start++;
     }
+    let expectedEnd = expectedLines.length;
+    let actualEnd = actualLines.length;
+    while (expectedEnd > start && actualEnd > start &&
+        expectedLines[expectedEnd - 1] === actualLines[actualEnd - 1]) {
+        expectedEnd--;
+        actualEnd--;
+    }
+
+    /**
+     * @param {string} prefix
+     * @param {string[]} lines
+     */
+    function format(prefix, lines) {
+        const shown = lines.slice(0, MAX_LINES).map((line) => prefix +
+            (line.length > MAX_LINE_LENGTH ? line.slice(0, MAX_LINE_LENGTH) + '... (line cut short)' : line));
+        if (lines.length > MAX_LINES) {
+            shown.push(prefix + '... (' + (lines.length - MAX_LINES) + ' more lines)');
+        }
+        return shown;
+    }
+
+    return [
+        '--- expected',
+        '+++ actual',
+        '@@ from line ' + (start + 1) + ' @@',
+        ...format('  ', expectedLines.slice(Math.max(0, start - CONTEXT_LINES), start)),
+        ...format('- ', expectedLines.slice(start, expectedEnd)),
+        ...format('+ ', actualLines.slice(start, actualEnd)),
+        ...format('  ', expectedLines.slice(expectedEnd, expectedEnd + CONTEXT_LINES)),
+    ].join('\n');
 }

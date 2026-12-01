@@ -1,7 +1,7 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-const execFileSync = require('child_process').execFileSync;
+const spawn = require('child_process').spawn;
 const getProgram = require('./getProgram');
 const { getSkipReason } = require('../testConfig');
 
@@ -31,10 +31,26 @@ const testCriteria =
   indexOfTestCriteria !== -1 &&
   new RegExp(process.argv[indexOfTestCriteria + 1]);
 
+const debug = process.argv.indexOf('--debug') !== -1;
+
+// How many tests run at once. A test mostly waits on its file watcher, so
+// more than one per core is fine. A debugged test runs alone.
+const indexOfConcurrency = process.argv.indexOf('--concurrency');
+const concurrency = debug
+  ? 1
+  : indexOfConcurrency !== -1
+    ? parseConcurrency(process.argv[indexOfConcurrency + 1])
+    : os.availableParallelism();
+
+// A test that fails is run again, alone, this many times at most
+const MAX_ATTEMPTS = 3;
+
 /** @type {string[]} */
 let passingTests = [];
 /** @type {string[]} */
 let failingTests = [];
+/** Tests that passed, but not the first time. @type {string[]} */
+const retriedTests = [];
 /** Tests failed because their test.json is invalid. @type {string[]} */
 const invalidTests = [];
 
@@ -42,7 +58,19 @@ const invalidTests = [];
 const stagingPath = path.resolve(__dirname, '../../.test');
 removeStagingPath(stagingPath);
 
-runTests();
+runTests().catch(err => {
+  console.error(err);
+  process.exit(1);
+});
+
+/** @param {string | undefined} value */
+function parseConcurrency(value) {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new Error('--concurrency must be a whole number of 1 or more');
+  }
+  return parsed;
+}
 
 function removeStagingPath(folderPath) {
   fs.rmSync(folderPath, { recursive: true, force: true, maxRetries: 5 });
@@ -50,19 +78,22 @@ function removeStagingPath(folderPath) {
 
 // --------------------------------------------------------------
 
-function runTests() {
+async function runTests() {
   const start = new Date().getTime();
   console.log(
     '\n-------------------------------------------------------------------------\n'
   );
-  console.log(`Starting to run test suites on ${os.platform()}...\n`);
+  console.log(
+    `Starting to run test suites on ${os.platform()}, ${concurrency} at a time...\n`
+  );
 
   const testDir = __dirname;
 
   if (singleTestToRun) {
     const testName = getTestNameFromPath(singleTestToRun);
     if (isRunnableTest(testName)) {
-      if (runTestAsChildProcess(testName)) {
+      const [passed] = await runTestsInPool([testName], 1);
+      if (passed) {
         passingTests.push(singleTestToRun);
       } else {
         failingTests.push(singleTestToRun);
@@ -92,20 +123,29 @@ function runTests() {
         }
       );
 
-    // Allow multiple attempts to pass tests as they're flaky
+    // Allow more than one attempt to pass, as watch tests are occasionally
+    // flaky. Retries run one at a time, in case running together was the cause.
     let attempt = 0;
-    while (++attempt <= 5 && passingTests.length < availableTests.length) {
+    while (++attempt <= MAX_ATTEMPTS && passingTests.length < availableTests.length) {
       if (attempt > 1) {
         console.log(`Some tests failed; re-running (attempt ${attempt})`);
       }
 
-      availableTests
-        .filter(testName => !passingTests.includes(testName))
-        .forEach(testName => {
-          if (runTestAsChildProcess(testName)) {
-            passingTests.push(testName);
+      const testsToRun = availableTests.filter(
+        testName => !passingTests.includes(testName)
+      );
+      const results = await runTestsInPool(
+        testsToRun,
+        attempt === 1 ? concurrency : 1
+      );
+      testsToRun.forEach((testName, index) => {
+        if (results[index]) {
+          passingTests.push(testName);
+          if (attempt > 1) {
+            retriedTests.push(testName);
           }
-        });
+        }
+      });
     }
 
     failingTests = availableTests.filter(
@@ -126,6 +166,14 @@ function runTests() {
   if (passingTests.length > 0) {
     console.log(
       `${passingTests.length} test suite(s) passed.\n\n - ${passingTests.join(
+        '\n - '
+      )}\n`
+    );
+  }
+
+  if (retriedTests.length > 0) {
+    console.log(
+      `${retriedTests.length} of those only passed when run again; they may be flaky.\n\n - ${retriedTests.join(
         '\n - '
       )}\n`
     );
@@ -200,12 +248,37 @@ function getTestNameFromPath(testNameOrPath) {
 }
 
 /**
- * Run test isolated in a child process
+ * Run tests, each isolated in a child process, several at a time
+ *
+ * @param {string[]} testNames
+ * @param {number} limit how many run at once
+ * @returns {Promise<boolean[]>} whether each test passed, in the order given
+ */
+async function runTestsInPool(testNames, limit) {
+  /** @type {boolean[]} */
+  const results = [];
+  let next = 0;
+  async function worker() {
+    while (next < testNames.length) {
+      const index = next++;
+      results[index] = await runTestAsChildProcess(testNames[index]);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(limit, testNames.length) }, worker)
+  );
+  return results;
+}
+
+/**
+ * Run test isolated in a child process. Its output is held back until it
+ * ends, so tests running together don't interleave, and is only shown in full
+ * if it failed.
  *
  * @param {string} testName
+ * @returns {Promise<boolean>} whether it passed
  */
 function runTestAsChildProcess(testName) {
-  const debug = process.argv.indexOf('--debug') > -1;
   const nodeArgs = debug ? ['--inspect-brk=5858'] : [];
   const jasminePath = path.resolve(__dirname, '../../node_modules/jasmine/bin/jasmine.js');
   const jasmineArgs = [
@@ -220,10 +293,35 @@ function runTestAsChildProcess(testName) {
     '--test-to-run=' + testName,
   ].concat(saveOutputMode ? ['--save-output'] : []);
 
-  try {
-    execFileSync(process.execPath, nodeArgs.concat(jasminePath, jasmineArgs), { stdio: 'inherit' });
-    return true;
-  } catch (_err) {
-    return false;
-  }
+  return new Promise(resolve => {
+    const start = Date.now();
+    const child = spawn(process.execPath, nodeArgs.concat(jasminePath, jasmineArgs), {
+      // A debugged test writes straight to the terminal, as the debugger pauses it
+      stdio: debug ? 'inherit' : ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    if (child.stdout && child.stderr) {
+      child.stdout.on('data', data => (output += data));
+      child.stderr.on('data', data => (output += data));
+    }
+    let finished = false;
+    /** @param {boolean} passed */
+    function finish(passed) {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      const seconds = ((Date.now() - start) / 1000).toFixed(1);
+      console.log(`${passed ? 'passed' : 'FAILED'}  ${testName} (${seconds}s)`);
+      if (!passed && output) {
+        console.log(`\n${output}\n`);
+      }
+      resolve(passed);
+    }
+    child.on('error', err => {
+      output += String(err);
+      finish(false);
+    });
+    child.on('close', code => finish(code === 0));
+  });
 }

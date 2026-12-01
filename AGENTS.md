@@ -18,7 +18,7 @@ Keep comments in `src/` sparse: only the non-obvious _why_ (a Windows-only path 
 
 ## Key commands
 
-Note: test scripts clean test directories first using `git clean -xfd`.
+Note: the execution test scripts clean their test directory first using `git clean -xfd`. The comparison tests don't: they only write to `.test/`.
 
 ```bash
 npm run build                  # compile src/ → dist/ (tsc --project "./src")
@@ -51,11 +51,14 @@ Full docs: [`test/comparison-tests/README.md`](test/comparison-tests/README.md)
 
 **Skipped tests**: a `test.json` in the test directory with `"skip": "<reason>"` skips it (the same rules as the execution tests, from `test/testConfig.js`).
 
+**Running**: tests run several at a time, each in its own process; only a failing test's output is printed, with a diff against the snapshot. A failing test is retried alone (3 attempts in all) and listed in the summary if it only passed on a retry. In CI a failed run uploads every test's `actualOutput` as an artifact (`comparison-tests-actual-output-<os>`).
+
 **Flaky tests**: place an empty `_FLAKY_` file in the test directory to allow occasional failures without blocking the build.
 
 ```bash
 npm run comparison-tests                                       # all tests
 npm run comparison-tests -- --single-test <name>               # one test
+npm run comparison-tests -- --concurrency <n>                  # n tests at a time (default: one per CPU core)
 npm run comparison-tests -- --save-output                      # regenerate all snapshots
 npm run comparison-tests -- --save-output --single-test <name> # regenerate one snapshot
 ```
