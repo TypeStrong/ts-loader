@@ -54,6 +54,11 @@
 - When the TypeScript compiler process dies and is replaced, the next type check covers every file of the project. Before, it only covered the files that import one compiled since, found from what the new process knows. A file whose import had been deleted in the build the process died in kept its clean result, with no `TS2307: Cannot find module`, until it was next edited.
 - A build no longer fails with `no project found for opened file` when a file that was compiled in a build the process died in has been deleted before the next build.
 
+- [Report a file's errors once, on the module that compiled it](https://github.com/TypeStrong/ts-loader/pull/1760) - thanks @johnnyreilly
+
+- A file without a TypeScript extension that `appendTsSuffixTo` doesn't match (a `.custom` or `.graphql` file sent through ts-loader, say) has its type errors reported once. Before, each was reported twice, the second time under the file's name with `.ts` added, and that copy stayed after the file was fixed.
+- With vue-loader and webpack's persistent cache (`cache: { type: 'filesystem' }`), the type errors of a `.vue` file's template, and of its script when `appendTsSuffixTo` matches the file, are still reported when the file is taken from the cache. Before, they were lost, so such a build could pass with type errors in it. A template's errors are now shown with the module they are in (`./component.vue?vue&type=template&ts=true`) and what imports it.
+
 ## 10.0.0-beta.1
 
 - [Report full error messages and option errors, and survive a dead compiler process](https://github.com/TypeStrong/ts-loader/pull/1726) - thanks @johnnyreilly

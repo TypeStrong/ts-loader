@@ -62,6 +62,7 @@ describe(testToRun, () => {
         testToRun === 'orphanDeletedRestoredWatch' ||
         testToRun === 'deletedFileStaysDeletedWatch' ||
         testToRun === 'noLongerBundledFileWatch' ||
+        testToRun === 'vueRecheckedWhileNotImportedWatch' ||
         testToRun === 'pathsAliasWatch') { return; }
 
     it('should work with transpileOnly', createTest(testToRun, testPath, { transpileOnly: true }), TEST_TIMEOUT);

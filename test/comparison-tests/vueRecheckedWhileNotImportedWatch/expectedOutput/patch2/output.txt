@@ -1,0 +1,14 @@
+asset bundle.js 6.06 KiB [emitted] (name: main)
+cached modules 507 bytes [cached] 4 modules
+runtime modules 670 bytes 3 modules
+./app.ts 351 bytes [built] [code generated]
+
+ERROR in component.vue.ts
+./component.vue?vue&type=template&ts=true 4:2-8
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mcomponent.vue.ts(4,3)[39m[22m
+[1m[31m      TS2322: Type '"hello"' is not assignable to type 'Name'.[39m[22m
+ts-loader-default_c2d89ce7f76746a5
+ @ ./component.vue 2:0-67 3:28-34
+ @ ./app.ts 7:40-66
+
+webpack compiled with 1 error
