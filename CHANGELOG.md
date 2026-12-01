@@ -64,6 +64,11 @@
 - With vue-loader in watch mode, a template that is removed from its `.vue` file is no longer type checked, or seen by other files, for the rest of the watch.
 - While nothing imports a `.vue` file, neither its script's type errors nor its template's are reported; they are reported again when it is imported. Before, the template's were held back and the script's were not. The same now holds for any file ts-loader compiles that has no TypeScript extension.
 
+- [Keep a real file apart from a file whose made-up name it has](https://github.com/TypeStrong/ts-loader/pull/1764) - thanks @johnnyreilly
+
+- In watch mode, changing or deleting a file with no TypeScript extension, such as `schema.graphql`, no longer tells TypeScript that the file of that name with `.ts` added (`schema.graphql.ts`) has changed or gone. After a deletion the build could fail with `no project found for opened file`. This applied whichever loader handled the first file.
+- When ts-loader compiles a file with no TypeScript extension and a real file has that name with `.ts` added, files that import the real file are type checked against it. Before, they were checked against what ts-loader had compiled for the other file.
+
 ## 10.0.0-beta.1
 
 - [Report full error messages and option errors, and survive a dead compiler process](https://github.com/TypeStrong/ts-loader/pull/1726) - thanks @johnnyreilly

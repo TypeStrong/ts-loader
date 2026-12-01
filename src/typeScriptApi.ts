@@ -320,12 +320,12 @@ export function getTypeScriptEmit(
 ): TypeScriptEmit {
   // `apiFileName` for API calls; `fileName` for anything shown to webpack/the user.
   const blockName = getVueBlockName(loaderContext.resourceQuery);
-  const apiFileName = toApiFacingFileName(fileName, blockName);
+  const defaultApiFileName = toApiFacingFileName(fileName, blockName);
 
   if (instance.loaderOptions.transpileOnly) {
     return getTranspileOnlyEmit(
       fileName,
-      apiFileName,
+      defaultApiFileName,
       blockName !== undefined,
       contents,
       instance,
@@ -335,6 +335,11 @@ export function getTypeScriptEmit(
 
   restartTypeScriptApiIfLayeredFileIsGone(instance);
   const typeScriptInstance = instance.typeScriptApiInstance;
+  const apiFileName = avoidRealFileName(
+    typeScriptInstance,
+    defaultApiFileName,
+    loaderContext.resourcePath,
+  );
   const { configFilePath } = typeScriptInstance;
   // The API skips emit for a node_modules file unless it's an explicit root
   // (matching classic ts-loader's default refusal to compile .ts there);
@@ -1220,8 +1225,13 @@ function mapApiFacingFileNames(
 
 /**
  * For one of webpack's names, every name the API may know the file under:
- * the one a compile would give it, and those of its layers - a `.vue`
- * file's blocks each have one (see getVueBlockName).
+ * its own, if it is of a kind TypeScript reads, and those of its layers - a
+ * `.vue` file's blocks each have one (see getVueBlockName).
+ *
+ * A name ts-loader would make up for the file only counts while a layer has
+ * it: a real file can have that name too (`schema.graphql.ts` beside
+ * `schema.graphql`), and would be reported as changed or deleted in the
+ * other's place.
  */
 function makeApiFacingFileNamesLookup(
   typeScriptInstance: TypeScriptInstance,
@@ -1241,7 +1251,7 @@ function makeApiFacingFileNamesLookup(
   return fileName => [
     ...new Set(
       [
-        toApiFacingFileName(fileName),
+        ...(toApiFacingFileName(fileName) === fileName ? [fileName] : []),
         ...(layerFileNames.get(resolvedFilePathCache(fileName)) ?? []),
       ].map(apiFileName => path.resolve(apiFileName)),
     ),
@@ -1871,6 +1881,37 @@ function toApiFacingFileName(fileName: string, blockName?: string) {
     constants.jsonRegex.test(fileName)
     ? fileName
     : `${fileName}.ts`;
+}
+
+/**
+ * A name ts-loader makes up can be one that a real file has
+ * (`schema.graphql.ts` beside `schema.graphql`). To TypeScript the two would
+ * be one file, and what ts-loader layers under the name would be all it sees
+ * of the real one. So the compiled file then gets another name.
+ *
+ * Only looked for when the file is first layered, and kept from then on: a
+ * real file that takes the name later is not noticed.
+ */
+function avoidRealFileName(
+  { layeredFiles, resolvedFilePathCache }: TypeScriptInstance,
+  apiFileName: string,
+  resourcePath: string,
+): string {
+  const resourceKey = resolvedFilePathCache(resourcePath);
+  if (resolvedFilePathCache(apiFileName) === resourceKey) {
+    return apiFileName;
+  }
+  const alternativeFileName = apiFileName.replace(/(\.tsx?)$/, '.ts-loader$1');
+  for (const layerFileName of [alternativeFileName, apiFileName]) {
+    const layeredFile = layeredFiles.get(resolvedFilePathCache(layerFileName));
+    if (
+      layeredFile !== undefined &&
+      resolvedFilePathCache(layeredFile.resourcePath) === resourceKey
+    ) {
+      return layerFileName;
+    }
+  }
+  return fs.existsSync(apiFileName) ? alternativeFileName : apiFileName;
 }
 
 /**
