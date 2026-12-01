@@ -15,7 +15,7 @@ import {
   closeTypeScriptApi,
   createTypeScriptInstance,
   getTypeScriptEmit,
-  getUnrequestedBlocks,
+  forgetRemovedBlocks,
   recheckAllTransitiveDependants,
   recordProgramDiagnostics,
   restartTypeScriptApiIfDead,
@@ -312,6 +312,8 @@ function addPostCompileHooks(
       let modulesByFile: ModulesByFile | undefined;
       const getModulesByFile = () =>
         (modulesByFile ??= determineModulesByFile(compilation, instance));
+      // Before the recheck, which tells TypeScript of it.
+      forgetRemovedBlocks(instance, compilation);
       try {
         recheckAllTransitiveDependants(instance, compilation, getModulesByFile);
         recordProgramDiagnostics(instance, compilation);
@@ -336,7 +338,6 @@ function addPostCompileHooks(
         instance,
         compilation,
         getModulesByFile,
-        getUnrequestedBlocks(instance, compilation),
       );
       emitPendingDeclarationFiles(instance, compilation);
     }
