@@ -1,6 +1,6 @@
 {
   "name": "ts-loader",
-  "version": "10.0.0-beta.1",
+  "version": "10.0.0-beta.2",
   "description": "TypeScript loader for webpack",
   "main": "index.js",
   "types": "dist",
