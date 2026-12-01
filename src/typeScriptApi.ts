@@ -28,6 +28,7 @@ import {
   getPendingModuleKey,
   isRestoredModuleOfInstance,
   reportTypeScriptErrors,
+  wasModuleBuilt,
 } from './diagnostics';
 import type { ErrorFileNames, ModulesByFile } from './diagnostics';
 import type {
@@ -2799,34 +2800,45 @@ function batchInChunks<Request extends AnyAPIRequestGenerator>(
 }
 
 /**
- * The blocks that no module of the build is a request for. A `.vue` file
- * that loses its template stops asking for one, and nothing says so; and a
- * file nothing imports just now asks for none of its blocks. Such a block's
- * layer is kept - webpack can bring its module back from its cache without
- * running the loaders - and its errors are just not reported meanwhile.
+ * Forgets the blocks their `.vue` file no longer has. Nothing compiles such
+ * a block again, and nothing says it has gone, so it would stay a file of
+ * the program for good.
+ *
+ * A block is only certain to have gone when the module of the file itself
+ * (vue-loader's, whose resource has no query) was built in this compilation
+ * and no module asks for the block. One whose file is merely out of the
+ * build is kept: webpack can bring its module back from its cache without
+ * running the loaders, and nothing would give TypeScript its text again.
  */
-export function getUnrequestedBlocks(
+export function forgetRemovedBlocks(
   instance: TSInstance,
   compilation: webpack.Compilation,
-): ReadonlySet<FilePath> {
+) {
+  const typeScriptInstance = instance.typeScriptApiInstance;
   const blockLayers: [FilePath, FileLayer][] = [];
-  for (const layer of instance.typeScriptApiInstance.layeredFiles) {
+  for (const layer of typeScriptInstance.layeredFiles) {
     if (layer[1].block !== undefined) {
       blockLayers.push(layer);
     }
   }
-  const unrequestedBlocks = new Set<FilePath>();
   if (blockLayers.length === 0) {
-    return unrequestedBlocks;
+    return;
   }
   const toBlockKey = (resourcePath: string, blockName: string) =>
     `${instance.resolvedFilePathCache(resourcePath)}?${blockName}`;
   const requestedBlocks = new Set<string>();
+  const builtFiles = new Set<FilePath>();
   // A module that has been concatenated into another is still listed here.
   compilation.modules.forEach(module => {
     const { resource } = module as webpack.NormalModule;
-    const queryStart = resource === undefined ? -1 : resource.indexOf('?');
+    if (resource === undefined) {
+      return;
+    }
+    const queryStart = resource.indexOf('?');
     if (queryStart === -1) {
+      if (wasModuleBuilt(compilation, module)) {
+        builtFiles.add(instance.resolvedFilePathCache(resource));
+      }
       return;
     }
     const blockName = getVueBlockName(resource.slice(queryStart));
@@ -2834,12 +2846,21 @@ export function getUnrequestedBlocks(
       requestedBlocks.add(toBlockKey(resource.slice(0, queryStart), blockName));
     }
   });
-  for (const [layerKey, { resourcePath, block }] of blockLayers) {
-    if (!requestedBlocks.has(toBlockKey(resourcePath, block!.name))) {
-      unrequestedBlocks.add(layerKey);
+  for (const [layerKey, { fileName, resourcePath, block }] of blockLayers) {
+    if (
+      !builtFiles.has(instance.resolvedFilePathCache(resourcePath)) ||
+      requestedBlocks.has(toBlockKey(resourcePath, block!.name))
+    ) {
+      continue;
     }
+    forgetFileLayer(typeScriptInstance, layerKey);
+    // As for a removed file's - see forgetRemovedFileLayers.
+    typeScriptInstance.unsentRemovedLayerPaths.set(
+      layerKey,
+      path.resolve(fileName),
+    );
+    instance.pendingDiagnostics.delete(layerKey);
   }
-  return unrequestedBlocks;
 }
 
 /**

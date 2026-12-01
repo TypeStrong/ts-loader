@@ -60,8 +60,6 @@ export function reportPendingTypeScriptDiagnostics(
   instance: TSInstance,
   compilation: webpack.Compilation,
   getModulesByFile: () => ModulesByFile,
-  // See getUnrequestedBlocks.
-  unrequestedBlocks: ReadonlySet<FilePath>,
 ) {
   if (instance.pendingDiagnostics.size === 0) {
     return;
@@ -76,16 +74,20 @@ export function reportPendingTypeScriptDiagnostics(
   }
 
   for (const [filePath, pending] of instance.pendingDiagnostics) {
-    if (unrequestedBlocks.has(filePath)) {
-      continue;
-    }
     const { errors } = pending;
-    const associatedModules = modulesByFile.get(
-      getPendingModuleKey(instance, pending),
-    );
+    const moduleKey = getPendingModuleKey(instance, pending);
+    const associatedModules = modulesByFile.get(moduleKey);
 
     if (associatedModules === undefined) {
-      compilation.errors.push(...errors);
+      // A project file that webpack doesn't bundle. Not a file compiled
+      // under a name ts-loader made up, such as a `.vue` file's script or
+      // template, whose module has left the build: TypeScript has only what
+      // ts-loader last gave it, which nothing keeps up to date. The errors
+      // are kept, since webpack can bring the module back from its cache
+      // without running the loaders.
+      if (moduleKey === filePath) {
+        compilation.errors.push(...errors);
+      }
       continue;
     }
 
@@ -378,7 +380,7 @@ export function isRestoredModuleOfInstance(
 }
 
 /** Always true on webpack 4, which has no persistent cache to restore from. */
-function wasModuleBuilt(
+export function wasModuleBuilt(
   compilation: webpack.Compilation,
   module: webpack.Module,
 ) {

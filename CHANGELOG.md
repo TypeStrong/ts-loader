@@ -59,6 +59,11 @@
 - A file without a TypeScript extension that `appendTsSuffixTo` doesn't match (a `.custom` or `.graphql` file sent through ts-loader, say) has its type errors reported once. Before, each was reported twice, the second time under the file's name with `.ts` added, and that copy stayed after the file was fixed.
 - With vue-loader and webpack's persistent cache (`cache: { type: 'filesystem' }`), the type errors of a `.vue` file's template, and of its script when `appendTsSuffixTo` matches the file, are still reported when the file is taken from the cache. Before, they were lost, so such a build could pass with type errors in it. A template's errors are now shown with the module they are in (`./component.vue?vue&type=template&ts=true`) and what imports it.
 
+- [Forget a block its `.vue` file no longer has](https://github.com/TypeStrong/ts-loader/pull/1763) - thanks @johnnyreilly
+
+- With vue-loader in watch mode, a template that is removed from its `.vue` file is no longer type checked, or seen by other files, for the rest of the watch.
+- While nothing imports a `.vue` file, neither its script's type errors nor its template's are reported; they are reported again when it is imported. Before, the template's were held back and the script's were not. The same now holds for any file ts-loader compiles that has no TypeScript extension.
+
 - [Keep a real file apart from a file whose made-up name it has](https://github.com/TypeStrong/ts-loader/pull/1764) - thanks @johnnyreilly
 
 - In watch mode, changing or deleting a file with no TypeScript extension, such as `schema.graphql`, no longer tells TypeScript that the file of that name with `.ts` added (`schema.graphql.ts`) has changed or gone. After a deletion the build could fail with `no project found for opened file`. This applied whichever loader handled the first file.
