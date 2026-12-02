@@ -1,4 +1,4 @@
-asset bundle.js 5.77 KiB [emitted] (name: main)
+asset bundle.js 4.96 KiB [emitted] (name: main)
 asset component.vue.d.ts 74 bytes [emitted]
 asset app.d.ts 35 bytes [emitted]
 runtime modules 670 bytes 3 modules

@@ -1,4 +1,4 @@
-asset bundle.js 7.87 KiB [emitted] (name: main)
+asset bundle.js 6.82 KiB [emitted] (name: main)
 runtime modules 670 bytes 3 modules
 modules by path ./*.vue 985 bytes
   modules with errors 659 bytes [true errors]

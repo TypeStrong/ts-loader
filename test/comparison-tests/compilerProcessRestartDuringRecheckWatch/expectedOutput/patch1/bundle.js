@@ -1,24 +1,6 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
-
-/***/ "./app.ts":
-/*!****************!*\
-  !*** ./app.ts ***!
-  \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
-
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.app = void 0;\nconst top_1 = __webpack_require__(/*! ./top */ \"./top.ts\");\nconst other_1 = __webpack_require__(/*! ./other */ \"./other.ts\");\nexports.app = [top_1.top, other_1.other];\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
-
-/***/ }),
 
 /***/ "./hub.ts":
 /*!****************!*\
@@ -26,7 +8,11 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
   \****************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.hub = void 0;\nexports.hub = 'one';\n\n\n//# sourceURL=webpack:///./hub.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.hub = void 0;
+exports.hub = 'one';
+
 
 /***/ }),
 
@@ -36,7 +22,12 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
   \****************/
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.mid = void 0;\nconst hub_1 = __webpack_require__(/*! ./hub */ \"./hub.ts\");\nexports.mid = hub_1.hub;\n\n\n//# sourceURL=webpack:///./mid.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.mid = void 0;
+const hub_1 = __webpack_require__(/*! ./hub */ "./hub.ts");
+exports.mid = hub_1.hub;
+
 
 /***/ }),
 
@@ -46,7 +37,11 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
   \******************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.other = void 0;\nexports.other = 2;\n\n\n//# sourceURL=webpack:///./other.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.other = void 0;
+exports.other = 2;
+
 
 /***/ }),
 
@@ -56,7 +51,13 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
   \****************/
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.top = void 0;\nconst mid_1 = __webpack_require__(/*! ./mid */ \"./mid.ts\");\n// only the end-of-build recheck notices when hub.ts changes this type\nexports.top = mid_1.mid;\n\n\n//# sourceURL=webpack:///./top.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.top = void 0;
+const mid_1 = __webpack_require__(/*! ./mid */ "./mid.ts");
+// only the end-of-build recheck notices when hub.ts changes this type
+exports.top = mid_1.mid;
+
 
 /***/ })
 
@@ -87,11 +88,21 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
 /******/ 	}
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	var __webpack_exports__ = __webpack_require__("./app.ts");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
+(() => {
+var exports = __webpack_exports__;
+/*!****************!*\
+  !*** ./app.ts ***!
+  \****************/
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.app = void 0;
+const top_1 = __webpack_require__(/*! ./top */ "./top.ts");
+const other_1 = __webpack_require__(/*! ./other */ "./other.ts");
+exports.app = [top_1.top, other_1.other];
+
+})();
+
 /******/ })()
 ;

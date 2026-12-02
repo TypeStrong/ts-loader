@@ -1,11 +1,3 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
@@ -16,7 +8,14 @@
   \****************/
 /***/ ((module, __unused_webpack_exports, __webpack_require__) => {
 
-eval("{\nconst dep = __webpack_require__(/*! ./sub/dep */ \"./sub/dep.ts\");\nclass Test extends dep {\n    doSomething() {\n    }\n}\nmodule.exports = Test;\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
+
+const dep = __webpack_require__(/*! ./sub/dep */ "./sub/dep.ts");
+class Test extends dep {
+    doSomething() {
+    }
+}
+module.exports = Test;
+
 
 /***/ }),
 
@@ -26,7 +25,13 @@ eval("{\nconst dep = __webpack_require__(/*! ./sub/dep */ \"./sub/dep.ts\");\ncl
   \********************/
 /***/ ((module) => {
 
-eval("{\nclass Test {\n    doSomething() {\n    }\n}\nmodule.exports = Test;\n\n\n//# sourceURL=webpack:///./sub/dep.ts?\n}");
+
+class Test {
+    doSomething() {
+    }
+}
+module.exports = Test;
+
 
 /***/ })
 

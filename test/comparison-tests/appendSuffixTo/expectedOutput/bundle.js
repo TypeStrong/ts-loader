@@ -1,11 +1,3 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
@@ -16,7 +8,16 @@
   \***********************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports[\"default\"] = {\n    data() {\n        return {\n            msg: \"component\"\n        };\n    }\n};\n\n\n//# sourceURL=webpack:///./component.vue?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports["default"] = {
+    data() {
+        return {
+            msg: "component"
+        };
+    }
+};
+
 
 /***/ }),
 
@@ -26,7 +27,13 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
   \*******************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.myMethod = myMethod;\nfunction myMethod() {\n    console.log('from helper!');\n}\n\n\n//# sourceURL=webpack:///./helper.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.myMethod = myMethod;
+function myMethod() {
+    console.log('from helper!');
+}
+
 
 /***/ }),
 
@@ -36,7 +43,25 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
   \*******************/
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
-eval("{\nvar __importDefault = (this && this.__importDefault) || function (mod) {\n    return (mod && mod.__esModule) ? mod : { \"default\": mod };\n};\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nconst component_vue_1 = __importDefault(__webpack_require__(/*! ./component.vue */ \"./component.vue\"));\nconst helper_1 = __webpack_require__(/*! ./helper */ \"./helper.ts\");\nexports[\"default\"] = {\n    components: { component: component_vue_1.default },\n    data() {\n        return {\n            msg: \"world\"\n        };\n    },\n    method: {\n        myMethod: helper_1.myMethod\n    }\n};\n\n\n//# sourceURL=webpack:///./index.vue?\n}");
+
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const component_vue_1 = __importDefault(__webpack_require__(/*! ./component.vue */ "./component.vue"));
+const helper_1 = __webpack_require__(/*! ./helper */ "./helper.ts");
+exports["default"] = {
+    components: { component: component_vue_1.default },
+    data() {
+        return {
+            msg: "world"
+        };
+    },
+    method: {
+        myMethod: helper_1.myMethod
+    }
+};
+
 
 /***/ })
 

@@ -1,4 +1,4 @@
-asset bundle.js 3.06 KiB [emitted] (name: main)
+asset bundle.js 2.17 KiB [emitted] (name: main)
 ./src/app.ts 166 bytes [built] [code generated] [1 error]
 ./src/skip.ts 115 bytes [built] [code generated]
 ./other/unreported.ts 115 bytes [built] [code generated]

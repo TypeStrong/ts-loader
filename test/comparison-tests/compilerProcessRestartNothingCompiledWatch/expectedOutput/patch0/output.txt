@@ -1,5 +1,5 @@
-assets by status 2.09 KiB [cached] 1 asset
-asset bundle.js 3.45 KiB [emitted] (name: bundle)
+assets by status 1.49 KiB [cached] 1 asset
+asset bundle.js 2.52 KiB [emitted] (name: bundle)
 cached modules 403 bytes [cached] 3 modules
 javascript modules 276 bytes
   ./mid.ts 156 bytes [built] [code generated]
