@@ -44,8 +44,11 @@ const WAIT_BEFORE_WATCHING = 200;
 // sooner can go unnoticed.
 const WAIT_BEFORE_PATCH = 250;
 // How long webpack waits for more changes before it rebuilds, so the files of
-// a patch are built together.
-const AGGREGATE_TIMEOUT = 300;
+// a patch are built together. It has to be well over WAIT_BEFORE_PATCH: with
+// it shorter, or only just longer, a rebuild sometimes fires before the patch
+// is applied and is taken for the patch's rebuild (seen in
+// noLongerBundledFileWatch; which file event starts it isn't known).
+const AGGREGATE_TIMEOUT = WAIT_BEFORE_PATCH + 250;
 
 // set up new paths
 const rootPath = path.resolve(__dirname, '../../');

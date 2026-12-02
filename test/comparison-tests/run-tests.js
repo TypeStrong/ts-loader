@@ -273,7 +273,7 @@ async function runTestsInPool(testNames, limit) {
 /**
  * Run test isolated in a child process. Its output is held back until it
  * ends, so tests running together don't interleave, and is only shown in full
- * if it failed.
+ * if it failed, or passed only because it is marked as flaky.
  *
  * @param {string} testName
  * @returns {Promise<boolean>} whether it passed
@@ -313,7 +313,8 @@ function runTestAsChildProcess(testName) {
       finished = true;
       const seconds = ((Date.now() - start) / 1000).toFixed(1);
       console.log(`${passed ? 'passed' : 'FAILED'}  ${testName} (${seconds}s)`);
-      if (!passed && output) {
+      // A test marked _FLAKY_ passes when its output differs, and says so
+      if ((!passed || output.includes('Flaky test error!')) && output) {
         console.log(`\n${output}\n`);
       }
       resolve(passed);

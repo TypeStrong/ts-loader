@@ -2,5 +2,12 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:base"
+  ],
+  "packageRules": [
+    {
+      "description": "The snapshot of the comparison test sourceMapsShouldConsiderInputSourceMap embeds the vue runtime, so vue is pinned and upgraded by hand, regenerating that snapshot",
+      "matchPackageNames": ["vue"],
+      "enabled": false
+    }
   ]
 }
