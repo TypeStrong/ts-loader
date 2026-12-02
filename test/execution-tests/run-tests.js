@@ -6,6 +6,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const webpack = require('webpack');
 const { findSpecFiles } = require('./findSpecFiles');
+const { expectedErrorsFileName, hasExpectedErrors } = require('./expectedErrors');
 const { getSkipReason } = require('../testConfig');
 
 process.env.NODE_ENV = 'test';
@@ -38,7 +39,7 @@ const testDir = __dirname;
 const pnpmPath = path.resolve(__dirname, '../../node_modules/pnpm/bin/pnpm.mjs');
 
 /**
- * One run of a test: a test with specs runs twice, with and without transpileOnly.
+ * One run of a test: a test with specs or expected errors runs twice, with and without transpileOnly.
  * @typedef {object} Suite
  * @property {string} name what the run is called in the output
  * @property {string} testName the test's folder name
@@ -182,15 +183,30 @@ async function installDependencies(testName) {
  * @returns {Suite[]}
  */
 function getSuites(testName) {
-    if (findSpecFiles(path.join(testDir, testName)).length === 0) {
+    const testPath = path.join(testDir, testName);
+    const hasSpecs = findSpecFiles(testPath).length > 0;
+    /** @type {string} */
+    let script;
+    if (hasExpectedErrors(testPath)) {
+        if (hasSpecs) {
+            // Its specs would never run, as the build is expected to fail
+            console.log(`Failing test ${testName} as it has both spec files and ${expectedErrorsFileName}`);
+            failingSuites.push(testName);
+            return [];
+        }
+        // Built with its own webpack.config.js, to compare the build's errors
+        script = 'run-expected-errors.js';
+    } else if (hasSpecs) {
+        script = 'run-specs.js';
+    } else {
         // Only built, with its own webpack.config.js
         return [{ name: testName, testName, script: 'run-webpack.js', args: [] }];
     }
-    const watchArgs = watch ? ['--watch'] : [];
+    const watchArgs = watch && script === 'run-specs.js' ? ['--watch'] : [];
     /** @type {Suite[]} */
     const suites = [
-        { name: testName, testName, script: 'run-specs.js', args: watchArgs },
-        { name: testName + ' (transpileOnly)', testName, script: 'run-specs.js', args: ['--transpile-only'].concat(watchArgs) },
+        { name: testName, testName, script, args: watchArgs },
+        { name: testName + ' (transpileOnly)', testName, script, args: ['--transpile-only'].concat(watchArgs) },
     ];
     if (transpileOnlyOnly) {
         return [suites[1]];

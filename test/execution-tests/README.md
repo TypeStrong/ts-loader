@@ -2,6 +2,8 @@
 
 This test pack is made up of a number of mini-typescript projects which include a test suite. As part of the test run, each project is compiled with webpack and ts-loader, and its Jasmine specs are run in Node. So this test pack is different from the comparison test pack in that it **executes the compiled code**. This test pack is useful for testing expected behaviour. (It's also reassuring to see your code being executed.)
 
+A test can instead say which errors its build reports; see [Tests of errors](#tests-of-errors).
+
 These tests are executed more widely that the comparison tests; we aim to run these against each version of TypeScript and webpack defined in our CI build matrices.
 
 ## Structure
@@ -13,6 +15,8 @@ For each test, [`run-specs.js`](run-specs.js) builds its spec files for Node (`t
 A test with specs runs twice: as it is, and with ts-loader's `transpileOnly` option turned on, listed as `someFeature (transpileOnly)`. With `transpileOnly`, ts-loader reports errors about where `tsc` would write its output, so a test whose `tsconfig.json` has `allowJs` or `incremental` needs an `outDir` and a `rootDir`.
 
 A test without spec files is just built with its own `webpack.config.js`, into a temporary folder, and passes if the build has no errors.
+
+A test with an `expectedErrors.json` is one whose build is meant to fail: see [Tests of errors](#tests-of-errors).
 
 A test can have a `test.json` file in its directory, with rules for when it runs:
 
@@ -38,6 +42,43 @@ module.exports.resolveLoader = { alias: { 'ts-loader': path.join(__dirname, "../
 ```
 
 Without this, the test won't be able to resolve ts-loader.
+
+## Tests of errors
+
+A test with an `expectedErrors.json` file passes if its build reports exactly the errors that file lists: no more and no fewer, in any order. It is built with its own `webpack.config.js` (so that needs an `entry`), into a temporary folder, by [`run-expected-errors.js`](run-expected-errors.js). It has no spec files, as a build with errors has nothing to run.
+
+```json
+{
+  "errors": [
+    { "code": "TS2322", "file": "src/app.ts", "line": 3, "column": 1 },
+    { "message": "Module parse failed", "file": "src/app.ts" }
+  ],
+  "warnings": [],
+  "transpileOnly": {
+    "errors": []
+  }
+}
+```
+
+Each entry describes one error, by any of:
+
+- `"code"`: its TypeScript error code.
+- `"file"`: the file it is in, as a path from the test's folder with forward slashes. For an error from webpack itself, such as `Module not found`, this is the module that failed.
+- `"line"` and `"column"`: where it is, as `tsc` prints it (both start at 1). Only ts-loader's own errors have a position.
+- `"message"`: text that its message contains. This is for errors with no code, such as ts-loader's own ("ts-loader was supplied with an unexpected loader option") and webpack's. Avoid it for TypeScript's errors: their wording can change between TypeScript versions.
+
+An entry needs a `"code"` or a `"message"`; give as much of the rest as the test is about.
+
+The other properties are optional:
+
+- `"warnings"`: the build's warnings, in the same form. Without it the warnings aren't checked; `[]` says there are none.
+- `"transpileOnly"`: the `"errors"` (and optionally `"warnings"`) of the build with `transpileOnly` on, which reports syntax errors but no type errors. Without it, that build is expected to report the same as the other.
+
+Like a test with specs, the test runs twice, with and without `transpileOnly`.
+
+Errors are compared this way, and not as the text webpack prints, because that text differs between webpack versions, and these tests run on every version of webpack and TypeScript in the CI matrix. The [comparison tests](../comparison-tests/README.md) do compare the printed output, on one version of each, so a test of how an error is formatted, or of errors that come and go in watch mode, belongs there.
+
+When a test fails, its output lists the errors that were listed but not reported and those reported but not listed, and then all the build's errors in the form `expectedErrors.json` takes. To write a new test, start with `{ "errors": [] }`, run it, and copy from that output what the build should report.
 
 ## What sort of tests can be included?
 
@@ -71,7 +112,7 @@ To rebuild and re-run a single test whenever you change a file, use watch mode:
 
 Adding `--debug` starts the test paused, waiting for a debugger on port 5858. The build and the specs run in the same Node process, so you can set breakpoints in both ts-loader's `src` and the test's specs. In VS Code, open a file in the test and use the "Run open execution test" launch configuration. (With `--watch`, the specs run in a fresh process after each build, so breakpoints in the specs aren't hit; ones in `src` still are.)
 
-`--watch` and `--debug` run the test once, as it is; add `--transpile-only` to run it with `transpileOnly` instead. With `--watch`, a spec file added after it starts isn't picked up until you start it again.
+`--watch` and `--debug` run the test once, as it is; add `--transpile-only` to run it with `transpileOnly` instead. A test with an `expectedErrors.json` isn't watched: `--watch` builds it once. With `--watch`, a spec file added after it starts isn't picked up until you start it again.
 
 `--single-test` applies the same `test.json` rules as a full run.
 

@@ -1,0 +1,7 @@
+{
+  "errors": [
+    { "code": "TS5024", "file": "tsconfig.json" },
+    { "code": "TS6046", "file": "tsconfig.json" },
+    { "message": "error while parsing tsconfig.json", "file": "app.ts" }
+  ]
+}

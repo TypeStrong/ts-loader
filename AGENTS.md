@@ -101,6 +101,8 @@ Full docs: [`test/execution-tests/README.md`](test/execution-tests/README.md)
 
 A test's `test.json` sets when it runs (see `test/testConfig.js`, shared with the comparison tests): `"minWebpack": 5` skips it on older webpack, and `"skip": "<reason>"` always skips it.
 
+**Tests of errors**: a test with an `expectedErrors.json` (and no spec files) passes if its build, with its own `webpack.config.js`, reports exactly the errors listed there. Each is given by TypeScript error code, file, line and column, or by text its message contains (for ts-loader's and webpack's own errors), not by webpack's printed output, so the same file holds for every webpack and TypeScript version in the matrix. `"transpileOnly": { "errors": [...] }` lists what that mode reports when it differs. A failing test prints the build's errors in the file's own form, to copy from. Use the comparison tests for how an error is formatted, or for watch mode.
+
 **Dependencies**: the packages the tests use (`jasmine`, `@types/jasmine`, Babel 7, `babel-loader` 8, `react`, `react-dom`, `tslib`) are devDependencies in the root `package.json`; a test has no `package.json` and nothing is installed at test time. A test that needs a package in its own `node_modules` has a small stand-in package there, tracked in git (`git add -f`). The exception is the `pnpm` test: `pnpm install` runs in it first, using the `pnpm` devDependency.
 
 Every `webpack.config.js` in this pack must include this alias so the local ts-loader is resolved:
