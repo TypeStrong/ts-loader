@@ -41,6 +41,9 @@ jobs:
           cache: npm
 
       - uses: ./.github/actions/build-ts-loader
+        with:
+          # The cache of node_modules in C:\source\ts-loader, which the benchmark also restores
+          save-node-modules-cache: true
 
       - name: test
         shell: bash
