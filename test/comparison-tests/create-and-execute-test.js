@@ -33,26 +33,6 @@ if (saveOutputMode) {
 }
 
 const FLAKY = '_FLAKY_';
-
-// TEMPORARY: counts which normalisation rules change anything
-const __ruleCounts = {};
-let __counting = false;
-for (const method of ['replace', 'replaceAll']) {
-    const original = String.prototype[method];
-    String.prototype[method] = function (pattern, replacement) {
-        const result = original.call(this, pattern, replacement);
-        if (__counting) {
-            const key = method + ' ' + String(pattern).split(testToRun).join('<test>').split(rootPath).join('<root>');
-            __ruleCounts[key] = (__ruleCounts[key] || 0) + (result !== String(this) ? 1 : 0);
-        }
-        return result;
-    };
-}
-process.on('exit', () => {
-    const dir = path.join(rootPath, '.rule-counts');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, testToRun + '.json'), JSON.stringify(__ruleCounts));
-});
 const EXPECTED_OUTPUT = 'expectedOutput';
 const EXPECTED_OUTPUT_TRANSPILE = 'expectedOutput-transpile';
 
@@ -555,10 +535,6 @@ function cleanHashFromOutput(stats, webpackOutput) {
  * @returns {string} - The normalised content of the file.
  */
 function getNormalisedFileContent(file, location) {
-    __counting = true;
-    try { return __getNormalisedFileContent(file, location); } finally { __counting = false; }
-}
-function __getNormalisedFileContent(file, location) {
     /** @type {string} */
     let fileContent;
     const filePath = path.join(location, file);
