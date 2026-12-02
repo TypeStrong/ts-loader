@@ -1,23 +1,26 @@
 'use strict';
 
-// Run from a test's directory. Builds the test's main.js (which loads its specs)
+// Run from a test's directory. Builds the test's spec files (see findSpecFiles.js)
 // for Node, using the module, resolve and resolveLoader settings from the test's
 // webpack.config.js, then runs the bundle with Jasmine. Exits with 1 if the build
 // has errors or any spec fails (or no specs ran).
 //
-//   node run-specs.js           build once and run the specs in this process
-//   node run-specs.js --watch   rebuild on changes; run the specs in a fresh process each time
-//                               (so a debugger attached to this process won't stop in the specs)
+//   node run-specs.js                    build once and run the specs in this process
+//   node run-specs.js --transpile-only   the same, with ts-loader's transpileOnly option on
+//   node run-specs.js --watch            rebuild on changes; run the specs in a fresh process each time
+//                                        (so a debugger attached to this process won't stop in the specs)
 const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { parseArgs } = require('util');
 const webpack = require('webpack');
+const { findSpecFiles } = require('./findSpecFiles');
 
 const { values } = parseArgs({
     options: {
         watch: { type: 'boolean' },
+        'transpile-only': { type: 'boolean' },
         // Internal: used by --watch to run an already built bundle
         run: { type: 'string' },
     },
@@ -40,7 +43,11 @@ if (values.run) {
         process.on(signal, () => process.exit(1));
     }
     const bundlePath = path.join(outputPath, 'main.js');
-    const compiler = webpack(makeConfig(require(path.resolve('webpack.config.js')), outputPath));
+    const specFiles = findSpecFiles(process.cwd());
+    if (specFiles.length === 0) {
+        throw new Error('No spec files (*.tests.ts, *.tests.tsx or *.tests.js) in ' + process.cwd());
+    }
+    const compiler = webpack(makeConfig(require(path.resolve('webpack.config.js')), specFiles, outputPath));
     if (!compiler) {
         throw new Error('webpack returned no compiler');
     }
@@ -56,13 +63,17 @@ if (values.run) {
 
 /**
  * @param {import('webpack').Configuration} webpackConfig
+ * @param {string[]} specFiles
  * @param {string} outputPath
  * @returns {import('webpack').Configuration}
  */
-function makeConfig(webpackConfig, outputPath) {
+function makeConfig(webpackConfig, specFiles, outputPath) {
+    if (values['transpile-only']) {
+        setTranspileOnly(webpackConfig);
+    }
     return {
         mode: webpackConfig.mode,
-        entry: path.resolve('main.js'),
+        entry: specFiles,
         target: 'node',
         devtool: 'inline-source-map',
         output: { path: outputPath, filename: 'main.js' },
@@ -71,6 +82,26 @@ function makeConfig(webpackConfig, outputPath) {
         // for test harness purposes only: this is how the test resolves the local ts-loader
         resolveLoader: webpackConfig.resolveLoader,
     };
+}
+
+/**
+ * Turns on transpileOnly wherever the config uses ts-loader.
+ * @param {import('webpack').Configuration} webpackConfig
+ */
+function setTranspileOnly(webpackConfig) {
+    /** @param {any} use a rule, or an entry in a rule's `use` */
+    function setOption(use) {
+        if (typeof use.loader === 'string' && use.loader.includes('ts-loader')) {
+            use.options = Object.assign({}, use.options, { transpileOnly: true });
+        }
+    }
+    for (const rule of /** @type {any[]} */ (webpackConfig.module?.rules ?? [])) {
+        if (Array.isArray(rule.use)) {
+            rule.use.forEach(setOption);
+        } else {
+            setOption(rule);
+        }
+    }
 }
 
 /**

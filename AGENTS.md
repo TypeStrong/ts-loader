@@ -18,7 +18,7 @@ Keep comments in `src/` sparse: only the non-obvious _why_ (a Windows-only path 
 
 ## Key commands
 
-Note: the execution test scripts clean their test directory first using `git clean -xfd`. The comparison tests don't: they only write to `.test/`.
+Note: the test scripts don't clean anything first. The comparison tests only write to `.test/`, and the execution tests to a temporary folder (plus `node_modules` in the `pnpm` test). `npm run clean` removes git-ignored files from both test directories.
 
 ```bash
 npm run build                  # compile src/ → dist/ (tsc --project "./src")
@@ -28,7 +28,7 @@ npm run check:execution-tests  # type-check the execution test harness scripts (
 npm run check:benchmark-tests  # type-check the benchmark scripts
 npm test                       # full test suite (comparison + execution tests)
 npm run comparison-tests       # fast subset: compare webpack output against snapshots
-npm run execution-tests        # build each test for Node and run its Jasmine specs
+npm run execution-tests        # build each test's specs for Node and run them with Jasmine
 npm run benchmark              # compare this build's compile speed against another ts-loader checkout
 ```
 
@@ -69,7 +69,7 @@ npm run comparison-tests -- --save-output --single-test <name> # regenerate one 
 
 `.github/workflows/test-probe.yml` (registered on `main`, so dispatchable against any branch/ref) runs just the comparison tests via `workflow_dispatch` on Ubuntu, macOS, and/or Windows — much faster than the full CI run from `ci.yml` (which also runs the full Node/TS/webpack execution-test matrix). Use it to iterate on a failing test, or an OS-specific failure, without asking a human to relay CI output.
 
-Three separate jobs (`probe_ubuntu`/`probe_macos`/`probe_windows`), each gated by the `os` input — defaults to `all`; pass `ubuntu-latest`, `macos-latest`, or `windows-latest` to run just one. All three share their install/build steps (including, on Windows, copying the checkout to `C:\source\ts-loader` so the comparison tests' path normalisation sees a consistent location) via the composite action `.github/actions/build-ts-loader/action.yml`, which every workflow that builds ts-loader uses (`comparison-tests.yml`, `execution-tests.yml`, `lint.yml`, `benchmark.yml`, `release.yml`) — edit that action, not each workflow, if the build steps themselves need to change.
+Three separate jobs (`probe_ubuntu`/`probe_macos`/`probe_windows`), each gated by the `os` input — defaults to `all`; pass `ubuntu-latest`, `macos-latest`, or `windows-latest` to run just one. All three share their install/build steps (including, on Windows, copying the checkout to `C:\source\ts-loader` so the comparison tests' path normalisation sees a consistent location) via the composite action `.github/actions/build-ts-loader/action.yml`, which every workflow that builds ts-loader uses (`comparison-tests.yml`, `execution-tests.yml`, `lint.yml`, `benchmark.yml`, `release.yml`) — edit that action, not each workflow, if the build steps themselves need to change. The execution tests pass it `windows-source-copy: false`, as they don't depend on the checkout's path. On Windows the action also caches `node_modules` itself (keyed on `package-lock.json`), as `npm ci` there takes over a minute even with npm's cache.
 
 Requires `gh` CLI authenticated with the `workflow` scope (`gh auth login`, then `gh auth refresh -s workflow` if `gh auth status` doesn't already list `workflow` — both scopes need a human to complete the browser device-flow prompt, they can't be scripted).
 
@@ -93,11 +93,15 @@ gh run view <run-id> --repo TypeStrong/ts-loader --log-failed    # full failure 
 
 ## Execution tests (`test/execution-tests/`)
 
-Each sub-directory is a mini webpack project with a Jasmine test suite. The harness builds the project's `main.js` (which loads its `*.tests.ts` specs) for Node and **runs the compiled code** with Jasmine — useful for asserting correct runtime behaviour. These are matrix-tested in CI across multiple Node and TypeScript versions (see `.github/workflows/execution-tests.yml` for the current matrix).
+Each sub-directory is a mini webpack project with a Jasmine test suite. The harness builds the project's spec files (`*.tests.ts`, `*.tests.tsx`, `*.tests.js`) for Node and **runs the compiled code** with Jasmine — useful for asserting correct runtime behaviour. These are matrix-tested in CI across multiple Node and TypeScript versions (see `.github/workflows/execution-tests.yml` for the current matrix).
 
 Full docs: [`test/execution-tests/README.md`](test/execution-tests/README.md)
 
-A test's `test.json` sets when it runs (see `test/testConfig.js`, shared with the comparison tests): `"minWebpack": 5` skips it on older webpack, and `"skip": "<reason>"` always skips it. Shared test dependencies (`jasmine`, `@types/jasmine`, Babel 7, `babel-loader` 8) live in the root `package.json`; a test only has its own `package.json` for anything else.
+**Running**: suites run several at a time, each in its own process; only a failing suite's output is printed. A test with specs is two suites: as it is, and with `transpileOnly` on (`<name> (transpileOnly)`). A test's `webpack.config.js` only supplies `mode`, `module`, `resolve` and `resolveLoader`; it needs no `entry` or `output`.
+
+A test's `test.json` sets when it runs (see `test/testConfig.js`, shared with the comparison tests): `"minWebpack": 5` skips it on older webpack, and `"skip": "<reason>"` always skips it.
+
+**Dependencies**: the packages the tests use (`jasmine`, `@types/jasmine`, Babel 7, `babel-loader` 8, `react`, `react-dom`, `tslib`) are devDependencies in the root `package.json`; a test has no `package.json` and nothing is installed at test time. A test that needs a package in its own `node_modules` has a small stand-in package there, tracked in git (`git add -f`). The exception is the `pnpm` test: `pnpm install` runs in it first, using the `pnpm` devDependency.
 
 Every `webpack.config.js` in this pack must include this alias so the local ts-loader is resolved:
 
@@ -111,6 +115,8 @@ module.exports.resolveLoader = {
 ```bash
 npm run execution-tests                                 # all tests
 npm run execution-tests -- --single-test <name>         # one test
+npm run execution-tests -- --match-test '<regex>'       # the tests whose names match
+npm run execution-tests -- --concurrency <n>            # n suites at a time (default: one per CPU core)
 npm run execution-tests -- --single-test <name> --watch # rebuild and re-run on changes
 ```
 

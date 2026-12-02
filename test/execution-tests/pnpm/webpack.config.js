@@ -1,8 +1,6 @@
 'use strict';
 
 module.exports = {
-    devtool: 'inline-source-map',
-    entry: './src/index.ts',
     mode: 'development',
     module: {
         rules: [
@@ -15,7 +13,6 @@ module.exports = {
     resolve: {
         extensions: ['.ts', '.tsx', '.js']
     },
-    stats: "errors-only"
 };
 
 // for test harness purposes only, you would not need this in a normal project
