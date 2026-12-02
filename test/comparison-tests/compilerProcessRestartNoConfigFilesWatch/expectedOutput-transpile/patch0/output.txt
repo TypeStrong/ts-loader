@@ -1,5 +1,5 @@
-assets by status 2.09 KiB [cached] 1 asset
-asset bundle.js 3.45 KiB [emitted] (name: bundle)
+assets by status 1.49 KiB [cached] 1 asset
+asset bundle.js 2.52 KiB [emitted] (name: bundle)
 cached modules 559 bytes [cached] 4 modules
 ./hub.ts 120 bytes [built] [code generated]
 webpack compiled successfully

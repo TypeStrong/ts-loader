@@ -1,5 +1,5 @@
-asset extra.js 1.34 KiB [emitted] (name: extra)
-asset bundle.js 1.32 KiB [emitted] (name: bundle)
+asset extra.js 447 bytes [emitted] (name: extra)
+asset bundle.js 437 bytes [emitted] (name: bundle)
 ./app.ts 116 bytes [built] [code generated]
 ./extra.ts 120 bytes [built] [code generated]
 webpack compiled successfully

@@ -1,11 +1,3 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
@@ -15,7 +7,7 @@
   \****************/
 /***/ (() => {
 
-eval("{throw new Error(\"Module build failed (from ../../index.js):/nError: ts-loader was supplied with an unexpected loader option: notRealOption/n/nPlease take a look at the options you are supplying; the following are valid options:/nsilent / logLevel / logInfoToStdOut / instance / compiler / configFile / context / compilerOptions / transpileOnly / ignoreDiagnostics / errorFormatter / colors / appendTsSuffixTo / appendTsxSuffixTo / getCustomTransformers / reportFiles / allowTsInNodeModules / projectReferences / resolveModuleName / resolveTypeReferenceDirective / useCaseSensitiveFileNames/n/n    at validateLoaderOptions (/home/user/ts-loader/dist/index.js:316:19)/n    at getLoaderOptions (/home/user/ts-loader/dist/index.js:349:5)/n    at successLoader (/home/user/ts-loader/dist/index.js:67:25)/n    at Object.loader (/home/user/ts-loader/dist/index.js:58:37)\");\n\n//# sourceURL=webpack:///./app.ts?\n}");
+throw new Error("Module build failed (from ../../index.js):\nError: ts-loader was supplied with an unexpected loader option: notRealOption\n\nPlease take a look at the options you are supplying; the following are valid options:\nsilent / logLevel / logInfoToStdOut / instance / compiler / configFile / context / compilerOptions / transpileOnly / ignoreDiagnostics / errorFormatter / colors / appendTsSuffixTo / appendTsxSuffixTo / getCustomTransformers / reportFiles / allowTsInNodeModules / projectReferences / resolveModuleName / resolveTypeReferenceDirective / useCaseSensitiveFileNames\n\n    at validateLoaderOptions (/home/user/ts-loader/dist/index.js:393:19)\n    at getLoaderOptions (/home/user/ts-loader/dist/index.js:422:5)\n    at successLoader (/home/user/ts-loader/dist/index.js:59:25)\n    at Object.loader (/home/user/ts-loader/dist/index.js:50:37)");
 
 /***/ })
 

@@ -1,34 +1,6 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
-
-/***/ "./app.ts":
-/*!****************!*\
-  !*** ./app.ts ***!
-  \****************/
-/***/ ((__unused_webpack_module, exports) => {
-
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.name = void 0;\nexports.name = 'app';\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
-
-/***/ }),
-
-/***/ "./component.vue":
-/*!***********************!*\
-  !*** ./component.vue ***!
-  \***********************/
-/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
-
-eval("{__webpack_require__.r(__webpack_exports__);\n/* harmony export */ __webpack_require__.d(__webpack_exports__, {\n/* harmony export */   \"default\": () => (__WEBPACK_DEFAULT_EXPORT__)\n/* harmony export */ });\n/* harmony import */ var _component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./component.vue?vue&type=script&lang=ts */ \"./component.vue?vue&type=script&lang=ts\");\n/* harmony import */ var _component_vue_vue_type_template_ts_true__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./component.vue?vue&type=template&ts=true */ \"./component.vue?vue&type=template&ts=true\");\n\n\n/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = ({ ..._component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__[\"default\"], render: _component_vue_vue_type_template_ts_true__WEBPACK_IMPORTED_MODULE_1__.render });\n\n\n//# sourceURL=webpack:///./component.vue?\n}");
-
-/***/ }),
 
 /***/ "./component.vue?vue&type=script&lang=ts":
 /*!***********************************************!*\
@@ -36,7 +8,10 @@ eval("{__webpack_require__.r(__webpack_exports__);\n/* harmony export */ __webpa
   \***********************************************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports[\"default\"] = { name: 'component' };\n\n\n//# sourceURL=webpack:///./component.vue?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports["default"] = { name: 'component' };
+
 
 /***/ }),
 
@@ -46,7 +21,13 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
   \*************************************************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.render = render;\nfunction render() {\n    return 'hello';\n}\n\n\n//# sourceURL=webpack:///./component.vue?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.render = render;
+function render() {
+    return 'hello';
+}
+
 
 /***/ })
 
@@ -106,12 +87,37 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
 /******/ 	})();
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	__webpack_require__("./component.vue");
-/******/ 	var __webpack_exports__ = __webpack_require__("./app.ts");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
+(() => {
+var __webpack_exports__ = {};
+/*!***********************!*\
+  !*** ./component.vue ***!
+  \***********************/
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__)
+/* harmony export */ });
+/* harmony import */ var _component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./component.vue?vue&type=script&lang=ts */ "./component.vue?vue&type=script&lang=ts");
+/* harmony import */ var _component_vue_vue_type_template_ts_true__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./component.vue?vue&type=template&ts=true */ "./component.vue?vue&type=template&ts=true");
+
+
+/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = ({ ..._component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"], render: _component_vue_vue_type_template_ts_true__WEBPACK_IMPORTED_MODULE_1__.render });
+
+})();
+
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
+(() => {
+var exports = __webpack_exports__;
+/*!****************!*\
+  !*** ./app.ts ***!
+  \****************/
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.name = void 0;
+exports.name = 'app';
+
+})();
+
 /******/ })()
 ;

@@ -49,6 +49,10 @@ Full docs: [`test/comparison-tests/README.md`](test/comparison-tests/README.md)
 
 **Watch-mode tests** apply a series of patches (`patch0/`, `patch1/`, …) after the initial build, re-compiling and re-comparing after each one.
 
+**Per-test settings** live in the test's `test.json` (never in the harness by test name): `skip`, `minWebpack`, `transpileOnly: false`, `newCompilerPerPatch`, and a few others listed in the README.
+
+**transpileOnly snapshots**: a test only has an `expectedOutput-transpile` folder if that output differs from `expectedOutput`; `--save-output` removes it when they are the same.
+
 **Skipped tests**: a `test.json` in the test directory with `"skip": "<reason>"` skips it (the same rules as the execution tests, from `test/testConfig.js`).
 
 **Running**: tests run several at a time, each in its own process; only a failing test's output is printed, with a diff against the snapshot. A failing test is retried alone (3 attempts in all) and listed in the summary if it only passed on a retry. In CI a failed run uploads every test's `actualOutput` as an artifact (`comparison-tests-actual-output-<os>`).
@@ -69,7 +73,7 @@ npm run comparison-tests -- --save-output --single-test <name> # regenerate one 
 
 `.github/workflows/test-probe.yml` (registered on `main`, so dispatchable against any branch/ref) runs just the comparison tests via `workflow_dispatch` on Ubuntu, macOS, and/or Windows — much faster than the full CI run from `ci.yml` (which also runs the full Node/TS/webpack execution-test matrix). Use it to iterate on a failing test, or an OS-specific failure, without asking a human to relay CI output.
 
-Three separate jobs (`probe_ubuntu`/`probe_macos`/`probe_windows`), each gated by the `os` input — defaults to `all`; pass `ubuntu-latest`, `macos-latest`, or `windows-latest` to run just one. All three share their install/build steps (including, on Windows, copying the checkout to `C:\source\ts-loader` so the comparison tests' path normalisation sees a consistent location) via the composite action `.github/actions/build-ts-loader/action.yml`, which every workflow that builds ts-loader uses (`comparison-tests.yml`, `execution-tests.yml`, `lint.yml`, `benchmark.yml`, `release.yml`) — edit that action, not each workflow, if the build steps themselves need to change. The execution tests pass it `windows-source-copy: false`, as they don't depend on the checkout's path. On Windows the action also caches `node_modules` itself (keyed on `package-lock.json`), as `npm ci` there takes over a minute even with npm's cache.
+It calls `comparison-tests.yml`, the same reusable workflow `ci.yml` runs: one job with an OS matrix, narrowed by the `os` input — defaults to `all`; pass `ubuntu-latest`, `macos-latest`, or `windows-latest` to run just one. Its install/build steps (including, on Windows, copying the checkout to `C:\source\ts-loader` so the comparison tests' path normalisation sees a consistent location) come from the composite action `.github/actions/build-ts-loader/action.yml`, which every workflow that builds ts-loader uses (`comparison-tests.yml`, `execution-tests.yml`, `lint.yml`, `benchmark.yml`, `release.yml`) — edit that action, not each workflow, if the build steps themselves need to change. The execution tests pass it `windows-source-copy: false`, as they don't depend on the checkout's path. On Windows the action also caches `node_modules` itself (keyed on `package-lock.json`), as `npm ci` there takes over a minute even with npm's cache; a job only saves that cache if it passes `save-node-modules-cache: true`, which one job per cache does, so that jobs running together don't all try to save it.
 
 Requires `gh` CLI authenticated with the `workflow` scope (`gh auth login`, then `gh auth refresh -s workflow` if `gh auth status` doesn't already list `workflow` — both scopes need a human to complete the browser device-flow prompt, they can't be scripted).
 

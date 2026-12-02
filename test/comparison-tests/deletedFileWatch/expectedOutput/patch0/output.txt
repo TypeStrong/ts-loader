@@ -1,4 +1,4 @@
-asset bundle.js 2.43 KiB [emitted] (name: main)
+asset bundle.js 1.65 KiB [emitted] (name: main)
 ./src/app.ts 160 bytes [built] [code generated] [1 error]
 
 ERROR in ./src/app.ts 4:14-30

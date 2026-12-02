@@ -1,4 +1,4 @@
-asset bundle.js 5.77 KiB [emitted] (name: main)
+asset bundle.js 4.96 KiB [emitted] (name: main)
 cached modules 668 bytes [cached] 3 modules
 runtime modules 670 bytes 3 modules
 ./component.vue?vue&type=template&ts=true 144 bytes [built] [code generated] [1 error]

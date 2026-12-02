@@ -34,6 +34,8 @@ jobs:
       - uses: ./.github/actions/build-ts-loader
         with:
           windows-source-copy: false
+          # One job of the twelve on Windows saves the cache they share
+          save-node-modules-cache: ${{ matrix.node == 26 && matrix.ts == '7.1.0-beta' && matrix.webpack == 5 }}
 
       # In one go, as each `npm install` works out the whole tree again
       - name: install typescript ${{ matrix.ts }}${{ matrix.webpack == 4 && ' and webpack 4' || '' }}

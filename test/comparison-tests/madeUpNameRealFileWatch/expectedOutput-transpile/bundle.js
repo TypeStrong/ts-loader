@@ -1,34 +1,5 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
-
-/***/ "./app.ts":
-/*!****************!*\
-  !*** ./app.ts ***!
-  \****************/
-/***/ ((__unused_webpack_module, exports) => {
-
-"use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.app = void 0;\nexports.app = { id: 1 };\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
-
-/***/ }),
-
-/***/ "./other.js":
-/*!******************!*\
-  !*** ./other.js ***!
-  \******************/
-/***/ ((__unused_webpack_module, __unused_webpack_exports, __webpack_require__) => {
-
-eval("{__webpack_require__(/*! ./schema.graphql */ \"./schema.graphql\");\n\n\n//# sourceURL=webpack:///./other.js?\n}");
-
-/***/ }),
 
 /***/ "./schema.graphql":
 /*!************************!*\
@@ -37,7 +8,11 @@ eval("{__webpack_require__(/*! ./schema.graphql */ \"./schema.graphql\");\n\n\n/
 /***/ ((__unused_webpack_module, exports) => {
 
 "use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.document = void 0;\nexports.document = \"type Query {/n  id: Int/n}\";\n\n\n//# sourceURL=webpack:///./schema.graphql?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.document = void 0;
+exports.document = "type Query {\n  id: Int\n}";
+
 
 /***/ })
 
@@ -68,12 +43,29 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
 /******/ 	}
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	__webpack_require__("./app.ts");
-/******/ 	var __webpack_exports__ = __webpack_require__("./other.js");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
+(() => {
+"use strict";
+var exports = {};
+/*!****************!*\
+  !*** ./app.ts ***!
+  \****************/
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.app = void 0;
+exports.app = { id: 1 };
+
+})();
+
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
+(() => {
+/*!******************!*\
+  !*** ./other.js ***!
+  \******************/
+__webpack_require__(/*! ./schema.graphql */ "./schema.graphql");
+
+})();
+
 /******/ })()
 ;

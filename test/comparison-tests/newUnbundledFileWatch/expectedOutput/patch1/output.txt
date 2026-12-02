@@ -1,4 +1,4 @@
-asset bundle.js 1.35 KiB [emitted] (name: main)
+asset bundle.js 455 bytes [emitted] (name: main)
 ./src/app.ts 122 bytes [built] [code generated]
 
 ERROR in src/created.ts

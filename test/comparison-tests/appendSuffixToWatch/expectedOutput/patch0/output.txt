@@ -1,5 +1,5 @@
-assets by status 2.85 KiB [cached] 1 asset
-asset bundle.entry1.js 1.21 KiB [emitted] (name: entry1)
+assets by status 2.17 KiB [cached] 1 asset
+asset bundle.entry1.js 180 bytes [emitted] (name: entry1)
 cached modules 432 bytes [cached] 2 modules
 ./entry1.ts 41 bytes [built] [code generated]
 webpack compiled successfully

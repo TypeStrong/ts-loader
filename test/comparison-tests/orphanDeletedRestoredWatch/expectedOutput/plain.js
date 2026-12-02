@@ -1,11 +1,3 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
@@ -16,17 +8,11 @@
 /***/ ((__unused_webpack_module, exports) => {
 
 "use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.extra = void 0;\nexports.extra = 1;\n\n\n//# sourceURL=webpack:///./extra.ts?\n}");
 
-/***/ }),
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.extra = void 0;
+exports.extra = 1;
 
-/***/ "./other.js":
-/*!******************!*\
-  !*** ./other.js ***!
-  \******************/
-/***/ ((__unused_webpack_module, __unused_webpack_exports, __webpack_require__) => {
-
-eval("{__webpack_require__(/*! ./extra */ \"./extra.ts\");\n\n\n//# sourceURL=webpack:///./other.js?\n}");
 
 /***/ })
 
@@ -57,11 +43,15 @@ eval("{__webpack_require__(/*! ./extra */ \"./extra.ts\");\n\n\n//# sourceURL=we
 /******/ 	}
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	var __webpack_exports__ = __webpack_require__("./other.js");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
+(() => {
+/*!******************!*\
+  !*** ./other.js ***!
+  \******************/
+__webpack_require__(/*! ./extra */ "./extra.ts");
+
+})();
+
 /******/ })()
 ;

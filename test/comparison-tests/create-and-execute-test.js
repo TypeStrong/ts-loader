@@ -33,6 +33,8 @@ if (saveOutputMode) {
 }
 
 const FLAKY = '_FLAKY_';
+const EXPECTED_OUTPUT = 'expectedOutput';
+const EXPECTED_OUTPUT_TRANSPILE = 'expectedOutput-transpile';
 
 // The waits a watch test needs. All were found by experiment: with any of
 // them at zero, tests fail.
@@ -58,6 +60,7 @@ const CHECKOUT_PATH = '/checkout/ts-loader';
 
 const testPath = path.join(__dirname, testToRun);
 const testIsFlaky = pathExists(path.join(testPath, FLAKY));
+const testConfig = readTestConfig();
 
 // Generous, as a watch test can take several rebuilds
 const TEST_TIMEOUT = 90000;
@@ -65,23 +68,13 @@ const TEST_TIMEOUT = 90000;
 describe(testToRun, () => {
     it('should have the correct output', createTest(testToRun, testPath, {}), TEST_TIMEOUT);
 
-    if (testToRun === 'declarationOutput' ||
-        testToRun === 'declarationOutputWithMaps' ||
-        testToRun === 'importsWatch' ||
-        testToRun === 'declarationWatch' ||
-        testToRun === 'issue71' ||
-        testToRun === 'appendSuffixToWatch' ||
-        // transpileOnly never watches unbundled files (or files only reached via a type-only import), so their patches trigger no rebuild
-        testToRun === 'unbundledFileErrorsWatch' ||
-        testToRun === 'contextOptionWatch' ||
-        testToRun === 'vueBlockRemovedWatch' ||
-        testToRun === 'orphanDeletedRestoredWatch' ||
-        testToRun === 'deletedFileStaysDeletedWatch' ||
-        testToRun === 'noLongerBundledFileWatch' ||
-        testToRun === 'vueRecheckedWhileNotImportedWatch' ||
-        testToRun === 'pathsAliasWatch') { return; }
+    if (testConfig.transpileOnly === false) { return; }
 
     it('should work with transpileOnly', createTest(testToRun, testPath, { transpileOnly: true }), TEST_TIMEOUT);
+
+    if (saveOutputMode) {
+        afterAll(removeTranspileSnapshotsIfSame);
+    }
 });
 
 
@@ -104,13 +97,13 @@ function createTest(test, testPath, options) {
         // copy all input to a staging area
         fs.mkdirSync(paths.testStagingPath, { recursive: true });
         copySync(testPath, paths.testStagingPath);
-        if (test.match("SymLinks")) {
+        if (testConfig.linkLibsIntoNodeModules === true) {
             // Setup symlinks
             fs.mkdirSync(path.resolve(paths.testStagingPath, "node_modules"), { recursive: true });
             fs.symlinkSync(path.resolve(paths.testStagingPath, "lib"), path.resolve(paths.testStagingPath, "node_modules/lib"), "junction");
             fs.symlinkSync(path.resolve(paths.testStagingPath, "common"), path.resolve(paths.testStagingPath, "node_modules/common"), "junction");
         }
-        if (test.indexOf("AlreadyBuilt") !== -1) {
+        if (testConfig.buildLibFirst === true) {
             const program = getProgram.getProgram(path.resolve(paths.testStagingPath, "lib/tsconfig.json"), { newLine: getProgram.newLineKind.LineFeed });
             program.emit();
         }
@@ -137,14 +130,14 @@ function createTest(test, testPath, options) {
 }
 
 /**
- * Whether the test's `test.json` asks for each patch to be built by a new
- * compiler - as a new process would, with nothing kept but webpack's
- * persistent cache - and not by a rebuild of the one watching.
+ * The test's settings, from the optional `test.json` in its folder. Those the
+ * harness reads here are described in the README; `skip` and `minWebpack` are
+ * read by run-tests.js (see test/testConfig.js).
+ * @returns {{ transpileOnly?: boolean, newCompilerPerPatch?: boolean, linkLibsIntoNodeModules?: boolean, buildLibFirst?: boolean, sourceMapContentVaries?: boolean }}
  */
-function usesNewCompilerPerPatch() {
+function readTestConfig() {
     const testConfigPath = path.join(testPath, 'test.json');
-    return fs.existsSync(testConfigPath) &&
-        JSON.parse(fs.readFileSync(testConfigPath, 'utf8')).newCompilerPerPatch === true;
+    return fs.existsSync(testConfigPath) ? JSON.parse(fs.readFileSync(testConfigPath, 'utf8')) : {};
 }
 
 function createTestState() {
@@ -160,7 +153,7 @@ function createTestState() {
         config: undefined,
         /** @type {() => void} */
         startWatching: () => {},
-        newCompilerPerPatch: usesNewCompilerPerPatch()
+        newCompilerPerPatch: testConfig.newCompilerPerPatch === true
     };
 }
 
@@ -168,14 +161,46 @@ function createPaths(stagingPath, test, options) {
     const testStagingPath = path.join(stagingPath, test + (options.transpileOnly ? '.transpile' : ''));
     fs.rmSync(testStagingPath, { recursive: true, force: true, maxRetries: 5 }); // Make sure it's clean
 
-    const transpilePath = options.transpileOnly ? 'expectedOutput-transpile' : 'expectedOutput';
+    const expectedOutputFolder = getExpectedOutputFolder(options);
     return {
         testStagingPath: testStagingPath,
+        expectedOutputFolder: expectedOutputFolder,
         actualOutput: path.join(testStagingPath, 'actualOutput'),
-        expectedOutput: path.join(testStagingPath, transpilePath),
-        originalExpectedOutput: path.join(testPath, transpilePath),
+        expectedOutput: path.join(testStagingPath, expectedOutputFolder),
+        originalExpectedOutput: path.join(testPath, expectedOutputFolder),
         outputPath: testStagingPath,
     };
+}
+
+/**
+ * The folder holding the snapshots to compare against. A test only has an
+ * `expectedOutput-transpile` folder if its transpileOnly output differs from
+ * its normal output; without one, both runs are compared with `expectedOutput`.
+ */
+function getExpectedOutputFolder(options) {
+    if (!options.transpileOnly) {
+        return EXPECTED_OUTPUT;
+    }
+    return saveOutputMode || pathExists(path.join(testPath, EXPECTED_OUTPUT_TRANSPILE))
+        ? EXPECTED_OUTPUT_TRANSPILE
+        : EXPECTED_OUTPUT;
+}
+
+/**
+ * After --save-output: drops `expectedOutput-transpile` if it is the same,
+ * file for file, as `expectedOutput`.
+ */
+function removeTranspileSnapshotsIfSame() {
+    const normal = path.join(testPath, EXPECTED_OUTPUT);
+    const transpile = path.join(testPath, EXPECTED_OUTPUT_TRANSPILE);
+    const normalFiles = listFiles(normal);
+    const transpileFiles = listFiles(transpile);
+    const same = transpileFiles.length > 0 &&
+        normalFiles.join('\n') === transpileFiles.join('\n') &&
+        normalFiles.every((file) => fs.readFileSync(path.join(normal, file)).equals(fs.readFileSync(path.join(transpile, file))));
+    if (same) {
+        fs.rmSync(transpile, { recursive: true, force: true });
+    }
 }
 
 function createWebpackConfig(paths, optionsOriginal) {
@@ -194,7 +219,6 @@ function createWebpackConfig(paths, optionsOriginal) {
     }
 
     const options = Object.assign({
-        // colors: false,
         silent: true
     }, optionsOriginal);
 
@@ -202,6 +226,11 @@ function createWebpackConfig(paths, optionsOriginal) {
     aliasLoader(config, tsLoaderPath, options);
 
     config.context = paths.outputPath;
+    // Not webpack's default for development, `eval`, which puts each module in
+    // the bundle as one escaped string: a snapshot of that can't be read or diffed
+    if (config.devtool === undefined) {
+        config.devtool = false;
+    }
     paths.outputPath = config.output.path = config.output.path || paths.outputPath;
     config.resolveLoader = config.resolveLoader || {};
     config.resolveLoader.alias = config.resolveLoader.alias || {};
@@ -219,7 +248,7 @@ function createWebpackWatchHandler(done, paths, testState, options, test) {
             return;
         }
         try {
-            const patch = setPathsAndGetPatch(paths, testState, options);
+            const patch = setPathsAndGetPatch(paths, testState);
 
             handleErrors(err, paths);
 
@@ -240,10 +269,10 @@ function createWebpackWatchHandler(done, paths, testState, options, test) {
     }
 }
 
-function setPathsAndGetPatch(paths, testState, options) {
+function setPathsAndGetPatch(paths, testState) {
     let patch = '';
     if (testState.iteration > 0) {
-        const transpilePath = options.transpileOnly ? 'expectedOutput-transpile' : 'expectedOutput';
+        const transpilePath = paths.expectedOutputFolder;
         patch = 'patch' + (testState.iteration - 1);
         paths.actualOutput = path.join(paths.testStagingPath, 'actualOutput', patch);
         paths.expectedOutput = path.join(paths.testStagingPath, transpilePath, patch);
@@ -284,17 +313,6 @@ function storeStats(stats, testState, paths) {
                 }
             }
             newAssets[asset.replace(/\\/g, "/")] = stats.compilation.assets[asset];
-            // commment out @sokra's fix now we've amended the asset \ to / in after-compile.ts - may break tests
-            //const newName = asset.replace(/\\/g, "/");
-            //newAssets[newName] = stats.compilation.assets[asset];
-            //if (stats.compilation.emittedAssets.has(asset)) {
-            //    stats.compilation.emittedAssets.delete(asset);
-            //    stats.compilation.emittedAssets.add(newName);
-            //}
-            //if (stats.compilation.comparedForEmitAssets.has(asset)) {
-            //    stats.compilation.comparedForEmitAssets.delete(asset);
-            //    stats.compilation.comparedForEmitAssets.add(newName);
-            //}
         });
         stats.compilation.assets = newAssets;
 
@@ -330,13 +348,7 @@ function compareFiles(paths, test, patch) {
             }
          });
         Object.keys(allFiles).forEach((file) => {
-            // const actual = getNormalisedFileContent(file, paths.actualOutput);
-            // const expected = getNormalisedFileContent(file, paths.expectedOutput);
-
-            // I believe we always want to copy this
-            // if (actual !== expected) {
-                fs.cpSync(path.join(paths.actualOutput, file), path.join(paths.originalExpectedOutput, file), { recursive: true });
-            // }
+            fs.cpSync(path.join(paths.actualOutput, file), path.join(paths.originalExpectedOutput, file), { recursive: true });
         });
     }
     else {
@@ -372,9 +384,10 @@ function compareFiles(paths, test, patch) {
             // instability is in which modules get created, not how they're
             // named.
             //
-            // Only this test uses a re-requesting loader, so just check the
-            // map is well-formed JSON rather than byte-comparing it.
-            if (testToRun === 'sourceMapsShouldConsiderInputSourceMap' && file.endsWith('bundle.js.map')) {
+            // Only sourceMapsShouldConsiderInputSourceMap uses a re-requesting
+            // loader. Its test.json sets sourceMapContentVaries, so just check
+            // the map is well-formed JSON rather than byte-comparing it.
+            if (testConfig.sourceMapContentVaries === true && file.endsWith('.map')) {
                 const actualContent = fs.readFileSync(path.join(paths.actualOutput, file), 'utf8');
                 JSON.parse(actualContent);
                 return;
@@ -546,19 +559,10 @@ function getNormalisedFileContent(file, location) {
         }
         fileContent = (file.indexOf('output.') === 0
             ? normaliseString(originalContent)
-                // Built at: 2/15/2018 8:33:18 PM
-                // Built at: 2018-2-11 17:50:52 (any time is fine for us)
-                .replace(/^Built at: .+$/gm, '')
-                // We have 'Module build failed (from /index.js' on Windows and 'Module build failed (from index.js' on Linux
-                .replace(/Module build failed \(from \//gm, 'Module build failed (from ')
-                .replace(/Module Warning \(from \//gm, 'Module Warning (from ')
                 // We don't want a difference in the number of kilobytes to fail the build
                 .replace(/\s+[\d]+([.][\d]*)? KiB\s+/g, ' A-NUMBER-OF KiB ')
                 // We also don't want a difference in the number of bytes to fail the build
                 .replace(/\s+\d+ bytes\s+/g, ' A-NUMBER-OF bytes ')
-                // Ignore whitespace between:     Asset     Size  Chunks             Chunk Names
-                .replace(/\s+Asset\s+Size\s+Chunks\s+Chunk Names/, '    Asset     Size  Chunks             Chunk Names')
-                .replace(/ test\/comparison-tests\//,' /test/comparison-tests/')
                 // Ignore 'at Object.loader (dist\index.js:32:15)' style row number / column number differences
                 .replace(/(\(dist[/|\\]\w*.js:)(\d*)(:)(\d*)(\))/g, (_match, openingBracketPathAndColon, _lineNumber, colon, _columnNumber, closingBracket) =>
                     openingBracketPathAndColon + 'irrelevant-line-number' + colon + 'irrelevant-column-number' + closingBracket)
@@ -572,11 +576,6 @@ function getNormalisedFileContent(file, location) {
                 .replace(/(TS18003: No inputs were found in config file ')([^']*?)([^\\/']+')/g, (_match, messageStart, _baseDir, fileNameAndQuote) =>
                     messageStart + fileNameAndQuote)
             : normaliseString(originalContent))
-            // Ignore 'at C:/source/ts-loader/dist/index.js:90:19' style row number / column number differences
-            .replace(/at (.*)(dist[/|\\]\w*.js:)(\d*)(:)(\d*)/g, (_match, _spaceAndStartOfPath, remainingPathAndColon, _lineNumber, colon, _columnNumber) =>
-                'at ' + remainingPathAndColon + 'irrelevant-line-number' + colon + 'irrelevant-column-number')
-            // strip C:/projects/ts-loader/.test/
-            .replace(/([a-zA-Z]:\/)?[\w|/]*\/(ts-(loader)?|workspace)\/\.test/ig, '')
             // Some diagnostics (TS5055, TS6059) embed a path relative to a
             // different reference point than most output - one that still
             // has ".test/<test name>/" in front of it - even though the
@@ -586,11 +585,7 @@ function getNormalisedFileContent(file, location) {
             // test name out of an unrelated, intentionally-preserved path
             // elsewhere in the output.
             .replaceAll("'/.test/" + testToRun + "/", "'")
-            .replace(/webpack:\/\/([a-zA-Z]:\/)?[\w|/|-]*\/comparison-tests\//ig, 'webpack://comparison-tests/')
-            .replace(/WEBPACK FOOTER\/n\/ ([a-zA-Z]:\/)?[\w|/|-]*\/comparison-tests\//ig, 'WEBPACK FOOTER/n/ /ts-loader/test/comparison-tests/')
-            .replace(/!\** ([a-zA-Z]:\/)?[\w|/|-]*\/comparison-tests\//ig, '!*** /ts-loader/test/comparison-tests/')
-            .replace(/\/ ([a-zA-Z]:\/)?[\w|/|-]*\/comparison-tests\//ig, '/ /ts-loader/test/comparison-tests/')
-            // with webpack 4 there are different numbers of *s on Windows and on Linux
+            // the rows of *s around a module's name in a bundle vary in length with the path
             .replace(/\*{10}\**/g, '**********');
     } catch (_e) {
         fileContent = '!!!' + filePath + ' doesn\'t exist!!!';
@@ -613,15 +608,11 @@ function withoutCheckoutPath(content) {
 function normaliseString(platformSpecificContent) {
     return platformSpecificContent
         .replace(/(?:\\[rn]|[\r\n]+)+/g, '\n') // https://stackoverflow.com/a/20023647/761388
-        .replace(/\/r\/n/g, '/n')
-        .replace(/\\r\\n/g, '\\n') // bundle.js output needs this; tsConfigNotReadable for instance
         // Convert '/' to '\' and back to '/' so slashes are treated the same
         // whether running / generated on windows or *nix
         .replaceAll('/', '\\')
         .replaceAll('\\', '/')
         .replaceAll('//', '/')
-        // replace C:/source/ts-loader/index.js or /home/travis/build/TypeStrong/ts-loader/index.js with ts-loader
-        .replace(/ \S+[/|\\](ts-(loader)?|workspace)[/|\\]index.js/g, 'ts-loader')
         // replace (C:/source/ts-loader/dist/index.js with (ts-loader)
         .replace(/\(\S+[/|\\](ts-(loader)?|workspace)[/|\\]dist[/|\\]index.js:\d*:\d*\)/g, '(ts-loader)');
 }

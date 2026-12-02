@@ -1,4 +1,4 @@
-asset bundle.js 3.77 KiB [emitted] (name: main)
+asset bundle.js 2.74 KiB [emitted] (name: main)
 cached modules 506 bytes [cached] 3 modules
 cacheable modules 176 bytes
   ./main.js 18 bytes [built] [code generated]

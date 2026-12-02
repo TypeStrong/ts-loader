@@ -1,11 +1,3 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
@@ -16,7 +8,11 @@
 /***/ ((__unused_webpack_module, exports) => {
 
 "use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.a = void 0;\nexports.a = 2;\n\n\n//# sourceURL=webpack:///./a.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.a = void 0;
+exports.a = 2;
+
 
 /***/ }),
 
@@ -27,7 +23,12 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 "use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.app = void 0;\nconst far_1 = __webpack_require__(/*! ./far */ \"./far.ts\");\nexports.app = far_1.far;\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.app = void 0;
+const far_1 = __webpack_require__(/*! ./far */ "./far.ts");
+exports.app = far_1.far;
+
 
 /***/ }),
 
@@ -38,7 +39,11 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
 /***/ ((__unused_webpack_module, exports) => {
 
 "use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.dep = void 0;\nexports.dep = 'one';\n\n\n//# sourceURL=webpack:///./dep.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.dep = void 0;
+exports.dep = 'one';
+
 
 /***/ }),
 
@@ -49,17 +54,12 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 "use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.far = void 0;\nconst mid_1 = __webpack_require__(/*! ./mid */ \"./mid.ts\");\nexports.far = mid_1.dep;\n\n\n//# sourceURL=webpack:///./far.ts?\n}");
 
-/***/ }),
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.far = void 0;
+const mid_1 = __webpack_require__(/*! ./mid */ "./mid.ts");
+exports.far = mid_1.dep;
 
-/***/ "./main.js":
-/*!*****************!*\
-  !*** ./main.js ***!
-  \*****************/
-/***/ ((__unused_webpack_module, __unused_webpack_exports, __webpack_require__) => {
-
-eval("{__webpack_require__(/*! ./a */ \"./a.ts\");\n__webpack_require__(/*! ./app */ \"./app.ts\");\n\n\n//# sourceURL=webpack:///./main.js?\n}");
 
 /***/ }),
 
@@ -70,7 +70,12 @@ eval("{__webpack_require__(/*! ./a */ \"./a.ts\");\n__webpack_require__(/*! ./ap
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 "use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.dep = void 0;\nvar dep_1 = __webpack_require__(/*! ./dep */ \"./dep.ts\");\nObject.defineProperty(exports, \"dep\", ({ enumerable: true, get: function () { return dep_1.dep; } }));\n\n\n//# sourceURL=webpack:///./mid.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.dep = void 0;
+var dep_1 = __webpack_require__(/*! ./dep */ "./dep.ts");
+Object.defineProperty(exports, "dep", ({ enumerable: true, get: function () { return dep_1.dep; } }));
+
 
 /***/ })
 
@@ -101,11 +106,16 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
 /******/ 	}
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	var __webpack_exports__ = __webpack_require__("./main.js");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
+(() => {
+/*!*****************!*\
+  !*** ./main.js ***!
+  \*****************/
+__webpack_require__(/*! ./a */ "./a.ts");
+__webpack_require__(/*! ./app */ "./app.ts");
+
+})();
+
 /******/ })()
 ;

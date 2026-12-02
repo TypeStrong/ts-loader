@@ -1,5 +1,5 @@
-asset plain.js 2.5 KiB [emitted] (name: plain)
-asset bundle.js 1.32 KiB [emitted] (name: bundle)
+asset plain.js 1.64 KiB [emitted] (name: plain)
+asset bundle.js 437 bytes [emitted] (name: bundle)
 ./app.ts 116 bytes [built] [code generated]
 ./other.js 20 bytes [built] [code generated]
 ./extra.ts 120 bytes [built] [code generated]
