@@ -1,19 +1,17 @@
 {
-    "compilerOptions": {
-        "allowJs": true,
-        "checkJs": true,
-        "module": "commonjs",
-        "noEmit": true,
-        "skipLibCheck": true,
-        "lib": ["es2016"],
-        "types": ["node"],
-        "strict": false
-    },
-    "files": [
-        "getProgram.js",
-        "create-and-execute-test.js",
-        "run-tests.js",
-        "newline.loader.js",
-        "copySync.js"         
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": [
+      "node",
+      "jasmine"
     ]
+  },
+  "files": [
+    "copySync.js",
+    "create-and-execute-test.js",
+    "getProgram.js",
+    "link-test-lib.js",
+    "newline.loader.js",
+    "run-tests.js"
+  ]
 }

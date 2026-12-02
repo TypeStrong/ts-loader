@@ -1,0 +1,9 @@
+{
+	"compilerOptions": {
+		"module": "commonjs",
+		"paths": {
+			"@lib/*": ["./lib/*"]
+		}
+	},
+	"include": ["src"]
+}

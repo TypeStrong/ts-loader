@@ -1,0 +1,353 @@
+import type { Colors } from './colors';
+import type {
+  all,
+  API,
+  Diagnostic,
+  ParsedCommandLine,
+  Snapshot,
+  SyntheticProjectId,
+} from 'typescript/sync';
+import type { createFileSystemLayer } from 'typescript/fs';
+import type * as webpack from 'webpack';
+
+export interface ErrorInfo {
+  code: number;
+  severity: Severity;
+  content: string;
+  file: string;
+  line: number;
+  character: number;
+  context: string;
+}
+
+export interface FileLocation {
+  line: number;
+  character: number;
+}
+
+/**
+ * A canonical map key from `resolvedFilePathCache`: resolved, and lowercased
+ * on case-insensitive filesystems. Not for passing to the API (see
+ * `TypeScriptInstance.configFilePath`).
+ */
+export type FilePath = string & { __filePathBrandedType: unknown };
+
+export type Severity = 'error' | 'warning';
+
+export const LogLevel = {
+  INFO: 1,
+  WARN: 2,
+  ERROR: 3,
+} as const;
+
+export interface LoaderOptions {
+  silent: boolean;
+  logLevel: keyof typeof LogLevel;
+  logInfoToStdOut: boolean;
+  instance: string;
+  compiler: string;
+  configFile: string;
+  context?: string;
+  compilerOptions?: Record<string, unknown>;
+  transpileOnly: boolean;
+  ignoreDiagnostics: number[];
+  reportFiles: string[];
+  errorFormatter?: (message: ErrorInfo, colors: Colors) => string;
+  colors: boolean;
+  appendTsSuffixTo: (RegExp | string)[];
+  appendTsxSuffixTo: (RegExp | string)[];
+  getCustomTransformers?:
+    string | ((program: unknown, getProgram: () => unknown) => unknown);
+  allowTsInNodeModules: boolean;
+  projectReferences?: boolean;
+  resolveModuleName?: (...args: unknown[]) => unknown;
+  resolveTypeReferenceDirective?: (...args: unknown[]) => unknown;
+  useCaseSensitiveFileNames?: boolean;
+}
+
+export interface TSFile {
+  text?: string;
+  version: number;
+}
+
+export interface SyntheticProgram {
+  id: SyntheticProjectId;
+  /**
+   * The root files/options it was last (re)configured with, serialized - a
+   * mismatch against the current ones means it needs reconfiguring.
+   */
+  configuration: string;
+}
+
+export interface SourceFileNames {
+  fileNames: readonly string[];
+  /** The same names in the form toComparablePath gives. */
+  comparableFileNames: ReadonlySet<string>;
+}
+
+/** A project's files as last classified - see getProjectFiles. */
+export interface ProjectFiles {
+  /** The program's file list this was worked out from. */
+  sourceFileNames: SourceFileNames;
+  /** Without default-lib and external-library files. */
+  fileNames: readonly string[];
+  /** The declaration files among `fileNames`. */
+  dtsFileNames: readonly string[];
+}
+
+interface OrphanProgramParams {
+  rootFiles: string[];
+  compilerOptions: ParsedCommandLine['options'];
+  options: { projectReferences: ParsedCommandLine['projectReferences'] };
+}
+
+export interface ConfigOverrides {
+  compilerOptions: Record<string, unknown>;
+  context?: string;
+}
+
+interface ProjectDirectories {
+  /** The file list the check was last set up for. */
+  fileNames: readonly string[];
+  /** `undefined` where the directories can't be watched - see addDirectoryTree. */
+  modifiedTimes: Map<string, number> | undefined;
+  /** webpack's output directory, when it's left out of the walk. */
+  skippedDirectory: string | undefined;
+  /** A walk has failed; kept for the life of the instance. */
+  unwatchable: boolean;
+}
+
+export type CreateFileSystemLayer = typeof createFileSystemLayer;
+
+/**
+ * webpack's input file system, which can hold files that aren't on disk
+ * (virtual modules, an in-memory file system).
+ */
+export interface InputFiles {
+  /** `undefined` if it can't be told: asking failed with an error code that isn't "no such file". */
+  isFile: (fileName: string) => boolean | undefined;
+  /**
+   * The same, leaving no trace of "no such file": webpack's file system
+   * caches that answer, and then doesn't see the file put back.
+   */
+  isFileNow: (fileName: string) => boolean | undefined;
+}
+
+export interface FileLayer {
+  /** Api-facing, real-cased. */
+  fileName: string;
+  contents: string;
+  /** webpack's name for the file, which has no suffix ts-loader added. */
+  resourcePath: string;
+  /** Whether webpack's file system had `resourcePath` as a file when it was compiled. */
+  wasFile: boolean;
+  /**
+   * The contents aren't what is on disk (another loader ran first, or the
+   * file only exists as a layer), so a restarted process has to be sent them.
+   */
+  differsFromDisk: boolean;
+  /**
+   * Set for a part of `resourcePath` other than its script - see
+   * getVueBlockName.
+   */
+  block: { name: string } | undefined;
+  /** The name the file's errors are shown under. */
+  displayFileName: string;
+  /**
+   * The resource of the webpack module the file was compiled as: its path,
+   * and the query if it has one, as a Vue block does.
+   */
+  resource: string;
+}
+
+export interface TypeScriptInstance {
+  api: API;
+  /** The API's own: makes one request of several, for `api.batch`. */
+  all: typeof all;
+  createFileSystemLayer: CreateFileSystemLayer;
+  resolvedFilePathCache: ResolvedFilePathCache;
+  /** Real-cased, as given to the API - not a canonical key (see FilePath). */
+  configFilePath: string;
+  /**
+   * The `compilerOptions`/`context` loader options, when either is set. The
+   * project the API opens from tsconfig.json can't take them, so every file
+   * is then compiled in the synthetic program - see getOverriddenConfig.
+   */
+  configOverrides?: ConfigOverrides;
+  /** Parsed with `configOverrides` applied; cleared before each build. */
+  overriddenConfig?: ParsedCommandLine;
+  useCaseSensitiveFileNames: boolean;
+  /** webpack's `output.path` - see haveProjectDirectoriesChanged. */
+  outputPath: string | undefined;
+  inputFiles: InputFiles;
+  transpileConfig?: ParsedCommandLine;
+  transpileConfigDiagnostics?: readonly Diagnostic[];
+  /** The primary project's config files, as last read - see updateSnapshot. */
+  configFileNames?: readonly string[];
+  /**
+   * The current snapshot, refreshed by updateSnapshot and layered onto per
+   * file by layerFileContents.
+   */
+  snapshot?: Snapshot;
+  /** The one synthetic program shared by every orphan file - see ensureOrphanProgram. */
+  orphanProgram?: SyntheticProgram;
+  /**
+   * Orphan files that had to be added to `orphanProgram` as extra roots,
+   * canonical key -> api-facing name.
+   */
+  orphanRootFileNames: Map<FilePath, string>;
+  /**
+   * What the orphan program was last asked to be, for the config it was
+   * worked out from. Cleared whenever `orphanRootFileNames` changes.
+   */
+  orphanProgramParams?: {
+    primaryConfig: ParsedCommandLine;
+    params: OrphanProgramParams;
+    configuration: string;
+  };
+  /**
+   * This process replaced one that had a snapshot, so the end-of-build
+   * recheck has work to do even if no file is compiled first.
+   */
+  recheckWithoutSnapshot: boolean;
+  /**
+   * This process replaced one that died, and what ts-loader had worked out
+   * with that one went with it: which files import which, and what a
+   * recheck that failed had left to check. So the next end-of-build recheck
+   * checks every file of the project.
+   */
+  recheckEverything: boolean;
+  /**
+   * The files compiled since the last snapshot update, to layer in the next
+   * one - see layerFileContents.
+   */
+  unsentFileLayers: Map<FilePath, FileLayer>;
+  /**
+   * Names of layers whose file was removed, to hide from the API in the next
+   * snapshot update - see forgetRemovedFileLayers. Canonical key -> the
+   * name as given to the API.
+   */
+  unsentRemovedLayerPaths: Map<FilePath, string>;
+  /**
+   * The layers of removed files that were compiled under their own name,
+   * until their file is put back - see refreshChangedFileLayers.
+   */
+  removedFileLayers: Map<FilePath, FileLayer>;
+  /**
+   * Those of `unsentRemovedLayerPaths` hidden since the last end-of-build
+   * recheck, whose importers it has to check again.
+   */
+  hiddenLayerPaths: Set<string>;
+  /** Every file this process has ever been given a layer for, or is owed one. */
+  everLayeredFiles: Set<FilePath>;
+  /**
+   * The files that were on disk under the name webpack watches them by when
+   * last compiled, and that its watcher hasn't reported since - see
+   * layerFileContents.
+   */
+  filesSeenOnDisk: Set<FilePath>;
+  /**
+   * webpack's names of the compiled files that its input file system holds
+   * and the disk doesn't (virtual modules).
+   */
+  virtualResourcePaths: Set<FilePath>;
+  /**
+   * Every file this process has been sent a layer for, or is owed one, as
+   * last compiled - see forgetMissingFileLayers.
+   */
+  layeredFiles: Map<FilePath, FileLayer>;
+  primaryProjectOpened: boolean;
+  /**
+   * Forces a full rescan (`invalidateAll`) on the first updateSnapshot of a
+   * build. Set on creation and by the `compile` hook when webpack can't say
+   * what changed (first build, webpack 4).
+   */
+  pendingInvalidation: boolean;
+  /**
+   * Webpack 5 watcher's changed files since the last build, set by the
+   * `compile` hook - a cheaper, targeted alternative to `pendingInvalidation`
+   * that lets `directImportsCache` survive. Consumed by the first
+   * updateSnapshot of a build.
+   */
+  pendingChangedFiles?: ReadonlySet<string>;
+  pendingRemovedFiles?: ReadonlySet<string>;
+  /**
+   * Each project file's direct resolved imports (see getDirectResolvedImports),
+   * kept across builds and pruned by updateSnapshot.
+   */
+  directImportsCache: Map<FilePath, readonly string[]>;
+  /**
+   * The files last checked with a "Cannot find module" error, whose
+   * `directImportsCache` entry so lacks that import - see
+   * forgetImportsNewFilesMaySatisfy.
+   */
+  filesWithMissingImports: Set<FilePath>;
+  /**
+   * A file that isn't on disk has been layered for the first time since the
+   * last end-of-build recheck.
+   */
+  layerOnlyFileAdded: boolean;
+  /**
+   * The directories new project files could appear in, with their modified
+   * times as last seen - see haveProjectDirectoriesChanged.
+   */
+  projectDirectories?: ProjectDirectories;
+  /** Keyed by project (primary or orphan program) - see getProjectFiles. */
+  projectFilesCache: Map<FilePath, ProjectFiles>;
+  /**
+   * Api-facing names of files compiled this build, consumed by
+   * recheckAllTransitiveDependants at the end of the build.
+   */
+  changedFilesThisBuild: Set<string>;
+  /**
+   * Every file webpack's watcher reported changed or removed since the last
+   * recheckAllTransitiveDependants - unlike `pendingChangedFiles`/
+   * `pendingRemovedFiles`, not consumed by the first compile of a build, so
+   * the end-of-build recheck can see files no loader call ever touches.
+   * `undefined` when webpack can't say (the first build, or webpack 4): every
+   * unbundled project file is rechecked then.
+   */
+  watcherChangedFiles: Set<string> | undefined;
+  /** What `programErrors` was read from - see recordProgramDiagnostics. */
+  programErrorsSource?: Snapshot | ParsedCommandLine;
+  programErrors?: webpack.WebpackError[];
+}
+
+export interface PendingTypeScriptDiagnostics {
+  /** The name the errors are shown under. */
+  fileName: string;
+  /**
+   * The resource of the webpack module the file was compiled as - see
+   * `FileLayer.resource`. `undefined` for a file no loader call has
+   * compiled, whose module, if it has one, is the one of the file itself.
+   */
+  resource?: string;
+  errors: webpack.WebpackError[];
+}
+
+interface PendingDeclarationFile {
+  fileName: string;
+  text: string;
+}
+
+export interface ResolvedFilePathCache {
+  (fileName: string): FilePath;
+}
+
+export interface TSInstance {
+  colors: Colors;
+  loaderOptions: LoaderOptions;
+  /** The `reportFiles` option, compiled; `undefined` if it filters nothing. */
+  matchesReportFiles: ((fileName: string) => boolean) | undefined;
+  files: Map<FilePath, TSFile>;
+  resolvedFilePathCache: ResolvedFilePathCache;
+  typeScriptApiInstance: TypeScriptInstance;
+  /**
+   * By the name TypeScript knows the file under, which is not always the
+   * one webpack does - see toApiFacingFileName.
+   */
+  pendingDiagnostics: Map<FilePath, PendingTypeScriptDiagnostics>;
+  pendingDeclarationFiles: Map<FilePath, PendingDeclarationFile[]>;
+  /** The compiler options `pendingDeclarationFiles` was emitted with, serialized. */
+  declarationOptions?: string;
+}

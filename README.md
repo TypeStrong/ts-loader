@@ -1,4 +1,4 @@
-# TypeScript loader for webpack
+# `ts-loader` - TypeScript loader for webpack
 
 [![npm version](https://img.shields.io/npm/v/ts-loader.svg)](https://www.npmjs.com/package/ts-loader)
 [![ci](https://github.com/TypeStrong/ts-loader/actions/workflows/ci.yml/badge.svg)](https://github.com/TypeStrong/ts-loader/actions/workflows/ci.yml)
@@ -6,759 +6,487 @@
 [![node version](https://img.shields.io/node/v/ts-loader.svg)](https://www.npmjs.com/package/ts-loader)
 [![code style: prettier](https://img.shields.io/badge/code_style-prettier-ff69b4.svg)](https://github.com/prettier/prettier)
 
-<br />
-<p align="center">
-  <h3 align="center">ts-loader</h3>
+`ts-loader` lets webpack compile your TypeScript files. It type checks your code and reports TypeScript errors as part of your webpack build.
 
-  <p align="center">
-    This is the TypeScript loader for webpack.
-    <br />
-    <br />
-    <a href="https://github.com/TypeStrong/ts-loader#installation">Installation</a>
-    ·
-    <a href="https://github.com/TypeStrong/ts-loader/issues">Report Bug</a>
-    ·
-    <a href="https://github.com/TypeStrong/ts-loader/issues">Request Feature</a>
-  </p>
-</p>
+This README covers **v10**, which is in beta. v10 uses TypeScript 7's native compiler API. If you are on TypeScript 6 or earlier, use v9 (`npm install ts-loader --save-dev`) and see the [v9 README](https://github.com/TypeStrong/ts-loader/tree/main#readme).
 
-## Table of Contents
+## Getting started
 
-<!-- toc -->
-
-- [Getting Started](#getting-started)
-  * [Installation](#installation)
-  * [Running](#running)
-  * [Examples](#examples)
-  * [Faster Builds](#faster-builds)
-  * [Yarn Plug’n’Play](#yarn-plugnplay)
-  * [Babel](#babel)
-  * [Compatibility](#compatibility)
-  * [Configuration](#configuration)
-    + [`devtool` / sourcemaps](#devtool--sourcemaps)
-  * [Code Splitting and Loading Other Resources](#code-splitting-and-loading-other-resources)
-  * [Declarations (.d.ts)](#declaration-files-dts)
-  * [Failing the build on TypeScript compilation error](#failing-the-build-on-typescript-compilation-error)
-  * [`baseUrl` / `paths` module resolution](#baseurl--paths-module-resolution)
-  * [Options](#options)
-  * [Loader Options](#loader-options)
-    + [transpileOnly](#transpileonly)
-    + [happyPackMode](#happypackmode)
-    + [resolveModuleName and resolveTypeReferenceDirective](#resolvemodulename-and-resolvetypereferencedirective)
-    + [getCustomTransformers](#getcustomtransformers)
-    + [logInfoToStdOut](#loginfotostdout)
-    + [logLevel](#loglevel)
-    + [silent](#silent)
-    + [ignoreDiagnostics](#ignorediagnostics)
-    + [reportFiles](#reportfiles)
-    + [compiler](#compiler)
-    + [configFile](#configfile)
-    + [colors](#colors)
-    + [errorFormatter](#errorformatter)
-    + [compilerOptions](#compileroptions)
-    + [instance](#instance)
-    + [appendTsSuffixTo](#appendtssuffixto)
-    + [appendTsxSuffixTo](#appendtsxsuffixto)
-    + [onlyCompileBundledFiles](#onlycompilebundledfiles)
-    + [useCaseSensitiveFileNames](#useCaseSensitiveFileNames)
-    + [allowTsInNodeModules](#allowtsinnodemodules)
-    + [context](#context)
-    + [experimentalFileCaching](#experimentalfilecaching)
-    + [projectReferences](#projectreferences)
-  * [Usage with webpack watch](#usage-with-webpack-watch)
-  * [Hot Module replacement](#hot-module-replacement)
-- [Contributing](#contributing)
-- [License](#license)
-
-<!-- tocstop -->
-
-## Getting Started
-
-### Installation
+### 1. Install
 
 ```
-yarn add ts-loader --dev
+npm install --save-dev ts-loader@next typescript@beta webpack webpack-cli html-webpack-plugin
 ```
 
 or
 
 ```
-npm install ts-loader --save-dev
+pnpm add --save-dev ts-loader@next typescript@beta webpack webpack-cli html-webpack-plugin
 ```
 
-You will also need to install TypeScript if you have not already.
+`ts-loader` v10 needs TypeScript 7.1 or later. Until TypeScript 7.1 and `ts-loader` v10 have stable releases, install them from the `beta` and `next` tags as above.
 
-```
-yarn add typescript --dev
-```
+### 2. Configure webpack
 
-or
+Create a `webpack.config.js`:
 
-```
-npm install typescript --save-dev
-```
+```javascript
+const HtmlWebpackPlugin = require('html-webpack-plugin');
 
-### Running
-
-Use webpack like normal, including `webpack --watch` and `webpack-dev-server`, or through another
-build system using the [Node.js API](https://webpack.js.org/api/node/).
-
-### Examples
-
-We have a number of example setups to accommodate different workflows. Our examples can be found [here](examples/).
-
-We probably have more examples than we need.  That said, here's a good way to get started:
-
-- I want the simplest setup going.  Use "[vanilla](examples/vanilla)" `ts-loader`
-- I want the fastest compilation that's available.  Use [fork-ts-checker-webpack-plugin](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin).  It performs type checking in a separate process with `ts-loader` just handling transpilation.
-
-### Faster Builds
-
-As your project becomes bigger, compilation time increases linearly. It's because typescript's semantic checker has to inspect all files on every rebuild. 
-The simple solution is to disable it by using the `transpileOnly: true` option, but doing so leaves you without type checking and *will not output declaration files*.
-
-You probably don't want to give up type checking; that's rather the point of TypeScript. So what you can do is use the [fork-ts-checker-webpack-plugin](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin).
-It runs the type checker on a separate process, so your build remains fast thanks to `transpileOnly: true` but you still have the type checking.
-
-If you'd like to see a simple setup take a look at [our example](examples/fork-ts-checker-webpack-plugin/).
-
-### Yarn Plug’n’Play
-
-`ts-loader` supports [Yarn Plug’n’Play](https://yarnpkg.com/en/docs/pnp).  The recommended way to integrate is using the [pnp-webpack-plugin](https://github.com/arcanis/pnp-webpack-plugin#ts-loader-integration).
-
-### Babel
-
-`ts-loader` works very well in combination with [babel](https://babeljs.io/) and [babel-loader](https://github.com/babel/babel-loader). There is an [example](https://github.com/Microsoft/TypeScriptSamples/tree/master/react-flux-babel-karma) of this in the official [TypeScript Samples](https://github.com/Microsoft/TypeScriptSamples). 
-
-### Compatibility
-
-* TypeScript: 3.6.3+
-* webpack: 4.x+ and 5.x+
-* node: 12.x+
-
-A full test suite runs each night (and on each pull request). It runs both on Linux and Windows, testing `ts-loader` against major releases of TypeScript and against both webpack 4 and webpack 5. Comparison tests run against webpack 5 only; execution tests run against both webpack 4 and webpack 5. The test suite also runs against TypeScript@next (because we want to use it as much as you do).
-
-If you become aware of issues not caught by the test suite then please let us know. Better yet, write a test and submit it in a PR!
-
-### Configuration
-
-1. Create or update `webpack.config.js` like so:
-
-   ```javascript
-   module.exports = {
-     mode: "development",
-     devtool: "inline-source-map",
-     entry: "./app.ts",
-     output: {
-       filename: "bundle.js"
-     },
-     resolve: {
-       // Add `.ts` and `.tsx` as a resolvable extension.
-       extensions: [".ts", ".tsx", ".js"],
-       // Add support for TypeScripts fully qualified ESM imports.
-       extensionAlias: {
-        ".js": [".js", ".ts"],
-        ".cjs": [".cjs", ".cts"],
-        ".mjs": [".mjs", ".mts"]
-       }
-     },
-     module: {
-       rules: [
-         // all files with a `.ts`, `.cts`, `.mts` or `.tsx` extension will be handled by `ts-loader`
-         { test: /\.([cm]?ts|tsx)$/, loader: "ts-loader" }
-       ]
-     }
-   };
-   ```
-
-2. Add a [`tsconfig.json`](https://www.typescriptlang.org/docs/handbook/tsconfig-json.html) file. (The one below is super simple; but you can tweak this to your hearts desire)
-
-   ```json
-   {
-     "compilerOptions": {
-       "sourceMap": true
-     }
-   }
-   ```
-
-The [tsconfig.json](http://www.typescriptlang.org/docs/handbook/tsconfig-json.html) file controls
-TypeScript-related options so that your IDE, the `tsc` command, and this loader all share the
-same options.
-
-#### `devtool` / sourcemaps
-
-If you want to be able to debug your original source then you can thanks to the magic of sourcemaps. There are 2 steps to getting this set up with `ts-loader` and webpack.
-
-First, for `ts-loader` to produce **sourcemaps**, you will need to set the [tsconfig.json](http://www.typescriptlang.org/docs/handbook/tsconfig-json.html) option as `"sourceMap": true`.
-
-Second, you need to set the `devtool` option in your `webpack.config.js` to support the type of sourcemaps you want. To make your choice have a read of the [`devtool` webpack docs](https://webpack.js.org/configuration/devtool/). You may be somewhat daunted by the choice available. You may also want to vary the sourcemap strategy depending on your build environment. Here are some example strategies for different environments:
-
-* `devtool: 'inline-source-map'` - Solid sourcemap support; the best "all-rounder". Works well with karma-webpack (not all strategies do)
-* `devtool: 'eval-cheap-module-source-map'` - Best support for sourcemaps whilst debugging.
-* `devtool: 'source-map'` - Approach that plays well with UglifyJsPlugin; typically you might use this in Production
-
-### Code Splitting and Loading Other Resources
-
-Loading css and other resources is possible but you will need to make sure that
-you have defined the `require` function in a [declaration file](https://www.typescriptlang.org/docs/handbook/writing-declaration-files.html).
-
-```typescript
-declare var require: {
-  <T>(path: string): T;
-  (paths: string[], callback: (...modules: any[]) => void): void;
-  ensure: (
-    paths: string[],
-    callback: (require: <T>(path: string) => T) => void
-  ) => void;
+/** @type {import('webpack').Configuration} */
+module.exports = {
+  mode: 'development',
+  entry: './src/index.ts',
+  module: {
+    rules: [{ test: /\.tsx?$/, loader: 'ts-loader' }],
+  },
+  resolve: {
+    // Let imports without an extension find .ts and .tsx files
+    extensions: ['.ts', '.tsx', '.js'],
+  },
+  plugins: [new HtmlWebpackPlugin()],
 };
 ```
 
-Then you can simply require assets or chunks per the [webpack documentation](https://webpack.js.org/guides/code-splitting/).
+If your `package.json` has `"type": "module"`, name this file `webpack.config.cjs`, or write it as an ES module as [examples/simple](examples/simple/webpack.config.js) does. If you use `.mts` or `.cts` files, or write imports with a `.js` extension, see [ESM-style imports](#esm-style-imports).
 
-```javascript
-require("!style!css!./style.css");
+### 3. Add a `tsconfig.json`
+
+```json
+{
+  "compilerOptions": {
+    "strict": true
+  }
+}
 ```
 
-The same basic process is required for code splitting. In this case, you `import` modules you need but you
-don't directly use them. Instead you require them at [split points](https://webpack.js.org/guides/code-splitting/). See [this example](test/comparison-tests/codeSplitting) and [this example](test/comparison-tests/es6codeSplitting) for more details.
+[`tsconfig.json`](https://www.typescriptlang.org/docs/handbook/tsconfig-json.html) holds your TypeScript options, so your editor, the `tsc` command and `ts-loader` all use the same settings.
 
-[TypeScript 2.4 provides support for ECMAScript's new `import()` calls. These calls import a module and return a promise to that module.](https://blogs.msdn.microsoft.com/typescript/2017/06/12/announcing-typescript-2-4-rc/) This is also supported in webpack - details on usage can be found [here](https://webpack.js.org/guides/code-splitting-async/#dynamic-import-import-). Happy code splitting!
+### 4. Run webpack
 
-### Declaration Files (.d.ts)
+Put your code in `src/index.ts`, then run:
 
-To output declaration files (.d.ts), you can set "declaration": true in your tsconfig and set "transpileOnly" to false.
+```
+npx webpack
+```
 
-If you use ts-loader with  "transpileOnly": true along with [fork-ts-checker-webpack-plugin](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin), you will need to configure fork-ts-checker-webpack-plugin to output definition files, you can learn more on the plugin's documentation page: https://github.com/TypeStrong/fork-ts-checker-webpack-plugin#typescript-options
+(or `pnpm webpack`). This writes the bundle to `dist/main.js` and creates `dist/index.html`, which loads it. Open `dist/index.html` in a browser to run your code. If your code has a TypeScript error, webpack reports it and the build fails.
 
-To output a built .d.ts file, you can use the [DeclarationBundlerPlugin](https://www.npmjs.com/package/types-webpack-bundler) in your webpack config.
+Add `--watch` to rebuild when files change. `ts-loader` also works with [webpack-dev-server](https://webpack.js.org/configuration/dev-server/) and webpack's [Node.js API](https://webpack.js.org/api/node/).
 
-### Failing the build on TypeScript compilation error
+For a complete working setup, see [examples/simple](examples/simple/).
 
-The build **should** fail on TypeScript compilation errors as of webpack 2. If for some reason it does not, you can use the [webpack-fail-plugin](https://www.npmjs.com/package/webpack-fail-plugin).
+## Compatibility
 
-For more background have a read of [this issue](https://github.com/TypeStrong/ts-loader/issues/108).
+- TypeScript: 7.1+
+- webpack: 4.x and 5.x
+- Node.js: 22.12+
 
-### `baseUrl` / `paths` module resolution
+The test suite runs on every pull request on Linux, macOS and Windows. The execution tests run against TypeScript 7.1 and TypeScript@next, on Node.js 22, 24 and 26, with webpack 4 and 5; the comparison tests run on Node.js 26 with webpack 5. If you find a problem the tests don't catch, please [open an issue](https://github.com/TypeStrong/ts-loader/issues), or better yet, send a PR with a test.
 
-If you want to resolve modules according to `baseUrl` and `paths` in your `tsconfig.json` then you can use the [tsconfig-paths-webpack-plugin](https://www.npmjs.com/package/tsconfig-paths-webpack-plugin) package. For details about this functionality, see the [module resolution documentation](https://www.typescriptlang.org/docs/handbook/module-resolution.html#base-url).
+## Guides
 
-This feature requires webpack 2.1+ and TypeScript 2.0+. Use the config below or check the [package](https://github.com/dividab/tsconfig-paths-webpack-plugin/blob/master/README.md) for more information on usage.
+### Faster builds
+
+Type checking takes longer as your project grows, because TypeScript checks every file on each rebuild. Setting the [`transpileOnly`](#transpileonly) option to `true` skips type checking, which makes builds much faster, but you lose type errors (and declaration files, unless you use [`isolatedDeclarations`](#declaration-files-dts)).
+
+To get both speed and type checking, use `transpileOnly: true` together with [fork-ts-checker-webpack-plugin](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin), which type checks in a separate process.
+
+> **Note:** TypeScript 7 needs fork-ts-checker-webpack-plugin v10, which is currently an alpha (`npm install -D fork-ts-checker-webpack-plugin@alpha`). For a complete working setup, see [examples/fork-ts-checker-webpack-plugin](examples/fork-ts-checker-webpack-plugin/).
+
+### Sourcemaps
+
+To debug your original TypeScript in the browser:
+
+1. Set `"sourceMap": true` in your `tsconfig.json`.
+2. Set webpack's [`devtool`](https://webpack.js.org/configuration/devtool/) option. Some good choices:
+   - `'inline-source-map'` - a good all-rounder; works well with karma-webpack.
+   - `'eval-cheap-module-source-map'` - fast rebuilds while developing.
+   - `'source-map'` - separate sourcemap files, typically for production.
+
+### Using with Babel
+
+`ts-loader` works well with [babel-loader](https://github.com/babel/babel-loader). Chain them so that `ts-loader` runs first: `use: ['babel-loader', 'ts-loader']` (webpack applies loaders from right to left).
+
+### ESM-style imports
+
+If you write imports the way Node.js ESM needs them, with a `.js` extension (`import { foo } from './foo.js'` for a file called `foo.ts`), tell webpack to look for the TypeScript file too. If you use `.mts` or `.cts` files, also widen the rule's `test` so they reach `ts-loader`:
+
+```javascript
+module.exports = {
+  // ...
+  module: {
+    rules: [{ test: /\.([cm]?ts|tsx)$/, loader: 'ts-loader' }],
+  },
+  resolve: {
+    extensions: ['.ts', '.tsx', '.js'],
+    extensionAlias: {
+      '.js': ['.js', '.ts', '.tsx'],
+      '.cjs': ['.cjs', '.cts'],
+      '.mjs': ['.mjs', '.mts'],
+    },
+  },
+};
+```
+
+### `paths` module resolution
+
+TypeScript's [`paths`](https://www.typescriptlang.org/tsconfig/#paths) option lets you import modules through aliases such as `@app/utils`. TypeScript doesn't rewrite these imports in its output, so webpack also needs to know how to resolve them.
+
+TypeScript 7 removed the `baseUrl` option, so each `paths` entry must be relative to the `tsconfig.json` it is declared in:
+
+```json
+{
+  "compilerOptions": {
+    "paths": {
+      "@app/*": ["./src/app/*"],
+      "@lib/*": ["./src/lib/*"]
+    }
+  }
+}
+```
+
+With webpack 5.105 or later, webpack can read `paths` from your `tsconfig.json` using [`resolve.tsconfig`](https://webpack.js.org/configuration/resolve/#resolvetsconfig):
+
+```javascript
+module.exports = {
+  // ...
+  resolve: {
+    tsconfig: true, // or a path, e.g. './path/to/tsconfig.json'
+  },
+};
+```
+
+With webpack 4 or older versions of webpack 5, use [tsconfig-paths-webpack-plugin](https://www.npmjs.com/package/tsconfig-paths-webpack-plugin) v4 or later:
 
 ```javascript
 const TsconfigPathsPlugin = require('tsconfig-paths-webpack-plugin');
 
 module.exports = {
-  ...
+  // ...
   resolve: {
-    plugins: [new TsconfigPathsPlugin({ configFile: "./path/to/tsconfig.json" })]
-  }
-  ...
-}
+    plugins: [
+      new TsconfigPathsPlugin({ configFile: './path/to/tsconfig.json' }),
+    ],
+  },
+};
 ```
 
-### Options
+### Declaration files (.d.ts)
 
-There are two types of options: TypeScript options (aka "compiler options") and loader options. TypeScript options should be set using a tsconfig.json file. Loader options can be specified through the `options` property in the webpack configuration:
+To output declaration files, set `"declaration": true` in your `tsconfig.json`.
+
+- With `transpileOnly: false` (the default), they are emitted from the type-checked program.
+- With `transpileOnly: true`, they are only emitted if you also set [`"isolatedDeclarations": true`](https://www.typescriptlang.org/tsconfig/#isolatedDeclarations). If you use fork-ts-checker-webpack-plugin, you can [configure it](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin#typescript-options) to output declaration files instead.
+
+To bundle them into a single .d.ts file, you can use [DeclarationBundlerPlugin](https://www.npmjs.com/package/types-webpack-bundler).
+
+### Code splitting and importing other files
+
+Dynamic `import()` calls work as webpack [split points](https://webpack.js.org/guides/code-splitting/#dynamic-imports), so you can code split without any extra setup.
+
+To import non-TypeScript files such as CSS, TypeScript needs a declaration for them. For example, add this to a `.d.ts` file in your project:
+
+```typescript
+declare module '*.css';
+```
+
+### Watch mode
+
+If TypeScript writes `.js` or `.d.ts` files into folders webpack is watching, webpack can rebuild in an endless loop. Tell webpack to ignore them:
+
+```javascript
+// webpack 5
+plugins: [
+  new webpack.WatchIgnorePlugin({ paths: [/\.js$/, /\.d\.[cm]?ts$/] }),
+],
+
+// webpack 4
+plugins: [
+  new webpack.WatchIgnorePlugin([/\.js$/, /\.d\.[cm]?ts$/]),
+],
+```
+
+### Hot Module Replacement
+
+`ts-loader` doesn't officially support HMR. If you want to try it with `webpack-dev-server`, follow the [webpack HMR guide](https://webpack.js.org/guides/hot-module-replacement/), set [`transpileOnly`](#transpileonly) to `true`, and re-require the replaced module inside your HMR accept callback.
+
+### The build doesn't fail on type errors
+
+It should. If it doesn't, check that you aren't running webpack with an option that ignores errors, and that you haven't filtered the errors out with [`ignoreDiagnostics`](#ignorediagnostics) or [`reportFiles`](#reportfiles). See [this issue](https://github.com/TypeStrong/ts-loader/issues/108) for more background.
+
+## Loader options
+
+Most projects don't need any. TypeScript options belong in `tsconfig.json`; `ts-loader`'s own options go in the `options` property of the webpack rule:
 
 ```javascript
 module.exports = {
-  ...
+  // ...
   module: {
     rules: [
       {
         test: /\.tsx?$/,
-        use: [
-          {
-            loader: 'ts-loader',
-            options: {
-              transpileOnly: true
-            }
-          }
-        ]
-      }
-    ]
-  }
-}
+        loader: 'ts-loader',
+        options: {
+          transpileOnly: true,
+        },
+      },
+    ],
+  },
+};
 ```
 
-### Loader Options
-
 #### transpileOnly
-| Type | Default Value |
-|------|--------------|
-| `boolean` | `false`|
 
-If you want to speed up compilation significantly you can set this flag.
-However, many of the benefits you get from static type checking between different dependencies in your application will be lost. `transpileOnly` will *not* speed up compilation of project references.
+| Type      | Default Value |
+| --------- | ------------- |
+| `boolean` | `false`       |
 
-It's advisable to use `transpileOnly` alongside the [fork-ts-checker-webpack-plugin](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin) to get full type checking again. To see what this looks like in practice then either take a look at [our example](examples/fork-ts-checker-webpack-plugin).
+Skips type checking, which makes compilation much faster. You lose type errors, so consider pairing it with fork-ts-checker-webpack-plugin (see [Faster builds](#faster-builds)). When you add fork-ts-checker-webpack-plugin to your webpack config, `transpileOnly` defaults to `true`.
 
-> Tip: When you add the [fork-ts-checker-webpack-plugin](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin) to your webpack config, the `transpileOnly` will default to `true`, so you can skip that option.
-
-If you enable this option, webpack 4 will give you "export not found" warnings any time you re-export a type:
+With webpack 4, this option causes "export not found" warnings when you re-export a type:
 
 ```
 WARNING in ./src/bar.ts
 1:0-34 "export 'IFoo' was not found in './foo'
- @ ./src/bar.ts
- @ ./src/index.ts
 ```
 
-The reason this happens is that when typescript doesn't do a full type check, it does not have enough information to determine whether an imported name is a type or not, so when the name is then exported, typescript has no choice but to emit the export. Fortunately, the extraneous export should not be harmful, so you can just suppress these warnings:
+Without a full type check, TypeScript can't tell whether an imported name is a type, so it keeps the export. The extra export is harmless, so you can hide these warnings:
 
 ```javascript
 module.exports = {
-  ...
+  // ...
   stats: {
-    warningsFilter: /export .* was not found in/
-  }
+    warningsFilter: /export .* was not found in/,
+  },
+};
+```
+
+#### configFile
+
+| Type     | Default Value     |
+| -------- | ----------------- |
+| `string` | `'tsconfig.json'` |
+
+Where to find your TypeScript config. This can be:
+
+- a file name. `ts-loader` looks for it in the entry file's folder, then in each parent folder.
+- a relative path, resolved relative to the entry file.
+- an absolute path.
+
+#### compilerOptions
+
+| Type     | Default Value |
+| -------- | ------------- |
+| `object` | `{}`          |
+
+Overrides compiler options from your `tsconfig.json`. Use the same format as the `compilerOptions` property in `tsconfig.json`:
+
+```javascript
+{
+  test: /\.tsx?$/,
+  loader: 'ts-loader',
+  options: {
+    compilerOptions: { target: 'es2020' },
+  },
 }
 ```
 
-#### happyPackMode
-| Type | Default Value |
-|------|--------------|
-| `boolean` | `false`|
+#### context
 
-If you're using [HappyPack](https://github.com/amireh/happypack) or [thread-loader](https://github.com/webpack-contrib/thread-loader) to parallelise your builds then you'll need to set this to `true`. This implicitly sets `*transpileOnly*` to `true` and **WARNING!** stops registering **_all_** errors to webpack.
+| Type     | Default Value                      |
+| -------- | ---------------------------------- |
+| `string` | the folder of your `tsconfig.json` |
 
-It's advisable to use this with the [fork-ts-checker-webpack-plugin](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin) to get full type checking again. **_IMPORTANT_**: If you are using fork-ts-checker-webpack-plugin alongside HappyPack or thread-loader then ensure you set the `syntactic` diagnostic option like so:
-
-```javascript
-        new ForkTsCheckerWebpackPlugin({
-          typescript: {
-            diagnosticOptions: {
-              semantic: true,
-              syntactic: true,
-            },
-          },
-        })
-```
-
-This will ensure that the plugin checks for both syntactic errors (eg `const array = [{} {}];`) and semantic errors (eg `const x: number = '1';`). By default the plugin only checks for semantic errors (as when used with `ts-loader` in `transpileOnly` mode, `ts-loader` will still report syntactic errors).
-
-Also, if you are using `thread-loader` in watch mode, remember to set `poolTimeout: Infinity` so workers don't die.
-
-#### resolveModuleName and resolveTypeReferenceDirective
-
-These options should be functions which will be used to resolve the import statements and the `<reference types="...">` directives instead of the default TypeScript implementation. It's not intended that these will typically be used by a user of `ts-loader` - they exist to facilitate functionality such as [Yarn Plug’n’Play](https://yarnpkg.com/en/docs/pnp).
-
-#### getCustomTransformers
-| Type |
-|------|
-| ` (program: Program, getProgram: () => Program) => { before?: TransformerFactory<SourceFile>[]; after?: TransformerFactory<SourceFile>[]; afterDeclarations?: TransformerFactory<SourceFile>[]; } ` |
-
-Provide custom transformers - only compatible with TypeScript 2.3+ (and 2.4 if using `transpileOnly` mode). For example usage take a look at [typescript-plugin-styled-components](https://github.com/Igorbek/typescript-plugin-styled-components) or our [test](test/comparison-tests/customTransformer).
-
-You can also pass a path string to locate a js module file which exports the function described above, this useful especially in `happyPackMode`. (Because forked processes cannot serialize functions see more at [related issue](https://github.com/Igorbek/typescript-plugin-styled-components/issues/6#issue-303387183))
-
-#### logInfoToStdOut
-| Type | Default Value |
-|------|--------------|
-| `boolean` | `false`|
-
-This is important if you read from stdout or stderr and for proper error handling.
-The default value ensures that you can read from stdout e.g. via pipes or you use webpack -j to generate json output.
-
-#### logLevel
-| Type | Default Value |
-|------|--------------|
-| `string` | `warn` |
-
-Can be `info`, `warn` or `error` which limits the log output to the specified log level.
-Beware of the fact that errors are written to stderr and everything else is written to stderr (or stdout if logInfoToStdOut is true).
-
-#### silent
-| Type | Default Value |
-|------|--------------|
-| `boolean` | `false`|
-
-If `true`, no console.log messages will be emitted. Note that most error
-messages are emitted via webpack which is not affected by this flag.
+An **absolute path** that relative paths in your TypeScript config are resolved against, such as `include`, `files`, `paths` and a relative `extends`. Use it when `configFile` points outside your project, for example at a config shared from an npm package, and its paths should still mean your project's folders.
 
 #### ignoreDiagnostics
-| Type | Default Value |
-|------|--------------|
-| `number[]` | `[]`|
 
-You can squelch certain TypeScript errors by specifying an array of diagnostic
-codes to ignore.
+| Type       | Default Value |
+| ---------- | ------------- |
+| `number[]` | `[]`          |
+
+TypeScript error codes to ignore, e.g. `[2307]`.
 
 #### reportFiles
-| Type | Default Value |
-|------|--------------|
-| `string[]` | `[]`|
 
-Only report errors on files matching these glob patterns.
+| Type       | Default Value |
+| ---------- | ------------- |
+| `string[]` | `[]`          |
+
+Only report errors in files matching these glob patterns. Useful when some type definitions have errors that don't affect your app.
 
 ```javascript
-  // in webpack.config.js
-  {
-    test: /\.ts$/,
-    loader: 'ts-loader',
-    options: { reportFiles: ['src/**/*.{ts,tsx}', '!src/skip.ts'] }
-  }
+{
+  test: /\.tsx?$/,
+  loader: 'ts-loader',
+  options: { reportFiles: ['src/**/*.{ts,tsx}', '!src/skip.ts'] },
+}
 ```
 
-This can be useful when certain types definitions have errors that are not fatal to your application.
+Write patterns with `/` on every platform, Windows included: a `\` in a pattern escapes the next character, so a pattern built with `path.join` matches nothing on Windows. A `*` doesn't cross folders, so `*.ts` only matches files directly in the folder the patterns are relative to; use `**/*.ts` to match files in sub-folders too.
 
-#### compiler
-| Type | Default Value |
-|------|--------------|
-| `string` | `'typescript'`|
+#### appendTsSuffixTo / appendTsxSuffixTo
 
-Allows use of TypeScript compilers other than the official one. Should be
-set to the NPM name of the compiler, eg [`ntypescript`](https://github.com/basarat/ntypescript).
+| Type                   | Default Value |
+| ---------------------- | ------------- |
+| `(RegExp \| string)[]` | `[]`          |
 
-#### configFile
-| Type | Default Value |
-|------|--------------|
-| `string` | `'tsconfig.json'`|
+Patterns (regular expressions, or strings treated as regular expressions) matched against each file name. When a file name matches, `.ts` (or `.tsx`) is appended to it, so TypeScript treats the file as TypeScript whatever its extension.
 
-Allows you to specify where to find the TypeScript configuration file.
+This is useful for single-file components such as [Vue](https://vuejs.org/guide/scaling-up/sfc.html), whose `<script lang="ts">` blocks reach `ts-loader` under the `.vue` file name:
 
-You may provide
+```javascript
+const { VueLoaderPlugin } = require('vue-loader');
 
-* just a file name. The loader then will search for the config file of each entry point in the respective entry point's containing folder. If a config file cannot be found there, it will travel up the parent directory chain and look for the config file in those folders.
-* a relative path to the configuration file. It will be resolved relative to the respective `.ts` entry file.
-* an absolute path to the configuration file.
+module.exports = {
+  entry: './index.vue',
+  output: { filename: 'bundle.js' },
+  resolve: {
+    extensions: ['.ts', '.vue'],
+  },
+  module: {
+    rules: [
+      { test: /\.vue$/, loader: 'vue-loader' },
+      {
+        test: /\.ts$/,
+        loader: 'ts-loader',
+        options: { appendTsSuffixTo: [/\.vue$/] },
+      },
+    ],
+  },
+  plugins: [new VueLoaderPlugin()],
+};
+```
 
-Please note, that if the configuration file is outside of your project directory, you might need to set the `context` option to avoid TypeScript issues (like TS18003).
-In this case the `configFile` should point to the `tsconfig.json` and `context` to the project root.
-
-#### colors
-| Type | Default Value |
-|------|--------------|
-| `boolean` | `true`|
-
-If `false`, disables built-in colors in logger messages.
+Use `appendTsxSuffixTo` the same way for `<script lang="tsx">` blocks, with a `.tsx` rule.
 
 #### errorFormatter
-| Type | Default Value |
-|------|--------------|
-| `(message: ErrorInfo, colors: boolean) => string` | `undefined`|
 
-By default `ts-loader` formats TypeScript compiler output for an error or a warning in the style:
+| Type                                             | Default Value |
+| ------------------------------------------------ | ------------- |
+| `(message: ErrorInfo, colors: Colors) => string` | `undefined`   |
+
+By default, `ts-loader` formats errors and warnings like this:
 
 ```
 [tsl] ERROR in myFile.ts(3,14)
       TS4711: you did something very wrong
 ```
 
-If that format is not to your taste you can supply your own formatter using the `errorFormatter` option. Below is a template for a custom error formatter. Please note that the `colors` parameter is an instance of [`chalk`](https://github.com/chalk/chalk) which you can use to color your output. (This instance will respect the `colors` option.)
+To use your own format, supply a function. `colors` is a small [`picocolors`](https://github.com/alexeyraspopov/picocolors)-backed helper that respects the [`colors`](#colors) option:
 
 ```javascript
 function customErrorFormatter(error, colors) {
   const messageColor =
-    error.severity === "warning" ? colors.bold.yellow : colors.bold.red;
+    error.severity === 'warning' ? colors.bold.yellow : colors.bold.red;
   return (
-    "Does not compute.... " +
+    'Does not compute.... ' +
     messageColor(Object.keys(error).map(key => `${key}: ${error[key]}`))
   );
 }
 ```
 
-If the above formatter received an error like this:
+The `error` object looks like this:
 
 ```json
 {
-  "code":2307,
+  "code": 2307,
   "severity": "error",
-  "content": "Cannot find module 'components/myComponent2'.",
-  "file":"/.test/errorFormatter/app.ts",
-  "line":2,
-  "character":31
+  "content": "Cannot find module 'components/myComponent2' or its corresponding type declarations.",
+  "file": "/path/to/project/app.ts",
+  "line": 2,
+  "character": 31,
+  "context": "/path/to/project"
 }
 ```
 
-It would produce an error message that said:
+`file` is the absolute path of the file the error is in (empty if the error isn't tied to a file), and `context` is the folder of the module being compiled.
 
-```
-Does not compute.... code: 2307,severity: error,content: Cannot find module 'components/myComponent2'.,file: /.test/errorFormatter/app.ts,line: 2,character: 31
-```
+#### colors
 
-And the bit after "Does not compute.... " would be red.
+| Type      | Default Value |
+| --------- | ------------- |
+| `boolean` | `true`        |
 
-#### compilerOptions
-| Type | Default Value |
-|------|--------------|
-| `object` | `{}`|
+Set to `false` to turn off colors in `ts-loader`'s messages and in the errors and warnings it reports. Colors are also turned off automatically when the terminal doesn't support them.
 
-Allows overriding TypeScript options. Should be specified in the same format
-as you would do for the `compilerOptions` property in tsconfig.json.
+#### logLevel
+
+| Type     | Default Value |
+| -------- | ------------- |
+| `string` | `warn`        |
+
+Can be `info`, `warn` or `error`. `ts-loader`'s only console output is a couple of info messages: which TypeScript API and `tsconfig.json` it is using, and a notice if the compiler process fails to shut down cleanly. `info` shows them; `warn` and `error` hide them. TypeScript errors and warnings aren't affected; they are always reported through webpack.
+
+#### logInfoToStdOut
+
+| Type      | Default Value |
+| --------- | ------------- |
+| `boolean` | `false`       |
+
+Writes the info messages from [`logLevel`](#loglevel) to stdout instead of stderr. The default keeps stdout clean for webpack's own output, e.g. `webpack --json`.
+
+#### silent
+
+| Type      | Default Value |
+| --------- | ------------- |
+| `boolean` | `false`       |
+
+If `true`, `ts-loader` writes nothing to the console. Errors reported through webpack are not affected.
+
+#### compiler
+
+| Type     | Default Value  |
+| -------- | -------------- |
+| `string` | `'typescript'` |
+
+Use a TypeScript package other than the one installed as `typescript`, such as a fork or a prerelease installed under an alias. The package must provide TypeScript's native API at `<compiler>/sync` and `<compiler>/fs` (for example `typescript/sync` and `typescript/fs`). Packages that only provide the classic compiler API, such as `ttypescript`, are not supported.
 
 #### instance
-| Type | Default Value |
-|------|--------------|
-| `string` | `TODO`|
 
-Advanced option to force files to go through different instances of the
-TypeScript compiler. Can be used to force segregation between different parts
-of your code.
+| Type     | Default Value                     |
+| -------- | --------------------------------- |
+| `string` | derived from the loader's options |
 
-#### appendTsSuffixTo
-| Type | Default Value |
-|------|--------------|
-| `(RegExp \| string)[]` | `[]`|
-
-#### appendTsxSuffixTo
-| Type | Default Value |
-|------|--------------|
-| `(RegExp \| string)[]` | `[]`|
-
-A list of regular expressions to be matched against filename. If filename matches one of the regular expressions, a `.ts` or `.tsx` suffix will be appended to that filename.
-If you're using [HappyPack](https://github.com/amireh/happypack) or [thread-loader](https://github.com/webpack-contrib/thread-loader) with `ts-loader`, you need use the `string` type for the regular expressions, not `RegExp` object.
-
-```js
-// change this:
-{ appendTsSuffixTo: [/\.vue$/] }
-// to:
-{ appendTsSuffixTo: ['\\.vue$'] }
-```
-
-
-This is useful for `*.vue` [file format](https://vuejs.org/v2/guide/single-file-components.html) for now. (Probably will benefit from the new single file format in the future.)
-
-Example:
-
-webpack.config.js:
-
-```javascript
-module.exports = {
-  entry: "./index.vue",
-  output: { filename: "bundle.js" },
-  resolve: {
-    extensions: [".ts", ".vue"]
-  },
-  module: {
-    rules: [
-      { test: /\.vue$/, loader: "vue-loader" },
-      {
-        test: /\.ts$/,
-        loader: "ts-loader",
-        options: { appendTsSuffixTo: [/\.vue$/] }
-      }
-    ]
-  }
-};
-```
-
-index.vue
-
-```vue
-<template><p>hello {{msg}}</p></template>
-<script lang="ts">
-export default {
-  data(): Object {
-    return {
-      msg: "world"
-    };
-  }
-};
-</script>
-```
-
-We can handle `.tsx` by quite similar way:
-
-webpack.config.js:
-
-```javascript
-module.exports = {
-    entry: './index.vue',
-    output: { filename: 'bundle.js' },
-    resolve: {
-        extensions: ['.ts', '.tsx', '.vue', '.vuex']
-    },
-    module: {
-        rules: [
-            { test: /\.vue$/, loader: 'vue-loader',
-              options: {
-                loaders: {
-                  ts: 'ts-loader',
-                  tsx: 'babel-loader!ts-loader',
-                }
-              }
-            },
-            { test: /\.ts$/, loader: 'ts-loader', options: { appendTsSuffixTo: [/TS\.vue$/] } }
-            { test: /\.tsx$/, loader: 'babel-loader!ts-loader', options: { appendTsxSuffixTo: [/TSX\.vue$/] } }
-        ]
-    }
-}
-```
-
-tsconfig.json (set `jsx` option to `preserve` to let babel handle jsx)
-
-```json
-{
-  "compilerOptions": {
-    "jsx": "preserve"
-  }
-}
-```
-
-index.vue
-
-```vue
-<script lang="tsx">
-export default {
-  functional: true,
-  render(h, c) {
-    return (<div>Content</div>);
-  }
-}
-</script>
-```
-
-Or if you want to use only tsx, just use the `appendTsxSuffixTo` option only:
-
-```javascript
-            { test: /\.ts$/, loader: 'ts-loader' }
-            { test: /\.tsx$/, loader: 'babel-loader!ts-loader', options: { appendTsxSuffixTo: [/\.vue$/] } }
-```
-
-#### onlyCompileBundledFiles
-| Type | Default Value |
-|------|--------------|
-| `boolean` | `false`|
-
-The default behavior of `ts-loader` is to act as a drop-in replacement for the `tsc` command,
-so it respects the `include`, `files`, and `exclude` options in your `tsconfig.json`, loading
-any files specified by those options. The `onlyCompileBundledFiles` option modifies this behavior,
-loading only those files that are actually bundled by webpack, as well as any `.d.ts` files included
-by the `tsconfig.json` settings. `.d.ts` files are still included because they may be needed for
-compilation without being explicitly imported, and therefore not picked up by webpack.
+Advanced. Forces files through separate TypeScript compiler instances, to keep parts of your code apart. If not set, rules with identical loader options share an instance and rules with different options get separate ones.
 
 #### useCaseSensitiveFileNames
-| Type | Default Value |
-|------|--------------|
-| `boolean` | determined by typescript based on platform |
 
-The default behavior of `ts-loader` is to act as a drop-in replacement for the `tsc` command,
-so it respects the `useCaseSensitiveFileNames` set internally by typescript. The `useCaseSensitiveFileNames` option modifies this behavior,
-by changing the way in which ts-loader resolves file paths to compile. Setting this to true can have some performance benefits due to simplifying the file resolution codepath.
+| Type      | Default Value                                                                |
+| --------- | ---------------------------------------------------------------------------- |
+| `boolean` | detected from the filesystem your `tsconfig.json` is on (`false` on Windows) |
+
+Whether file paths are case-sensitive. By default `ts-loader` checks the filesystem your `tsconfig.json` is on, as `tsc` does (so the default macOS volume is case-insensitive). Set this to override the detected value.
 
 #### allowTsInNodeModules
-| Type | Default Value |
-|------|--------------|
-| `boolean` | `false`|
 
-By default, `ts-loader` will not compile `.ts` files in `node_modules`.
-You should not need to recompile `.ts` files there, but if you really want to, use this option.
-Note that this option acts as a *whitelist* - any modules you desire to import must be included in
-the `"files"` or `"include"` block of your project's `tsconfig.json`.
+| Type      | Default Value |
+| --------- | ------------- |
+| `boolean` | `false`       |
 
-See: [https://github.com/Microsoft/TypeScript/issues/12358](https://github.com/Microsoft/TypeScript/issues/12358)
-
-```javascript
-  // in webpack.config.js
-  {
-    test: /\.ts$/,
-    loader: 'ts-loader',
-    options: { allowTsInNodeModules: true }
-  }
-```
-
-And in your `tsconfig.json`:
-
-```json
-  {
-    "include": [
-      "node_modules/whitelisted_module.ts"
-    ],
-    "files": [
-      "node_modules/my_module/whitelisted_file.ts"
-    ]
-  }
-```
-
-#### context
-| Type | Default Value |
-|------|--------------|
-| `string` | `undefined`|
-
-If set, will parse the TypeScript configuration file with given **absolute path** as base path.
-Per default the directory of the configuration file is used as base path. Relative paths in the configuration
-file are resolved with respect to the base path when parsed. Option `context` allows to set option
-`configFile` to a path other than the project root (e.g. a NPM package), while the base path for `ts-loader`
-can remain the project root.
-
-Keep in mind that **not** having a `tsconfig.json` in your project root can cause different behaviour between `ts-loader` and `tsc`.
-When using editors like `VS Code` it is advised to add a `tsconfig.json` file to the root of the project and extend the config file
-referenced in option `configFile`. For more information please [read the PR](https://github.com/TypeStrong/ts-loader/pull/681) that
-is the base and [read the PR](https://github.com/TypeStrong/ts-loader/pull/688) that contributed this option.
-
-webpack:
+By default, `ts-loader` won't compile `.ts` files in `node_modules`. You shouldn't normally need to, but if you do, set this option. Every `.ts` file in `node_modules` that webpack sends to `ts-loader` is then compiled, whatever your `tsconfig.json`'s `files` or `include` say (unlike v9). To limit which packages are compiled, narrow the webpack rule with `include`:
 
 ```javascript
 {
-  loader: require.resolve('ts-loader'),
-  options: {
-    context: __dirname,
-    configFile: require.resolve('ts-config-react-app')
-  }
+  test: /\.tsx?$/,
+  include: [path.resolve(__dirname, 'src'), path.resolve(__dirname, 'node_modules/my_module')],
+  loader: 'ts-loader',
+  options: { allowTsInNodeModules: true },
 }
 ```
 
-Extending `tsconfig.json`:
+See also: [microsoft/TypeScript#12358](https://github.com/Microsoft/TypeScript/issues/12358).
 
-```json
-{ "extends": "./node_modules/ts-config-react-app/index" }
-```
+### Options with no effect in v10
 
-Note that changes in the extending file while not be respected by `ts-loader`. Its purpose is to satisfy the code editor.
+These v9 options are still accepted so existing configs keep working, but they currently do nothing:
 
-#### experimentalFileCaching
-| Type | Default Value |
-|------|--------------|
-| `boolean` | `true`|
+- **`resolveModuleName` and `resolveTypeReferenceDirective`** - custom module resolution functions (used for things like Yarn Plug'n'Play). TypeScript's native API can take custom resolvers ([microsoft/TypeScript#64299](https://github.com/microsoft/TypeScript/pull/64299)), but ts-loader doesn't pass these options on to it yet.
+- **`getCustomTransformers`** - custom TypeScript transformers. TypeScript's native API doesn't support custom transformers yet.
+- **`projectReferences`** - in v10, TypeScript's native API follows [project references](https://www.typescriptlang.org/docs/handbook/project-references.html) in your `tsconfig.json` without this option. v10 does not build referenced projects to disk the way `tsc --build` does. For v9 behaviour, see the [Project References Guide](REFERENCES.md).
 
-By default whenever the TypeScript compiler needs to check that a file/directory exists or resolve symlinks it makes syscalls. It does not cache the result of these operations and this may result in many syscalls with the same arguments ([see comment](https://github.com/TypeStrong/ts-loader/issues/825#issue-354725524) with example).
-In some cases it may produce performance degradation.
-
-This flag enables caching for some FS-functions like `fileExists`, `realpath` and `directoryExists` for TypeScript compiler. Note that caches are cleared between compilations.
-
-#### projectReferences
-| Type | Default Value |
-|------|--------------|
-| `boolean` | `false`|
-
-ts-loader has opt-in support for [project references](https://www.typescriptlang.org/docs/handbook/project-references.html). With this configuration option enabled, `ts-loader` will incrementally rebuild upstream projects the same way `tsc --build` does. Otherwise, source files in referenced projects will be treated as if they’re part of the root project.
-
-In order to make use of this option your project needs to be correctly configured to build the project references and then to use them as part of the build. See the [Project References Guide](REFERENCES.md) and the example code in the examples which can be found [here](examples/project-references-example/).
-
-### Usage with webpack watch
-
-Because TS will generate .js and .d.ts files, you should ignore these files, otherwise watchers may go into an infinite watch loop. For example, when using webpack, you may wish to add this to your webpack.conf.js file:
-
-```javascript
-// for webpack 4
- plugins: [
-   new webpack.WatchIgnorePlugin([
-     /\.js$/,
-     /\.d\.[cm]?ts$/
-   ])
- ],
-
-// for webpack 5
-plugins: [
-  new webpack.WatchIgnorePlugin({
-    paths:[
-      /\.js$/,
-      /\.d\.[cm]ts$/
-  ]})
-],
-```
-
-It's worth noting that use of the `LoaderOptionsPlugin` is [only supposed to be a stopgap measure](https://webpack.js.org/plugins/loader-options-plugin/). You may want to look at removing it entirely.
-
-### Hot Module replacement
-
-We do not support HMR as we did not yet work out a reliable way how to set it up.
-
-If you want to give `webpack-dev-server` HMR a try, follow the official [webpack HMR guide](https://webpack.js.org/guides/hot-module-replacement/), then tweak a few config options for `ts-loader`:
-
-1. Set `transpileOnly` to `true` (see [transpileOnly](#transpileonly) for config details and recommendations above).
-2. Inside your HMR acceptance callback function, maybe re-require the module that was replaced.
+If TypeScript's native API adds support for these features, the options will work again; if it never does, they will be removed.
 
 ## Contributing
 

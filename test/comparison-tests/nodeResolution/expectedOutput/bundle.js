@@ -1,24 +1,5 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
-
-/***/ "./app.ts":
-/*!****************!*\
-  !*** ./app.ts ***!
-  \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
-
-"use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nconst a = __webpack_require__(/*! a */ \"./node_modules/a/index.js\");\nconsole.log(a);\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
-
-/***/ }),
 
 /***/ "./node_modules/a/index.js":
 /*!*********************************!*\
@@ -26,7 +7,7 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\ncon
   \*********************************/
 /***/ ((module) => {
 
-eval("{module.exports = 'a';\n\n//# sourceURL=webpack:///./node_modules/a/index.js?\n}");
+module.exports = 'a';
 
 /***/ })
 
@@ -57,11 +38,20 @@ eval("{module.exports = 'a';\n\n//# sourceURL=webpack:///./node_modules/a/index.
 /******/ 	}
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	var __webpack_exports__ = __webpack_require__("./app.ts");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
+(() => {
+"use strict";
+var exports = __webpack_exports__;
+/*!****************!*\
+  !*** ./app.ts ***!
+  \****************/
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const a = __webpack_require__(/*! a */ "./node_modules/a/index.js");
+console.log(a);
+
+})();
+
 /******/ })()
 ;

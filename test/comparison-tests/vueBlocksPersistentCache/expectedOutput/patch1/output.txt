@@ -1,0 +1,31 @@
+asset bundle.js 6.83 KiB [emitted] (name: main)
+cached modules 985 bytes [cached] 6 modules
+runtime modules 670 bytes 3 modules
+javascript modules 148 bytes
+  ./app.ts 128 bytes [built] [code generated]
+  ./other.js 20 bytes [built] [code generated]
+
+ERROR in ./plain.vue?vue&type=script&lang=ts 1:6-11
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mplain.vue(1,7)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ @ ./plain.vue 1:0-57 3:20-26
+
+ERROR in ./plain.vue?vue&type=template&ts=true 1:6-11
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mplain.vue(1,7)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ @ ./plain.vue 2:0-63 3:28-34
+
+ERROR in ./suffixed.vue?vue&type=script&lang=ts 1:6-11
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36msuffixed.vue.ts(1,7)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ @ ./suffixed.vue 1:0-60 3:20-26
+
+ERROR in ./suffixed.vue?vue&type=template&ts=true 1:6-11
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36msuffixed.vue.ts(1,7)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ @ ./suffixed.vue 2:0-66 3:28-34
+
+4 errors have detailed information that is not shown.
+Use 'stats.errorDetails: true' resp. '--stats-error-details' to show it.
+
+webpack compiled with 4 errors

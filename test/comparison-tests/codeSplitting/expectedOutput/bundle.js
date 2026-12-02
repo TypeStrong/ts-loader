@@ -1,11 +1,3 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
@@ -16,17 +8,9 @@
   \**************/
 /***/ ((module) => {
 
-eval("{\nmodule.exports = 'a';\n\n\n//# sourceURL=webpack:///./a.ts?\n}");
 
-/***/ }),
+module.exports = 'a';
 
-/***/ "./app.ts":
-/*!****************!*\
-  !*** ./app.ts ***!
-  \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
-
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nconst a = __webpack_require__(/*! ./a */ \"./a.ts\");\nconst b = __webpack_require__(/*! ./b */ \"./b.ts\");\nconsole.log(a);\nconsole.log(b);\n__webpack_require__.e(/*! require.ensure */ \"c_ts-d_ts\").then((function (require) {\n    // These require calls are emitted (note these are NOT TypeScript\n    // `import ... require` statements). `require.ensure` is defined in\n    // require.d.ts. Webpack sees this and automatically puts c and d\n    // into a separate chunk. \n    var cModule = __webpack_require__(/*! ./c */ \"./c.ts\");\n    var dModule = __webpack_require__(/*! ./d */ \"./d.ts\");\n    // cModule and dModule will typed as strings\n    console.log(cModule);\n    console.log(dModule);\n}).bind(null, __webpack_require__))['catch'](__webpack_require__.oe);\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
 
 /***/ }),
 
@@ -36,7 +20,9 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\ncon
   \**************/
 /***/ ((module) => {
 
-eval("{\nmodule.exports = 'b';\n\n\n//# sourceURL=webpack:///./b.ts?\n}");
+
+module.exports = 'b';
+
 
 /***/ })
 
@@ -269,11 +255,32 @@ eval("{\nmodule.exports = 'b';\n\n\n//# sourceURL=webpack:///./b.ts?\n}");
 /******/ 	})();
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	var __webpack_exports__ = __webpack_require__("./app.ts");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
+(() => {
+var exports = __webpack_exports__;
+/*!****************!*\
+  !*** ./app.ts ***!
+  \****************/
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const a = __webpack_require__(/*! ./a */ "./a.ts");
+const b = __webpack_require__(/*! ./b */ "./b.ts");
+console.log(a);
+console.log(b);
+__webpack_require__.e(/*! require.ensure */ "c_ts-d_ts").then((function (require) {
+    // These require calls are emitted (note these are NOT TypeScript
+    // `import ... require` statements). `require.ensure` is defined in
+    // require.d.ts. Webpack sees this and automatically puts c and d
+    // into a separate chunk. 
+    var cModule = __webpack_require__(/*! ./c */ "./c.ts");
+    var dModule = __webpack_require__(/*! ./d */ "./d.ts");
+    // cModule and dModule will typed as strings
+    console.log(cModule);
+    console.log(dModule);
+}).bind(null, __webpack_require__))['catch'](__webpack_require__.oe);
+
+})();
+
 /******/ })()
 ;

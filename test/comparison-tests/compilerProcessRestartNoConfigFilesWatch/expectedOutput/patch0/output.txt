@@ -1,0 +1,18 @@
+assets by status 1.49 KiB [cached] 1 asset
+asset bundle.js 2.52 KiB [emitted] (name: bundle)
+cached modules 403 bytes [cached] 3 modules
+javascript modules 276 bytes
+  ./mid.ts 156 bytes [built] [code generated]
+  ./hub.ts 120 bytes [built] [code generated]
+
+ERROR in ts-loader: the TypeScript compiler process stopped unexpectedly during type checking and was restarted, so this build's type errors may be incomplete.
+
+ERROR in tsconfig.json
+tsconfig.json
+[90m[tsl] [39m[1m[31mERROR[39m[22m
+[1m[31m      TS6053: File 'missing.d.ts' not found.
+  The file is in the program because:
+    Part of 'files' list in tsconfig.json[39m[22m
+ts-loader-restart
+
+webpack compiled with 2 errors

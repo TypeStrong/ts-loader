@@ -1,0 +1,24 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "tags": [
+    "-lintignore"
+  ],
+  "project": [
+    "src/**/*.ts"
+  ],
+  "ignoreDependencies": [
+    "@babel/core",
+    "@babel/preset-env",
+    "@babel/preset-react",
+    "babel-loader",
+    "@types/react",
+    "@types/react-dom",
+    "loader-utils",
+    "pnpm",
+    "react",
+    "react-dom",
+    "tslib",
+    "vue",
+    "vue-loader"
+  ]
+}
