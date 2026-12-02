@@ -179,6 +179,15 @@ async function runTests() {
     );
   }
 
+  // TEMPORARY
+  const ruleDir = path.resolve(__dirname, '../../.rule-counts');
+  const totals = {};
+  for (const f of fs.existsSync(ruleDir) ? fs.readdirSync(ruleDir) : []) {
+    const counts = JSON.parse(fs.readFileSync(path.join(ruleDir, f), 'utf8'));
+    for (const k in counts) totals[k] = (totals[k] || 0) + counts[k];
+  }
+  for (const k of Object.keys(totals).sort()) console.log('RULE ' + String(totals[k]).padStart(6) + ' ' + k);
+
   if (failingTests.length > 0) {
     console.log(
       `${failingTests.length} test suite(s) failed.\n\n - ${failingTests.join(
