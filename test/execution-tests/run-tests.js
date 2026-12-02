@@ -33,6 +33,10 @@ const concurrency = interactive
 
 // A suite takes about a second; one still running after this long has hung
 const SUITE_TIMEOUT_MS = 5 * 60 * 1000;
+// `pnpm install` takes a few seconds. It fetches from the registry, and has been
+// seen to stall there on a CI runner, so it is stopped early and tried again.
+const INSTALL_TIMEOUT_MS = 60 * 1000;
+const INSTALL_ATTEMPTS = 3;
 
 const testDir = __dirname;
 const pnpmPath = path.resolve(__dirname, '../../node_modules/pnpm/bin/pnpm.mjs');
@@ -170,11 +174,14 @@ async function installDependencies(testName) {
     if (!fs.existsSync(path.join(testPath, 'pnpm-lock.yaml'))) {
         return true;
     }
-    const { passed, output } = await runProcess([pnpmPath, 'install', '--frozen-lockfile'], testPath, false);
-    if (!passed) {
-        console.log(`pnpm install failed in ${testPath}\n\n${output}\n`);
+    for (let attempt = 1; attempt <= INSTALL_ATTEMPTS; attempt++) {
+        const { passed, output } = await runProcess([pnpmPath, 'install', '--frozen-lockfile'], testPath, false, INSTALL_TIMEOUT_MS);
+        if (passed) {
+            return true;
+        }
+        console.log(`pnpm install failed in ${testPath} (attempt ${attempt} of ${INSTALL_ATTEMPTS})\n\n${output}\n`);
     }
-    return passed;
+    return false;
 }
 
 /**
@@ -245,9 +252,10 @@ async function runSuite(suite) {
  * @param {string[]} args
  * @param {string} cwd
  * @param {boolean} inheritStdio write straight to the terminal, with no timeout: for a watched or debugged suite
+ * @param {number} [timeoutMs] how long it may run before it is stopped
  * @returns {Promise<{ passed: boolean, output: string }>}
  */
-function runProcess(args, cwd, inheritStdio) {
+function runProcess(args, cwd, inheritStdio, timeoutMs = SUITE_TIMEOUT_MS) {
     return new Promise((resolve) => {
         const child = spawn(process.execPath, args, {
             cwd,
@@ -264,7 +272,7 @@ function runProcess(args, cwd, inheritStdio) {
             : setTimeout(() => {
                 timedOut = true;
                 child.kill();
-            }, SUITE_TIMEOUT_MS);
+            }, timeoutMs);
         let finished = false;
         /** @param {boolean} passed */
         function finish(passed) {
@@ -274,7 +282,7 @@ function runProcess(args, cwd, inheritStdio) {
             finished = true;
             clearTimeout(timeout);
             if (timedOut) {
-                output += `\nStopped, as it was still running after ${SUITE_TIMEOUT_MS / 1000} seconds`;
+                output += `\nStopped, as it was still running after ${timeoutMs / 1000} seconds`;
             }
             resolve({ passed: passed && !timedOut, output });
         }
