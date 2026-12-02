@@ -559,19 +559,10 @@ function getNormalisedFileContent(file, location) {
         }
         fileContent = (file.indexOf('output.') === 0
             ? normaliseString(originalContent)
-                // Built at: 2/15/2018 8:33:18 PM
-                // Built at: 2018-2-11 17:50:52 (any time is fine for us)
-                .replace(/^Built at: .+$/gm, '')
-                // We have 'Module build failed (from /index.js' on Windows and 'Module build failed (from index.js' on Linux
-                .replace(/Module build failed \(from \//gm, 'Module build failed (from ')
-                .replace(/Module Warning \(from \//gm, 'Module Warning (from ')
                 // We don't want a difference in the number of kilobytes to fail the build
                 .replace(/\s+[\d]+([.][\d]*)? KiB\s+/g, ' A-NUMBER-OF KiB ')
                 // We also don't want a difference in the number of bytes to fail the build
                 .replace(/\s+\d+ bytes\s+/g, ' A-NUMBER-OF bytes ')
-                // Ignore whitespace between:     Asset     Size  Chunks             Chunk Names
-                .replace(/\s+Asset\s+Size\s+Chunks\s+Chunk Names/, '    Asset     Size  Chunks             Chunk Names')
-                .replace(/ test\/comparison-tests\//,' /test/comparison-tests/')
                 // Ignore 'at Object.loader (dist\index.js:32:15)' style row number / column number differences
                 .replace(/(\(dist[/|\\]\w*.js:)(\d*)(:)(\d*)(\))/g, (_match, openingBracketPathAndColon, _lineNumber, colon, _columnNumber, closingBracket) =>
                     openingBracketPathAndColon + 'irrelevant-line-number' + colon + 'irrelevant-column-number' + closingBracket)
@@ -585,11 +576,6 @@ function getNormalisedFileContent(file, location) {
                 .replace(/(TS18003: No inputs were found in config file ')([^']*?)([^\\/']+')/g, (_match, messageStart, _baseDir, fileNameAndQuote) =>
                     messageStart + fileNameAndQuote)
             : normaliseString(originalContent))
-            // Ignore 'at C:/source/ts-loader/dist/index.js:90:19' style row number / column number differences
-            .replace(/at (.*)(dist[/|\\]\w*.js:)(\d*)(:)(\d*)/g, (_match, _spaceAndStartOfPath, remainingPathAndColon, _lineNumber, colon, _columnNumber) =>
-                'at ' + remainingPathAndColon + 'irrelevant-line-number' + colon + 'irrelevant-column-number')
-            // strip C:/projects/ts-loader/.test/
-            .replace(/([a-zA-Z]:\/)?[\w|/]*\/(ts-(loader)?|workspace)\/\.test/ig, '')
             // Some diagnostics (TS5055, TS6059) embed a path relative to a
             // different reference point than most output - one that still
             // has ".test/<test name>/" in front of it - even though the
@@ -599,11 +585,7 @@ function getNormalisedFileContent(file, location) {
             // test name out of an unrelated, intentionally-preserved path
             // elsewhere in the output.
             .replaceAll("'/.test/" + testToRun + "/", "'")
-            .replace(/webpack:\/\/([a-zA-Z]:\/)?[\w|/|-]*\/comparison-tests\//ig, 'webpack://comparison-tests/')
-            .replace(/WEBPACK FOOTER\/n\/ ([a-zA-Z]:\/)?[\w|/|-]*\/comparison-tests\//ig, 'WEBPACK FOOTER/n/ /ts-loader/test/comparison-tests/')
-            .replace(/!\** ([a-zA-Z]:\/)?[\w|/|-]*\/comparison-tests\//ig, '!*** /ts-loader/test/comparison-tests/')
-            .replace(/\/ ([a-zA-Z]:\/)?[\w|/|-]*\/comparison-tests\//ig, '/ /ts-loader/test/comparison-tests/')
-            // with webpack 4 there are different numbers of *s on Windows and on Linux
+            // the rows of *s around a module's name in a bundle vary in length with the path
             .replace(/\*{10}\**/g, '**********');
     } catch (_e) {
         fileContent = '!!!' + filePath + ' doesn\'t exist!!!';
@@ -626,15 +608,11 @@ function withoutCheckoutPath(content) {
 function normaliseString(platformSpecificContent) {
     return platformSpecificContent
         .replace(/(?:\\[rn]|[\r\n]+)+/g, '\n') // https://stackoverflow.com/a/20023647/761388
-        .replace(/\/r\/n/g, '/n')
-        .replace(/\\r\\n/g, '\\n') // bundle.js output needs this; tsConfigNotReadable for instance
         // Convert '/' to '\' and back to '/' so slashes are treated the same
         // whether running / generated on windows or *nix
         .replaceAll('/', '\\')
         .replaceAll('\\', '/')
         .replaceAll('//', '/')
-        // replace C:/source/ts-loader/index.js or /home/travis/build/TypeStrong/ts-loader/index.js with ts-loader
-        .replace(/ \S+[/|\\](ts-(loader)?|workspace)[/|\\]index.js/g, 'ts-loader')
         // replace (C:/source/ts-loader/dist/index.js with (ts-loader)
         .replace(/\(\S+[/|\\](ts-(loader)?|workspace)[/|\\]dist[/|\\]index.js:\d*:\d*\)/g, '(ts-loader)');
 }

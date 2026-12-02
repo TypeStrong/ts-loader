@@ -88,6 +88,26 @@ A patch can also delete a file: an empty file named `<file>.__deleted__` (e.g. `
 
 By default the patches are built by the same compiler, watching, as rebuilds. With `"newCompilerPerPatch": true` in the test's `test.json`, each patch is built by a new compiler instead, as a new process would build it: nothing is kept from the build before but what webpack wrote to its persistent cache. See `persistentCacheErrors` for an example.
 
+## Expected output for transpileOnly
+
+Each test is run twice: normally, and with `transpileOnly: true`. The second run is compared with `expectedOutput-transpile` if the test has that folder, and with `expectedOutput` if it doesn't: a test only keeps a separate folder when the two outputs differ. `--save-output` looks after this, removing `expectedOutput-transpile` when it comes out the same as `expectedOutput`.
+
+Bundles are built with `devtool: false` unless the test's `webpack.config.js` sets a `devtool`, so `bundle.js` holds each module as code that can be read and diffed.
+
+## Per-test settings (`test.json`)
+
+A test can have a `test.json` file in its directory. All fields are optional:
+
+| Field | Meaning |
+| --- | --- |
+| `"skip": "<reason>"` | The test is skipped; see below. |
+| `"minWebpack": 5` | The test is skipped on older webpack; see below. |
+| `"transpileOnly": false` | The test isn't run with `transpileOnly`. Use it where that run can't do what the test checks, e.g. `transpileOnly` never watches files webpack doesn't bundle, so a patch to one triggers no rebuild. |
+| `"newCompilerPerPatch": true` | Each patch is built by a new compiler; see "Watch Specific Tests". |
+| `"linkLibsIntoNodeModules": true` | Before the build, the test's `lib` and `common` folders are linked into its `node_modules`. |
+| `"buildLibFirst": true` | Before the build, the project in the test's `lib` folder is compiled. |
+| `"sourceMapContentVaries": true` | Source maps are only checked to be valid JSON, as their content isn't the same on every run. |
+
 ## Skipped tests
 
 To skip a test, add a `test.json` file to its directory with the reason, which is printed when the test is skipped:
