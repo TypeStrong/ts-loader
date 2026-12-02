@@ -1,4 +1,4 @@
-import chalk, { type ChalkInstance } from 'chalk';
+import colors, { type ColorsInstance } from 'esm-colors';
 import { Exception } from './Exception.cjs';
 import { Messages } from './Messages.js';
 import { ProjectName } from './ProjectName.mjs';
@@ -31,8 +31,8 @@ export class Logger {
     /**
      * Gets a component for formatting messages.
      */
-    public get Chalk(): ChalkInstance {
-        return chalk;
+    public get Colors(): ColorsInstance {
+        return colors;
     }
 
     /**
@@ -42,6 +42,6 @@ export class Logger {
      * The message to log.
      */
     public Log(message: string) {
-        console.log(this.Chalk.whiteBright(message));
+        console.log(this.Colors.whiteBright(message));
     }
 }

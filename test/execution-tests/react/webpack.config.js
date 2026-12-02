@@ -2,14 +2,9 @@
 'use strict';
 
 var path = require('path');
-var webpack = require('webpack');
 
 module.exports = {
   mode: 'development',
-  entry: './src/main.tsx',
-  output: {
-    filename: 'bundle.js'
-  },
   module: {
     rules: [{
       test: /\.ts(x?)$/,

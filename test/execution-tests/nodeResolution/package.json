@@ -1,9 +1,0 @@
-{
-  "name": "basic",
-  "license": "MIT",
-  "version": "1.0.0",
-  "main": "index.js",
-  "dependencies": {
-    "a": "file:../../testPackages/a"
-  }
-}

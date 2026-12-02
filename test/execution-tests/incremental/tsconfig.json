@@ -4,6 +4,7 @@
 		"noErrorTruncation": true,
 		"incremental": true,
 		"outDir": "./dist",
+		"rootDir": ".",
 		"target": "es6",
 		"module": "es6",
 		"types": [

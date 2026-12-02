@@ -2,17 +2,9 @@
 "use strict";
 
 var path = require("path");
-var webpack = require("webpack");
 
 module.exports = {
   mode: 'development',
-  entry: "./app.ts",
-  
-  output: {
-    path: path.join(__dirname, "dist"),
-    filename: "[name].bundle.js",
-    chunkFilename: "[name].chunk.js"
-  },
 
   module: {
     rules: [
@@ -25,10 +17,6 @@ module.exports = {
 
   resolve: {
     extensions: [".ts", ".js"]
-  },
-
-  devServer: {
-      contentBase: "./dist"
   }
 };
 

@@ -1,3 +1,3 @@
-import { EventRank } from 'event-rank';
+import { EventRank } from 'event-ranker';
 
 export default EventRank;
