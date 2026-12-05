@@ -195,7 +195,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ });
 /* harmony import */ var _vue_shared__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! @vue/shared */ "../../node_modules/@vue/shared/dist/shared.esm-bundler.js");
 /**
-* @vue/compiler-core v3.5.46
+* @vue/compiler-core v3.5.47
 * (c) 2018-present Yuxi (Evan) You and Vue contributors
 * @license MIT
 **/
@@ -686,6 +686,7 @@ class Tokenizer {
     this.index = 0;
     this.baseState = 1;
     this.inRCDATA = false;
+    this.inVPre = false;
     this.currentSequence = void 0;
     this.newlines.length = 0;
     this.delimiterOpen = defaultDelimitersOpen;
@@ -2885,6 +2886,9 @@ function reset() {
   currentAttrValue = "";
   currentAttrStartIndex = -1;
   currentAttrEndIndex = -1;
+  inPre = 0;
+  inVPre = false;
+  currentVPreBoundary = null;
   stack.length = 0;
 }
 function baseParse(input, options) {
@@ -4880,14 +4884,10 @@ const transformElement = (node, context) => {
     let dynamicPropNames;
     let vnodeDirectives;
     let needsPatch = false;
-    let isBlockRequired = false;
+    let isBlockRequired = !isComponent && (tag === "svg" || tag === "foreignObject" || tag === "math");
     let shouldUseBlock = (
       // dynamic component may resolve to plain elements
-      isDynamicComponent || vnodeTag === TELEPORT || vnodeTag === SUSPENSE || !isComponent && // <svg> and <foreignObject> must be forced into blocks so that block
-      // updates inside get proper isSVG flag at runtime. (#639, #643)
-      // This is technically web-specific, but splitting the logic out of core
-      // leads to too much unnecessary complexity.
-      (tag === "svg" || tag === "foreignObject" || tag === "math")
+      isDynamicComponent || vnodeTag === TELEPORT || vnodeTag === SUSPENSE || isBlockRequired
     );
     if (props.length > 0) {
       const propsBuildResult = buildProps(
@@ -4901,7 +4901,9 @@ const transformElement = (node, context) => {
       patchFlag = propsBuildResult.patchFlag;
       dynamicPropNames = propsBuildResult.dynamicPropNames;
       needsPatch = propsBuildResult.needsPatch;
-      isBlockRequired = propsBuildResult.isBlockRequired;
+      if (propsBuildResult.isBlockRequired) {
+        isBlockRequired = true;
+      }
       const directives = propsBuildResult.directives;
       vnodeDirectives = directives && directives.length ? createArrayExpression(
         directives.map((dir) => buildDirectiveArgs(dir, context))
@@ -6256,7 +6258,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _vue_compiler_core__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! @vue/compiler-core */ "../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js");
 /* harmony import */ var _vue_shared__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! @vue/shared */ "../../node_modules/@vue/shared/dist/shared.esm-bundler.js");
 /**
-* @vue/compiler-dom v3.5.46
+* @vue/compiler-dom v3.5.47
 * (c) 2018-present Yuxi (Evan) You and Vue contributors
 * @license MIT
 **/
@@ -7012,7 +7014,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ });
 /* harmony import */ var _vue_shared__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! @vue/shared */ "../../node_modules/@vue/shared/dist/shared.esm-bundler.js");
 /**
-* @vue/reactivity v3.5.46
+* @vue/reactivity v3.5.47
 * (c) 2018-present Yuxi (Evan) You and Vue contributors
 * @license MIT
 **/
@@ -7799,16 +7801,17 @@ function shallowReadArray(arr) {
   track(arr = toRaw(arr), "iterate", ARRAY_ITERATE_KEY);
   return arr;
 }
-function toWrapped(target, item) {
+const toReadonlyReactive = (item) => toReadonly(toReactive(item));
+function getWrapper(target) {
   if (isReadonly(target)) {
-    return isReactive(target) ? toReadonly(toReactive(item)) : toReadonly(item);
+    return isReactive(target) ? toReadonlyReactive : toReadonly;
   }
-  return toReactive(item);
+  return toReactive;
 }
 const arrayInstrumentations = {
   __proto__: null,
   [Symbol.iterator]() {
-    return iterator(this, Symbol.iterator, (item) => toWrapped(this, item));
+    return iterator(this, Symbol.iterator, getWrapper(this));
   },
   concat(...args) {
     return reactiveReadArray(this).concat(
@@ -7816,8 +7819,9 @@ const arrayInstrumentations = {
     );
   },
   entries() {
+    const wrap = getWrapper(this);
     return iterator(this, "entries", (value) => {
-      value[1] = toWrapped(this, value[1]);
+      value[1] = wrap(value[1]);
       return value;
     });
   },
@@ -7830,7 +7834,7 @@ const arrayInstrumentations = {
       "filter",
       fn,
       thisArg,
-      (v) => v.map((item) => toWrapped(this, item)),
+      (v) => v.map(getWrapper(this)),
       arguments
     );
   },
@@ -7840,7 +7844,8 @@ const arrayInstrumentations = {
       "find",
       fn,
       thisArg,
-      (item) => toWrapped(this, item),
+      // only the found item is wrapped, so read the flags only then
+      (item) => getWrapper(this)(item),
       arguments
     );
   },
@@ -7853,7 +7858,8 @@ const arrayInstrumentations = {
       "findLast",
       fn,
       thisArg,
-      (item) => toWrapped(this, item),
+      // only the found item is wrapped, so read the flags only then
+      (item) => getWrapper(this)(item),
       arguments
     );
   },
@@ -7915,7 +7921,7 @@ const arrayInstrumentations = {
     return noTracking(this, "unshift", args);
   },
   values() {
-    return iterator(this, "values", (item) => toWrapped(this, item));
+    return iterator(this, "values", getWrapper(this));
   }
 };
 function iterator(self, method, wrapValue) {
@@ -7967,8 +7973,9 @@ function apply(self, method, fn, thisArg, wrappedRetFn, args) {
   let wrappedFn = fn;
   if (arr !== self) {
     if (needsWrap) {
+      const wrap = getWrapper(self);
       wrappedFn = function(item, index) {
-        return fn.call(this, toWrapped(self, item), index, self);
+        return fn.call(this, wrap(item), index, self);
       };
     } else if (fn.length > 2) {
       wrappedFn = function(item, index) {
@@ -7986,13 +7993,14 @@ function reduce(self, method, fn, args) {
   let wrapInitialAccumulator = false;
   if (arr !== self) {
     if (needsWrap) {
+      const wrap = getWrapper(self);
       wrapInitialAccumulator = args.length === 0;
       wrappedFn = function(acc, item, index) {
         if (wrapInitialAccumulator) {
           wrapInitialAccumulator = false;
-          acc = toWrapped(self, acc);
+          acc = wrap(acc);
         }
-        return fn.call(this, acc, toWrapped(self, item), index, self);
+        return fn.call(this, acc, wrap(item), index, self);
       };
     } else if (fn.length > 3) {
       wrappedFn = function(acc, item, index) {
@@ -8001,7 +8009,7 @@ function reduce(self, method, fn, args) {
     }
   }
   const result = arr[method](wrappedFn, ...args);
-  return wrapInitialAccumulator ? toWrapped(self, result) : result;
+  return wrapInitialAccumulator ? getWrapper(self)(result) : result;
 }
 function searchProxy(self, method, args) {
   const arr = toRaw(self);
@@ -8862,7 +8870,7 @@ function onWatcherCleanup(cleanupFn, failSilently = false, owner = activeWatcher
   }
 }
 function watch(source, cb, options = _vue_shared__WEBPACK_IMPORTED_MODULE_0__.EMPTY_OBJ) {
-  const { immediate, deep, once, scheduler, augmentJob, call } = options;
+  const { immediate, deep, once, scheduler, augmentJob, call, onStop } = options;
   const warnInvalidSource = (s) => {
     (options.onWarn || warn)(
       `Invalid watch source: `,
@@ -8931,7 +8939,7 @@ function watch(source, cb, options = _vue_shared__WEBPACK_IMPORTED_MODULE_0__.EM
   if (cb && deep) {
     const baseGetter = getter;
     const depth = deep === true ? Infinity : deep;
-    getter = () => traverse(baseGetter(), depth);
+    getter = () => traverse(baseGetter(), isMultiSource ? depth + 1 : depth);
   }
   const scope = getCurrentScope();
   const watchHandle = () => {
@@ -8940,9 +8948,11 @@ function watch(source, cb, options = _vue_shared__WEBPACK_IMPORTED_MODULE_0__.EM
       (0,_vue_shared__WEBPACK_IMPORTED_MODULE_0__.remove)(scope.effects, effect);
     }
   };
+  let onceCallbackInvoked = false;
   if (once && cb) {
     const _cb = cb;
     cb = (...args) => {
+      onceCallbackInvoked = true;
       try {
         return _cb(...args);
       } finally {
@@ -8952,7 +8962,7 @@ function watch(source, cb, options = _vue_shared__WEBPACK_IMPORTED_MODULE_0__.EM
   }
   let oldValue = isMultiSource ? new Array(source.length).fill(INITIAL_WATCHER_VALUE) : INITIAL_WATCHER_VALUE;
   const job = (immediateFirstRun) => {
-    if (!(effect.flags & 1) || !effect.dirty && !immediateFirstRun) {
+    if (onceCallbackInvoked || !(effect.flags & 1) || !effect.dirty && !immediateFirstRun) {
       return;
     }
     if (cb) {
@@ -9002,6 +9012,12 @@ function watch(source, cb, options = _vue_shared__WEBPACK_IMPORTED_MODULE_0__.EM
       cleanupMap.delete(effect);
     }
   };
+  if (onStop) {
+    effect.onStop = () => {
+      cleanup();
+      onStop();
+    };
+  }
   if (true) {
     effect.onTrack = options.onTrack;
     effect.onTrigger = options.onTrigger;
@@ -9035,8 +9051,17 @@ function traverse(value, depth = Infinity, seen) {
   if (isRef(value)) {
     traverse(value.value, depth, seen);
   } else if ((0,_vue_shared__WEBPACK_IMPORTED_MODULE_0__.isArray)(value)) {
-    for (let i = 0; i < value.length; i++) {
-      traverse(value[i], depth, seen);
+    if (isReactive(value) && !isReadonly(value) && !isShallow(value)) {
+      const raw = toRaw(value);
+      track(raw, "iterate", ARRAY_ITERATE_KEY);
+      for (let i = 0; i < raw.length; i++) {
+        const item = raw[i];
+        traverse(isRef(item) ? item : toReactive(item), depth, seen);
+      }
+    } else {
+      for (let i = 0; i < value.length; i++) {
+        traverse(value[i], depth, seen);
+      }
     }
   } else if ((0,_vue_shared__WEBPACK_IMPORTED_MODULE_0__.isSet)(value) || (0,_vue_shared__WEBPACK_IMPORTED_MODULE_0__.isMap)(value)) {
     value.forEach((v) => {
@@ -9046,8 +9071,9 @@ function traverse(value, depth = Infinity, seen) {
     for (const key in value) {
       traverse(value[key], depth, seen);
     }
-    for (const key of Object.getOwnPropertySymbols(value)) {
-      if (Object.prototype.propertyIsEnumerable.call(value, key)) {
+    const raw = toRaw(value);
+    for (const key of Object.getOwnPropertySymbols(raw)) {
+      if (Object.prototype.propertyIsEnumerable.call(raw, key)) {
         traverse(value[key], depth, seen);
       }
     }
@@ -9218,7 +9244,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _vue_reactivity__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! @vue/reactivity */ "../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js");
 /* harmony import */ var _vue_shared__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! @vue/shared */ "../../node_modules/@vue/shared/dist/shared.esm-bundler.js");
 /**
-* @vue/runtime-core v3.5.46
+* @vue/runtime-core v3.5.47
 * (c) 2018-present Yuxi (Evan) You and Vue contributors
 * @license MIT
 **/
@@ -10172,7 +10198,27 @@ function doWatch(source, cb, options = _vue_shared__WEBPACK_IMPORTED_MODULE_1__.
       return watchStopHandle;
     }
   }
-  const instance = currentInstance;
+  let instance = currentInstance;
+  let watcherJob;
+  if (instance && (0,_vue_reactivity__WEBPACK_IMPORTED_MODULE_0__.getCurrentScope)() !== instance.scope) {
+    if (instance.scope.active) {
+      const ownerScope = instance.scope.run(() => new _vue_reactivity__WEBPACK_IMPORTED_MODULE_0__.EffectScope());
+      ownerScope.run(
+        () => (0,_vue_reactivity__WEBPACK_IMPORTED_MODULE_0__.onScopeDispose)(
+          () => (
+            // deferred: the watchers this unmount stops still report to the owner
+            Promise.resolve().then(() => {
+              instance = null;
+              if (watcherJob) watcherJob.i = null;
+            })
+          )
+        )
+      );
+      baseWatchOptions.onStop = () => ownerScope.stop();
+    } else {
+      instance = null;
+    }
+  }
   baseWatchOptions.call = (fn, type, args) => callWithAsyncErrorHandling(fn, instance, type, args);
   let isPre = false;
   if (flush === "post") {
@@ -10191,6 +10237,7 @@ function doWatch(source, cb, options = _vue_shared__WEBPACK_IMPORTED_MODULE_1__.
     };
   }
   baseWatchOptions.augmentJob = (job) => {
+    watcherJob = job;
     if (cb) {
       job.flags |= 4;
     }
@@ -10560,17 +10607,20 @@ function hydrateTeleport(node, vnode, parentComponent, parentSuspense, slotScope
       } else {
         vnode.anchor = nextSibling(node);
         hydrateAnchor(target, targetNode);
-        if (!vnode.targetAnchor) {
+        const hasSSRAnchor = !!vnode.targetAnchor;
+        if (!hasSSRAnchor) {
           prepareAnchor(target, vnode, createText, insert);
         }
         hydrateChildren(
-          targetNode && nextSibling(targetNode),
+          // #15937 without SSR anchors, mount instead of hydrating unrelated nodes.
+          hasSSRAnchor ? targetNode && nextSibling(targetNode) : null,
           vnode,
           target,
           parentComponent,
           parentSuspense,
           slotScopeIds,
-          optimized
+          optimized,
+          vnode.targetAnchor
         );
       }
     }
@@ -10722,11 +10772,13 @@ const BaseTransitionImpl = {
               earlyRemove();
               el[leaveCbKey] = void 0;
               delete enterHooks.delayedLeave;
+              delete leavingHooks.delayLeave;
               oldInnerChild = void 0;
             };
             enterHooks.delayedLeave = () => {
               delayedLeave();
               delete enterHooks.delayedLeave;
+              delete leavingHooks.delayLeave;
               oldInnerChild = void 0;
             };
           };
@@ -11345,7 +11397,7 @@ function createHydrationFunctions(rendererInternals) {
           }
           return isFragmentStart ? nextSibling(nextNode) : nextNode;
         } else {
-          onMismatch();
+          nextNode = onMismatch();
         }
         break;
       case Fragment:
@@ -11561,15 +11613,19 @@ Server rendered element contains more child nodes than client vdom.`
     }
     return el.nextSibling;
   };
-  const hydrateChildren = (node, parentVNode, container, parentComponent, parentSuspense, slotScopeIds, optimized) => {
+  const hydrateChildren = (node, parentVNode, container, parentComponent, parentSuspense, slotScopeIds, optimized, anchor) => {
     optimized = optimized || !!parentVNode.dynamicChildren;
     const children = parentVNode.children;
     const l = children.length;
+    const isFragment = parentVNode.type === Fragment;
     let hasCheckedMismatch = false;
     for (let i = 0; i < l; i++) {
       const vnode = optimized ? children[i] : children[i] = normalizeVNode(children[i]);
       const isText = vnode.type === Text;
-      if (node) {
+      if (isFragment && node && isComment(node) && node.data === "]") {
+        anchor = node;
+      }
+      if (node && node !== anchor) {
         if (isText && !optimized) {
           if (i + 1 < l && normalizeVNode(children[i + 1]).type === Text) {
             insert(
@@ -11591,7 +11647,7 @@ Server rendered element contains more child nodes than client vdom.`
           optimized
         );
       } else if (isText && !vnode.children) {
-        insert(vnode.el = createText(""), container);
+        insert(vnode.el = createText(""), container, anchor);
       } else {
         if (!hasCheckedMismatch) {
           hasCheckedMismatch = true;
@@ -11609,7 +11665,7 @@ Server rendered element contains fewer child nodes than client vdom.`
           null,
           vnode,
           container,
-          null,
+          anchor,
           parentComponent,
           parentSuspense,
           getContainerType(container),
@@ -12310,7 +12366,7 @@ const KeepAliveImpl = {
       const cached = cache.get(key);
       if (cached && (!current || !isSameVNodeType(cached, current))) {
         unmount(cached);
-      } else if (current) {
+      } else if (current && (current.key == null ? current.type : current.key) === key) {
         resetShapeFlag(current);
         if (cached) resetShapeFlag(cached);
       }
@@ -16701,6 +16757,8 @@ function patchSuspense(n1, n2, container, anchor, parentComponent, namespace, sl
           optimized
         );
         suspense.resolve(true);
+        suspense.pendingId = suspenseId++;
+        suspense.deps = 0;
       } else {
         patch(
           null,
@@ -18269,7 +18327,7 @@ function isMemoSame(cached, memo) {
   return true;
 }
 
-const version = "3.5.46";
+const version = "3.5.47";
 const warn =  true ? warn$1 : 0;
 const ErrorTypeStrings = ErrorTypeStrings$1 ;
 const devtools =  true ? devtools$1 : 0;
@@ -18479,7 +18537,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _vue_runtime_core__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! @vue/runtime-core */ "../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js");
 /* harmony import */ var _vue_runtime_core__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! @vue/shared */ "../../node_modules/@vue/shared/dist/shared.esm-bundler.js");
 /**
-* @vue/runtime-dom v3.5.46
+* @vue/runtime-dom v3.5.47
 * (c) 2018-present Yuxi (Evan) You and Vue contributors
 * @license MIT
 **/
@@ -20526,8 +20584,14 @@ const keyNames = {
 const withKeys = (fn, modifiers) => {
   const cache = fn._withKeys || (fn._withKeys = {});
   const cacheKey = modifiers.join(".");
-  return cache[cacheKey] || (cache[cacheKey] = ((event) => {
+  const cached = cache[cacheKey];
+  if (cached) return cached;
+  const hasButtonModifier = modifiers.some((m) => m === "left" || m === "right");
+  return cache[cacheKey] = ((event) => {
     if (!("key" in event)) {
+      if (hasButtonModifier) {
+        return fn(event);
+      }
       return;
     }
     const eventKey = (0,_vue_runtime_core__WEBPACK_IMPORTED_MODULE_2__.hyphenate)(event.key);
@@ -20536,7 +20600,7 @@ const withKeys = (fn, modifiers) => {
     )) {
       return fn(event);
     }
-  }));
+  });
 };
 
 const rendererOptions = /* @__PURE__ */ (0,_vue_runtime_core__WEBPACK_IMPORTED_MODULE_2__.extend)({ patchProp }, nodeOps);
@@ -20754,7 +20818,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   toTypeString: () => (/* binding */ toTypeString)
 /* harmony export */ });
 /**
-* @vue/shared v3.5.46
+* @vue/shared v3.5.47
 * (c) 2018-present Yuxi (Evan) You and Vue contributors
 * @license MIT
 **/
@@ -21036,6 +21100,7 @@ function parseStringStyle(cssText) {
   });
   return ret;
 }
+const vendorPrefixRE = /^(?:webkit|moz|ms)-/;
 function stringifyStyle(styles) {
   if (!styles) return "";
   if (isString(styles)) return styles;
@@ -21043,7 +21108,10 @@ function stringifyStyle(styles) {
   for (const key in styles) {
     const value = styles[key];
     if (isString(value) || typeof value === "number") {
-      const normalizedKey = key.startsWith(`--`) ? key : hyphenate(key);
+      let normalizedKey = key.startsWith(`--`) ? key : hyphenate(key);
+      if (vendorPrefixRE.test(normalizedKey)) {
+        normalizedKey = `-${normalizedKey}`;
+      }
       ret += `${normalizedKey}:${value};`;
     }
   }
@@ -21093,7 +21161,7 @@ const isVoidTag = /* @__PURE__ */ makeMap(VOID_TAGS);
 const specialBooleanAttrs = `itemscope,allowfullscreen,disablepictureinpicture,disableremoteplayback,formnovalidate,ismap,nomodule,novalidate,playsinline,readonly`;
 const isSpecialBooleanAttr = /* @__PURE__ */ makeMap(specialBooleanAttrs);
 const isBooleanAttr = /* @__PURE__ */ makeMap(
-  specialBooleanAttrs + `,async,autofocus,autoplay,controls,default,defer,disabled,inert,loop,open,required,reversed,scoped,seamless,checked,muted,multiple,selected`
+  specialBooleanAttrs + `,async,autofocus,autoplay,controls,default,defer,disabled,inert,loop,open,required,reversed,scoped,seamless,checked,muted,multiple,selected,webkitdirectory`
 );
 function includeBooleanAttr(value) {
   return !!value || value === "";
@@ -21126,7 +21194,9 @@ function isRenderableAttrValue(value) {
     return false;
   }
   const type = typeof value;
-  return type === "string" || type === "number" || type === "boolean";
+  return type === "string" || type === "number" || type === "boolean" || // bigint stringifies the same way on both sides (`setAttribute`/property
+  // assignment on the client, `escapeHtml` during SSR)
+  type === "bigint";
 }
 
 const escapeRE = /["'&<>]/;
@@ -21374,7 +21444,7 @@ exports["default"] = (sfc, props) => {
 /***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 /**
-* vue v3.5.46
+* vue v3.5.47
 * (c) 2018-present Yuxi (Evan) You and Vue contributors
 * @license MIT
 **/

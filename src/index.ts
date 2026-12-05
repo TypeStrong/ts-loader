@@ -622,11 +622,9 @@ function appendSuffixIfMatch(
   filePath: string,
   suffix: string,
 ) {
-  if (patterns.length > 0) {
-    for (const regexp of patterns) {
-      if (filePath.match(regexp) !== null) {
-        return filePath + suffix;
-      }
+  for (const regexp of patterns) {
+    if (filePath.match(regexp) !== null) {
+      return filePath + suffix;
     }
   }
 
