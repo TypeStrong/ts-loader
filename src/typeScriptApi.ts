@@ -778,14 +778,16 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     // `require`. Whatever the error there, the fix is a newer Node.js.
     const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
     const version = getCompilerVersion(compilerPackage);
+    const upgradeAdvice =
+      version === undefined ? useTsLoader9 : getUpgradeAdvice(version);
     if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 12)) {
       // Said together, or the second is only learnt after fixing the first.
       const typeScriptHint =
         version === undefined
           ? ` It also needs TypeScript 7.1 or later, and "${compilerPackage}" could not be found.`
-          : isTypeScript71OrLater(version)
+          : upgradeAdvice === undefined
             ? ''
-            : ` It also needs TypeScript 7.1 or later; "${compilerPackage}" is version ${version}. For earlier versions of TypeScript, use ts-loader 9.`;
+            : ` It also needs TypeScript 7.1 or later; "${compilerPackage}" is version ${version}. ${upgradeAdvice}`;
       throw new Error(
         `ts-loader needs Node.js 22.12 or later; this is Node.js ${
           process.versions.node
@@ -794,17 +796,27 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     }
     // A new enough compiler failed to load for some other reason.
     throw new Error(
-      version !== undefined && isTypeScript71OrLater(version)
+      upgradeAdvice === undefined
         ? loadError
         : `ts-loader needs TypeScript 7.1 or later; "${compilerPackage}" ${
             version === undefined
               ? 'could not be loaded'
               : `is version ${version}`
-          }. For earlier versions of TypeScript, use ts-loader 9.${
-            EOL
-          }${loadError}`,
+          }. ${upgradeAdvice}${EOL}${loadError}`,
     );
   }
+}
+
+const useTsLoader9 = 'For earlier versions of TypeScript, use ts-loader 9.';
+
+/** What to do about a version ts-loader can't use; `undefined` if it can. */
+function getUpgradeAdvice(version: string): string | undefined {
+  // The 7.1 beta lacks exports that the release candidate added.
+  if (version.startsWith('7.1.0-')) {
+    return 'Install TypeScript 7.1.1-rc or later.';
+  }
+  const [major, minor] = version.split('.').map(Number);
+  return major > 7 || (major === 7 && minor >= 1) ? undefined : useTsLoader9;
 }
 
 /** `undefined` if it isn't installed, or its `exports` hide package.json. */
@@ -815,15 +827,6 @@ function getCompilerVersion(compilerPackage: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-function isTypeScript71OrLater(version: string): boolean {
-  const [major, minor] = version.split('.').map(Number);
-  return (
-    major > 7 ||
-    // The 7.1 beta lacks exports that the release candidate added.
-    (major === 7 && minor >= 1 && !version.startsWith('7.1.0-'))
-  );
 }
 
 type SnapshotChanges = Pick<
