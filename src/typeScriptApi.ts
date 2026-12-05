@@ -736,38 +736,28 @@ function computeDeclarationFilePath(
 
 function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
   let specifier = `${compilerPackage}/sync`;
+  const version = getCompilerVersion(compilerPackage);
 
   // Loaded here, not by a top-level import: on a Node.js or TypeScript that
   // can't load them, that would fail before the errors below could explain.
   try {
-    const syncModule = require(specifier) as Partial<TypeScriptApiModule>;
-    const { API } = syncModule;
-    if (typeof API !== 'function') {
-      throw new Error('it has no "API" export.');
+    // The 7.1 beta loads, so only this stops it.
+    if (version !== undefined && isTypeScript71Prerelease(version)) {
+      throw new Error('it lacks exports that TypeScript 7.1.1-rc added.');
     }
-    const { all, flattenDiagnosticMessage, sortAndDeduplicateDiagnostics } =
-      syncModule;
-    for (const [name, value] of Object.entries({
+    const {
+      API,
       all,
       flattenDiagnosticMessage,
       sortAndDeduplicateDiagnostics,
-    })) {
-      if (typeof value !== 'function') {
-        throw new Error(`it has no "${name}" export.`);
-      }
-    }
+    } = require(specifier) as TypeScriptApiModule;
     specifier = `${compilerPackage}/fs`;
-    const { createFileSystemLayer } = require(
-      specifier,
-    ) as Partial<TypeScriptApiModule>;
-    if (typeof createFileSystemLayer !== 'function') {
-      throw new Error('it has no "createFileSystemLayer" export.');
-    }
+    const { createFileSystemLayer } = require(specifier) as TypeScriptApiModule;
     return {
       API,
-      all: all!,
-      flattenDiagnosticMessage: flattenDiagnosticMessage!,
-      sortAndDeduplicateDiagnostics: sortAndDeduplicateDiagnostics!,
+      all,
+      flattenDiagnosticMessage,
+      sortAndDeduplicateDiagnostics,
       createFileSystemLayer,
     };
   } catch (error) {
@@ -777,7 +767,6 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     // `typescript/sync` is an ES module, which Node.js before 22.12 can't
     // `require`. Whatever the error there, the fix is a newer Node.js.
     const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
-    const version = getCompilerVersion(compilerPackage);
     const upgradeAdvice =
       version === undefined ? useTsLoader9 : getUpgradeAdvice(version);
     if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 12)) {
@@ -811,12 +800,16 @@ const useTsLoader9 = 'For earlier versions of TypeScript, use ts-loader 9.';
 
 /** What to do about a version ts-loader can't use; `undefined` if it can. */
 function getUpgradeAdvice(version: string): string | undefined {
-  // The 7.1 beta lacks exports that the release candidate added.
-  if (version.startsWith('7.1.0-')) {
+  if (isTypeScript71Prerelease(version)) {
     return 'Install TypeScript 7.1.1-rc or later.';
   }
   const [major, minor] = version.split('.').map(Number);
   return major > 7 || (major === 7 && minor >= 1) ? undefined : useTsLoader9;
+}
+
+/** The 7.1 beta and dev builds, which lack exports the release candidate added. */
+function isTypeScript71Prerelease(version: string): boolean {
+  return version.startsWith('7.1.0-');
 }
 
 /** `undefined` if it isn't installed, or its `exports` hide package.json. */
