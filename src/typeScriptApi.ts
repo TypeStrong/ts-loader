@@ -736,15 +736,10 @@ function computeDeclarationFilePath(
 
 function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
   let specifier = `${compilerPackage}/sync`;
-  const version = getCompilerVersion(compilerPackage);
 
   // Loaded here, not by a top-level import: on a Node.js or TypeScript that
   // can't load them, that would fail before the errors below could explain.
   try {
-    // The 7.1 beta loads, so only this stops it.
-    if (version !== undefined && isTypeScript71Prerelease(version)) {
-      throw new Error('it lacks exports that TypeScript 7.1.1-rc added.');
-    }
     const {
       API,
       all,
@@ -767,16 +762,15 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     // `typescript/sync` is an ES module, which Node.js before 22.12 can't
     // `require`. Whatever the error there, the fix is a newer Node.js.
     const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
-    const upgradeAdvice =
-      version === undefined ? useTsLoader9 : getUpgradeAdvice(version);
+    const version = getCompilerVersion(compilerPackage);
     if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 12)) {
       // Said together, or the second is only learnt after fixing the first.
       const typeScriptHint =
         version === undefined
           ? ` It also needs TypeScript 7.1 or later, and "${compilerPackage}" could not be found.`
-          : upgradeAdvice === undefined
+          : isTypeScript71OrLater(version)
             ? ''
-            : ` It also needs TypeScript 7.1 or later; "${compilerPackage}" is version ${version}. ${upgradeAdvice}`;
+            : ` It also needs TypeScript 7.1 or later; "${compilerPackage}" is version ${version}. For earlier versions of TypeScript, use ts-loader 9.`;
       throw new Error(
         `ts-loader needs Node.js 22.12 or later; this is Node.js ${
           process.versions.node
@@ -785,31 +779,17 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     }
     // A new enough compiler failed to load for some other reason.
     throw new Error(
-      upgradeAdvice === undefined
+      version !== undefined && isTypeScript71OrLater(version)
         ? loadError
         : `ts-loader needs TypeScript 7.1 or later; "${compilerPackage}" ${
             version === undefined
               ? 'could not be loaded'
               : `is version ${version}`
-          }. ${upgradeAdvice}${EOL}${loadError}`,
+          }. For earlier versions of TypeScript, use ts-loader 9.${
+            EOL
+          }${loadError}`,
     );
   }
-}
-
-const useTsLoader9 = 'For earlier versions of TypeScript, use ts-loader 9.';
-
-/** What to do about a version ts-loader can't use; `undefined` if it can. */
-function getUpgradeAdvice(version: string): string | undefined {
-  if (isTypeScript71Prerelease(version)) {
-    return 'Install TypeScript 7.1.1-rc or later.';
-  }
-  const [major, minor] = version.split('.').map(Number);
-  return major > 7 || (major === 7 && minor >= 1) ? undefined : useTsLoader9;
-}
-
-/** The 7.1 beta and dev builds, which lack exports the release candidate added. */
-function isTypeScript71Prerelease(version: string): boolean {
-  return version.startsWith('7.1.0-');
 }
 
 /** `undefined` if it isn't installed, or its `exports` hide package.json. */
@@ -820,6 +800,11 @@ function getCompilerVersion(compilerPackage: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function isTypeScript71OrLater(version: string): boolean {
+  const [major, minor] = version.split('.').map(Number);
+  return major > 7 || (major === 7 && minor >= 1);
 }
 
 type SnapshotChanges = Pick<
