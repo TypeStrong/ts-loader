@@ -8,23 +8,23 @@
 
 `ts-loader` lets webpack compile your TypeScript files. It type checks your code and reports TypeScript errors as part of your webpack build.
 
-This README covers **v10**, which is in beta. v10 uses TypeScript 7's native compiler API. If you are on TypeScript 6 or earlier, use v9 (`npm install ts-loader --save-dev`) and see the [v9 README](https://github.com/TypeStrong/ts-loader/tree/main#readme).
+This README covers **v10**, which is a release candidate. v10 uses TypeScript 7's native compiler API. If you are on TypeScript 6 or earlier, use v9 (`npm install ts-loader --save-dev`) and see the [v9 README](https://github.com/TypeStrong/ts-loader/tree/main#readme).
 
 ## Getting started
 
 ### 1. Install
 
 ```
-npm install --save-dev ts-loader@next typescript@beta webpack webpack-cli html-webpack-plugin
+npm install --save-dev ts-loader@next typescript@rc webpack webpack-cli html-webpack-plugin
 ```
 
 or
 
 ```
-pnpm add --save-dev ts-loader@next typescript@beta webpack webpack-cli html-webpack-plugin
+pnpm add --save-dev ts-loader@next typescript@rc webpack webpack-cli html-webpack-plugin
 ```
 
-`ts-loader` v10 needs TypeScript 7.1 or later. Until TypeScript 7.1 and `ts-loader` v10 have stable releases, install them from the `beta` and `next` tags as above.
+`ts-loader` v10 needs TypeScript 7.1 or later. Until TypeScript 7.1 and `ts-loader` v10 have stable releases, install them from the `rc` and `next` tags as above.
 
 ### 2. Configure webpack
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.0.0-rc.1
+
+- [Move to the TypeScript 7.1 release candidate and use its diagnostic helpers](https://github.com/TypeStrong/ts-loader/pull/1771) - thanks @johnnyreilly
+
+- The minimum supported TypeScript version is now 7.1.1-rc, the TypeScript 7.1 release candidate. The 7.1 beta is no longer supported: ts-loader now uses `flattenDiagnosticMessage` and `sortAndDeduplicateDiagnostics` from `typescript/sync`, which the beta does not have. With the beta installed, the build fails with an error that says to install TypeScript 7.1.1-rc or later.
+- The `typescript` peer dependency range is now `>=7.1.1-rc || >=7.2.0-0`. It was `>=7.1.0-beta`, which did not admit the release candidate or `typescript@next`.
+- A file's errors are reported in file order: by position, then by error code. Before, they came in the order TypeScript's API returns them, which puts syntax errors ahead of type errors.
+- Two errors at the same place with the same code and text are both reported if they differ in their elaboration or related information. Before, the second was dropped.
+
 ## 10.0.0-beta.2
 
 - [Keep type errors when webpack's persistent cache is used, and say which TypeScript version is needed](https://github.com/TypeStrong/ts-loader/pull/1731) - thanks @johnnyreilly
