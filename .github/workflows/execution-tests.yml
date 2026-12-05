@@ -16,7 +16,7 @@ jobs:
           - { name: macOS, runner: macos-latest }
           - { name: windows, runner: windows-latest }
         node: [26, 24, 22]
-        ts: [7.1.0-beta, next]
+        ts: [7.1.1-rc, next]
         webpack: [4, 5]
     runs-on: ${{ matrix.os.runner }}
     # A job takes 1 to 5 minutes; without this, one that hangs runs for 6 hours
@@ -35,7 +35,7 @@ jobs:
         with:
           windows-source-copy: false
           # One job of the twelve on Windows saves the cache they share
-          save-node-modules-cache: ${{ matrix.node == 26 && matrix.ts == '7.1.0-beta' && matrix.webpack == 5 }}
+          save-node-modules-cache: ${{ matrix.node == 26 && matrix.ts == '7.1.1-rc' && matrix.webpack == 5 }}
 
       # In one go, as each `npm install` works out the whole tree again
       - name: install typescript ${{ matrix.ts }}${{ matrix.webpack == 4 && ' and webpack 4' || '' }}

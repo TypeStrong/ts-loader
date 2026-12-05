@@ -199,6 +199,14 @@ function getTypeScriptInstance(
     pendingDeclarationFiles: new Map(),
   };
 
+  if (loaderOptions.projectReferences) {
+    loader.emitWarning(
+      new Error(
+        'The "projectReferences" option has no effect in ts-loader 10 and can be removed. Project references in tsconfig.json are followed without it, and referenced projects are not built to disk.',
+      ),
+    );
+  }
+
   loaderUtils.addConfigDependency(loader, configFilePath);
 
   // Fires once per build/rebuild: tells the next build's first compile what
@@ -477,11 +485,6 @@ function resolveConfigFilePath(requestDirPath: string, configFile: string) {
 /**
  * In the order the error below lists them. An object, so that the compiler
  * rejects it when an option is added to `LoaderOptions` and not here.
- *
- * `getCustomTransformers`, `projectReferences`, `resolveModuleName` and
- * `resolveTypeReferenceDirective` are accepted for backwards compatibility
- * but inert: the TypeScript 7 API is given none of them. See
- * test/execution-tests/inertLoaderOptions.
  */
 const validLoaderOptions = Object.keys({
   silent: true,
@@ -498,12 +501,9 @@ const validLoaderOptions = Object.keys({
   colors: true,
   appendTsSuffixTo: true,
   appendTsxSuffixTo: true,
-  getCustomTransformers: true,
   reportFiles: true,
   allowTsInNodeModules: true,
   projectReferences: true,
-  resolveModuleName: true,
-  resolveTypeReferenceDirective: true,
   useCaseSensitiveFileNames: true,
 } satisfies Record<keyof LoaderOptions, true>);
 
@@ -622,11 +622,9 @@ function appendSuffixIfMatch(
   filePath: string,
   suffix: string,
 ) {
-  if (patterns.length > 0) {
-    for (const regexp of patterns) {
-      if (filePath.match(regexp) !== null) {
-        return filePath + suffix;
-      }
+  for (const regexp of patterns) {
+    if (filePath.match(regexp) !== null) {
+      return filePath + suffix;
     }
   }
 

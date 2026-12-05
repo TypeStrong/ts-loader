@@ -56,6 +56,8 @@ import {
 interface TypeScriptApiModule {
   API: new (options?: APIOptions) => API;
   all: TypeScriptInstance['all'];
+  flattenDiagnosticMessage: TypeScriptInstance['flattenDiagnosticMessage'];
+  sortAndDeduplicateDiagnostics: TypeScriptInstance['sortAndDeduplicateDiagnostics'];
   createFileSystemLayer: CreateFileSystemLayer;
 }
 
@@ -76,6 +78,9 @@ export function createTypeScriptInstance(
   return {
     api,
     all: typeScriptApiModule.all,
+    flattenDiagnosticMessage: typeScriptApiModule.flattenDiagnosticMessage,
+    sortAndDeduplicateDiagnostics:
+      typeScriptApiModule.sortAndDeduplicateDiagnostics,
     createFileSystemLayer: typeScriptApiModule.createFileSystemLayer,
     resolvedFilePathCache,
     configFilePath: path.resolve(configFilePath),
@@ -735,21 +740,21 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
   // Loaded here, not by a top-level import: on a Node.js or TypeScript that
   // can't load them, that would fail before the errors below could explain.
   try {
-    const { API, all } = require(specifier) as Partial<TypeScriptApiModule>;
-    if (typeof API !== 'function') {
-      throw new Error('it has no "API" export.');
-    }
-    if (typeof all !== 'function') {
-      throw new Error('it has no "all" export.');
-    }
+    const {
+      API,
+      all,
+      flattenDiagnosticMessage,
+      sortAndDeduplicateDiagnostics,
+    } = require(specifier) as TypeScriptApiModule;
     specifier = `${compilerPackage}/fs`;
-    const { createFileSystemLayer } = require(
-      specifier,
-    ) as Partial<TypeScriptApiModule>;
-    if (typeof createFileSystemLayer !== 'function') {
-      throw new Error('it has no "createFileSystemLayer" export.');
-    }
-    return { API, all, createFileSystemLayer };
+    const { createFileSystemLayer } = require(specifier) as TypeScriptApiModule;
+    return {
+      API,
+      all,
+      flattenDiagnosticMessage,
+      sortAndDeduplicateDiagnostics,
+      createFileSystemLayer,
+    };
   } catch (error) {
     const loadError = `Could not load the TypeScript API from "${specifier}": ${
       error instanceof Error ? error.message : String(error)

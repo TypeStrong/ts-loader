@@ -3,8 +3,10 @@ import type {
   all,
   API,
   Diagnostic,
+  flattenDiagnosticMessage,
   ParsedCommandLine,
   Snapshot,
+  sortAndDeduplicateDiagnostics,
   SyntheticProjectId,
 } from 'typescript/sync';
 import type { createFileSystemLayer } from 'typescript/fs';
@@ -56,12 +58,8 @@ export interface LoaderOptions {
   colors: boolean;
   appendTsSuffixTo: (RegExp | string)[];
   appendTsxSuffixTo: (RegExp | string)[];
-  getCustomTransformers?:
-    string | ((program: unknown, getProgram: () => unknown) => unknown);
   allowTsInNodeModules: boolean;
   projectReferences?: boolean;
-  resolveModuleName?: (...args: unknown[]) => unknown;
-  resolveTypeReferenceDirective?: (...args: unknown[]) => unknown;
   useCaseSensitiveFileNames?: boolean;
 }
 
@@ -164,6 +162,8 @@ export interface TypeScriptInstance {
   api: API;
   /** The API's own: makes one request of several, for `api.batch`. */
   all: typeof all;
+  flattenDiagnosticMessage: typeof flattenDiagnosticMessage;
+  sortAndDeduplicateDiagnostics: typeof sortAndDeduplicateDiagnostics;
   createFileSystemLayer: CreateFileSystemLayer;
   resolvedFilePathCache: ResolvedFilePathCache;
   /** Real-cased, as given to the API - not a canonical key (see FilePath). */

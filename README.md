@@ -8,23 +8,23 @@
 
 `ts-loader` lets webpack compile your TypeScript files. It type checks your code and reports TypeScript errors as part of your webpack build.
 
-This README covers **v10**, which is in beta. v10 uses TypeScript 7's native compiler API. If you are on TypeScript 6 or earlier, use v9 (`npm install ts-loader --save-dev`) and see the [v9 README](https://github.com/TypeStrong/ts-loader/tree/main#readme).
+This README covers **v10**, which is a release candidate. v10 uses TypeScript 7's native compiler API. If you are on TypeScript 6 or earlier, use v9 (`npm install ts-loader --save-dev`) and see the [v9 README](https://github.com/TypeStrong/ts-loader/tree/main#readme).
 
 ## Getting started
 
 ### 1. Install
 
 ```
-npm install --save-dev ts-loader@next typescript@beta webpack webpack-cli html-webpack-plugin
+npm install --save-dev ts-loader@next typescript@rc webpack webpack-cli html-webpack-plugin
 ```
 
 or
 
 ```
-pnpm add --save-dev ts-loader@next typescript@beta webpack webpack-cli html-webpack-plugin
+pnpm add --save-dev ts-loader@next typescript@rc webpack webpack-cli html-webpack-plugin
 ```
 
-`ts-loader` v10 needs TypeScript 7.1 or later. Until TypeScript 7.1 and `ts-loader` v10 have stable releases, install them from the `beta` and `next` tags as above.
+`ts-loader` v10 needs TypeScript 7.1 or later. Until TypeScript 7.1 and `ts-loader` v10 have stable releases, install them from the `rc` and `next` tags as above.
 
 ### 2. Configure webpack
 
@@ -478,15 +478,16 @@ By default, `ts-loader` won't compile `.ts` files in `node_modules`. You shouldn
 
 See also: [microsoft/TypeScript#12358](https://github.com/Microsoft/TypeScript/issues/12358).
 
-### Options with no effect in v10
+### v9 options that v10 removes
 
-These v9 options are still accepted so existing configs keep working, but they currently do nothing:
+`ts-loader` v10 rejects these v9 options with an "unexpected loader option" error. A build that needs one of them should stay on v9.
 
-- **`resolveModuleName` and `resolveTypeReferenceDirective`** - custom module resolution functions (used for things like Yarn Plug'n'Play). TypeScript's native API can take custom resolvers ([microsoft/TypeScript#64299](https://github.com/microsoft/TypeScript/pull/64299)), but ts-loader doesn't pass these options on to it yet.
-- **`getCustomTransformers`** - custom TypeScript transformers. TypeScript's native API doesn't support custom transformers yet.
-- **`projectReferences`** - in v10, TypeScript's native API follows [project references](https://www.typescriptlang.org/docs/handbook/project-references.html) in your `tsconfig.json` without this option. v10 does not build referenced projects to disk the way `tsc --build` does. For v9 behaviour, see the [Project References Guide](REFERENCES.md).
+- **`getCustomTransformers`** - custom TypeScript transformers. TypeScript's native API doesn't support custom transformers.
+- **`resolveModuleName` and `resolveTypeReferenceDirective`** - custom module resolution functions (used for things like Yarn Plug'n'Play). TypeScript's native API can take custom resolvers ([microsoft/TypeScript#64299](https://github.com/microsoft/TypeScript/pull/64299)), but ts-loader doesn't pass any to it yet. [#1715](https://github.com/TypeStrong/ts-loader/pull/1715) is an experiment in bringing `resolveModuleName` back on that API, with a new signature. It will only land if there is a real need for it; if you have one, please say so on that pull request.
 
-If TypeScript's native API adds support for these features, the options will work again; if it never does, they will be removed.
+One v9 option is still accepted and has no effect:
+
+- **`projectReferences`** - in v10, TypeScript's native API follows [project references](https://www.typescriptlang.org/docs/handbook/project-references.html) in your `tsconfig.json` without this option, and setting it gives a warning. v10 does not build referenced projects to disk the way `tsc --build` does. For v9 behaviour, see the [Project References Guide](REFERENCES.md).
 
 ## Contributing
 
