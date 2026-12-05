@@ -9,11 +9,12 @@
 - A file's errors are reported in file order: by position, then by error code. Before, they came in the order TypeScript's API returns them, which puts syntax errors ahead of type errors.
 - Two errors at the same place with the same code and text are both reported if they differ in their elaboration or related information. Before, the second was dropped.
 
-Known limits of 10.0, unchanged from the betas. These v9 options are accepted and have no effect - see [Options with no effect in v10](README.md#options-with-no-effect-in-v10):
+- [Remove the `getCustomTransformers`, `resolveModuleName` and `resolveTypeReferenceDirective` options](https://github.com/TypeStrong/ts-loader/pull/1771) - thanks @johnnyreilly
 
-- `getCustomTransformers`: TypeScript's native API has no custom transformers.
-- `projectReferences`: project references in `tsconfig.json` are followed without it, but ts-loader does not build referenced projects to disk the way `tsc --build` does.
-- `resolveModuleName` and `resolveTypeReferenceDirective`: ts-loader does not pass custom resolvers to the native API.
+- **Breaking:** the `getCustomTransformers`, `resolveModuleName` and `resolveTypeReferenceDirective` loader options are removed. Setting one now fails the build with an "unexpected loader option" error. The betas accepted them and did nothing with them, so a build that relied on one succeeded with different output and no notice. TypeScript's native API has no custom transformers, and ts-loader passes it no custom resolvers; a build that needs either should stay on ts-loader 9.
+- Setting `projectReferences: true` now gives a warning that the option has no effect. Project references in `tsconfig.json` are followed without it, and ts-loader does not build referenced projects to disk the way `tsc --build` does.
+
+See [v9 options that v10 removes](README.md#v9-options-that-v10-removes).
 
 ## 10.0.0-beta.2
 

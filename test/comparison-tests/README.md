@@ -114,7 +114,7 @@ To skip a test, add a `test.json` file to its directory with the reason, which i
 
 ```json
 {
-  "skip": "the TypeScript 7 API does not yet support custom transformers (getCustomTransformers)"
+  "skip": "the TypeScript 7 API does not yet support the projectReferences option (building referenced projects)"
 }
 ```
 
