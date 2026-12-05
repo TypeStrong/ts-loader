@@ -15,16 +15,16 @@ This README covers **v10**, which is in beta. v10 uses TypeScript 7's native com
 ### 1. Install
 
 ```
-npm install --save-dev ts-loader@next typescript@beta webpack webpack-cli html-webpack-plugin
+npm install --save-dev ts-loader@next typescript@rc webpack webpack-cli html-webpack-plugin
 ```
 
 or
 
 ```
-pnpm add --save-dev ts-loader@next typescript@beta webpack webpack-cli html-webpack-plugin
+pnpm add --save-dev ts-loader@next typescript@rc webpack webpack-cli html-webpack-plugin
 ```
 
-`ts-loader` v10 needs TypeScript 7.1 or later. Until TypeScript 7.1 and `ts-loader` v10 have stable releases, install them from the `beta` and `next` tags as above.
+`ts-loader` v10 needs TypeScript 7.1 or later. Until TypeScript 7.1 and `ts-loader` v10 have stable releases, install them from the `rc` and `next` tags as above.
 
 ### 2. Configure webpack
 
