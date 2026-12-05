@@ -171,7 +171,8 @@ export function buildTypeScriptErrors(
   const { ignoreDiagnostics } = instance.loaderOptions;
   const { matchesReportFiles } = instance;
 
-  return dedupeDiagnostics(diagnostics)
+  return instance.typeScriptApiInstance
+    .sortAndDeduplicateDiagnostics(diagnostics)
     .filter(
       diagnostic =>
         !ignoreDiagnostics.includes(diagnostic.code) &&
@@ -261,7 +262,10 @@ function buildTypeScriptError(
     code: diagnostic.code,
     severity: (diagnosticCategoryNames[diagnostic.category] ??
       'error') as Severity,
-    content: flattenDiagnosticMessageText(diagnostic),
+    content: instance.typeScriptApiInstance.flattenDiagnosticMessage(
+      diagnostic,
+      EOL,
+    ),
     file: diagnosticFile,
     line: start === undefined ? 0 : start.line,
     character: start === undefined ? 0 : start.character,
@@ -459,44 +463,4 @@ function defaultErrorFormatter(error: ErrorInfo, colors: Colors) {
     EOL +
     messageColor(`      TS${error.code}: ${error.content}`)
   );
-}
-
-/**
- * The API keeps a message's elaboration in `messageChain`, not in `text`.
- * Same layout as classic's `flattenDiagnosticMessageText`.
- */
-function flattenDiagnosticMessageText(
-  diagnostic: Diagnostic,
-  indent = 0,
-): string {
-  let result =
-    indent === 0
-      ? diagnostic.text
-      : EOL + '  '.repeat(indent) + diagnostic.text;
-  for (const chained of diagnostic.messageChain ?? []) {
-    result += flattenDiagnosticMessageText(chained, indent + 1);
-  }
-  return result;
-}
-
-function dedupeDiagnostics(diagnostics: readonly Diagnostic[]) {
-  const seen = new Set<string>();
-
-  return diagnostics.filter(diagnostic => {
-    const key = [
-      diagnostic.fileName ?? '',
-      diagnostic.pos,
-      diagnostic.end,
-      diagnostic.code,
-      diagnostic.category,
-      diagnostic.text,
-    ].join(':');
-
-    if (seen.has(key)) {
-      return false;
-    }
-
-    seen.add(key);
-    return true;
-  });
 }

@@ -56,6 +56,8 @@ import {
 interface TypeScriptApiModule {
   API: new (options?: APIOptions) => API;
   all: TypeScriptInstance['all'];
+  flattenDiagnosticMessage: TypeScriptInstance['flattenDiagnosticMessage'];
+  sortAndDeduplicateDiagnostics: TypeScriptInstance['sortAndDeduplicateDiagnostics'];
   createFileSystemLayer: CreateFileSystemLayer;
 }
 
@@ -76,6 +78,9 @@ export function createTypeScriptInstance(
   return {
     api,
     all: typeScriptApiModule.all,
+    flattenDiagnosticMessage: typeScriptApiModule.flattenDiagnosticMessage,
+    sortAndDeduplicateDiagnostics:
+      typeScriptApiModule.sortAndDeduplicateDiagnostics,
     createFileSystemLayer: typeScriptApiModule.createFileSystemLayer,
     resolvedFilePathCache,
     configFilePath: path.resolve(configFilePath),
@@ -735,12 +740,21 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
   // Loaded here, not by a top-level import: on a Node.js or TypeScript that
   // can't load them, that would fail before the errors below could explain.
   try {
-    const { API, all } = require(specifier) as Partial<TypeScriptApiModule>;
+    const syncModule = require(specifier) as Partial<TypeScriptApiModule>;
+    const { API } = syncModule;
     if (typeof API !== 'function') {
       throw new Error('it has no "API" export.');
     }
-    if (typeof all !== 'function') {
-      throw new Error('it has no "all" export.');
+    const { all, flattenDiagnosticMessage, sortAndDeduplicateDiagnostics } =
+      syncModule;
+    for (const [name, value] of Object.entries({
+      all,
+      flattenDiagnosticMessage,
+      sortAndDeduplicateDiagnostics,
+    })) {
+      if (typeof value !== 'function') {
+        throw new Error(`it has no "${name}" export.`);
+      }
     }
     specifier = `${compilerPackage}/fs`;
     const { createFileSystemLayer } = require(
@@ -749,7 +763,13 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     if (typeof createFileSystemLayer !== 'function') {
       throw new Error('it has no "createFileSystemLayer" export.');
     }
-    return { API, all, createFileSystemLayer };
+    return {
+      API,
+      all: all!,
+      flattenDiagnosticMessage: flattenDiagnosticMessage!,
+      sortAndDeduplicateDiagnostics: sortAndDeduplicateDiagnostics!,
+      createFileSystemLayer,
+    };
   } catch (error) {
     const loadError = `Could not load the TypeScript API from "${specifier}": ${
       error instanceof Error ? error.message : String(error)
@@ -799,7 +819,11 @@ function getCompilerVersion(compilerPackage: string): string | undefined {
 
 function isTypeScript71OrLater(version: string): boolean {
   const [major, minor] = version.split('.').map(Number);
-  return major > 7 || (major === 7 && minor >= 1);
+  return (
+    major > 7 ||
+    // The 7.1 beta lacks exports that the release candidate added.
+    (major === 7 && minor >= 1 && !version.startsWith('7.1.0-'))
+  );
 }
 
 type SnapshotChanges = Pick<
