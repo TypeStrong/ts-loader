@@ -1,0 +1,8 @@
+{
+  "errors": [
+    {
+      "message": "is version 7.1.0-beta. Install TypeScript 7.1.1-rc or later.",
+      "file": "app.ts"
+    }
+  ]
+}

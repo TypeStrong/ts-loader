@@ -56,6 +56,8 @@ import {
 interface TypeScriptApiModule {
   API: new (options?: APIOptions) => API;
   all: TypeScriptInstance['all'];
+  flattenDiagnosticMessage: TypeScriptInstance['flattenDiagnosticMessage'];
+  sortAndDeduplicateDiagnostics: TypeScriptInstance['sortAndDeduplicateDiagnostics'];
   createFileSystemLayer: CreateFileSystemLayer;
 }
 
@@ -76,6 +78,9 @@ export function createTypeScriptInstance(
   return {
     api,
     all: typeScriptApiModule.all,
+    flattenDiagnosticMessage: typeScriptApiModule.flattenDiagnosticMessage,
+    sortAndDeduplicateDiagnostics:
+      typeScriptApiModule.sortAndDeduplicateDiagnostics,
     createFileSystemLayer: typeScriptApiModule.createFileSystemLayer,
     resolvedFilePathCache,
     configFilePath: path.resolve(configFilePath),
@@ -735,12 +740,21 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
   // Loaded here, not by a top-level import: on a Node.js or TypeScript that
   // can't load them, that would fail before the errors below could explain.
   try {
-    const { API, all } = require(specifier) as Partial<TypeScriptApiModule>;
+    const syncModule = require(specifier) as Partial<TypeScriptApiModule>;
+    const { API } = syncModule;
     if (typeof API !== 'function') {
       throw new Error('it has no "API" export.');
     }
-    if (typeof all !== 'function') {
-      throw new Error('it has no "all" export.');
+    const { all, flattenDiagnosticMessage, sortAndDeduplicateDiagnostics } =
+      syncModule;
+    for (const [name, value] of Object.entries({
+      all,
+      flattenDiagnosticMessage,
+      sortAndDeduplicateDiagnostics,
+    })) {
+      if (typeof value !== 'function') {
+        throw new Error(`it has no "${name}" export.`);
+      }
     }
     specifier = `${compilerPackage}/fs`;
     const { createFileSystemLayer } = require(
@@ -749,7 +763,13 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     if (typeof createFileSystemLayer !== 'function') {
       throw new Error('it has no "createFileSystemLayer" export.');
     }
-    return { API, all, createFileSystemLayer };
+    return {
+      API,
+      all: all!,
+      flattenDiagnosticMessage: flattenDiagnosticMessage!,
+      sortAndDeduplicateDiagnostics: sortAndDeduplicateDiagnostics!,
+      createFileSystemLayer,
+    };
   } catch (error) {
     const loadError = `Could not load the TypeScript API from "${specifier}": ${
       error instanceof Error ? error.message : String(error)
@@ -758,14 +778,16 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     // `require`. Whatever the error there, the fix is a newer Node.js.
     const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
     const version = getCompilerVersion(compilerPackage);
+    const upgradeAdvice =
+      version === undefined ? useTsLoader9 : getUpgradeAdvice(version);
     if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 12)) {
       // Said together, or the second is only learnt after fixing the first.
       const typeScriptHint =
         version === undefined
           ? ` It also needs TypeScript 7.1 or later, and "${compilerPackage}" could not be found.`
-          : isTypeScript71OrLater(version)
+          : upgradeAdvice === undefined
             ? ''
-            : ` It also needs TypeScript 7.1 or later; "${compilerPackage}" is version ${version}. For earlier versions of TypeScript, use ts-loader 9.`;
+            : ` It also needs TypeScript 7.1 or later; "${compilerPackage}" is version ${version}. ${upgradeAdvice}`;
       throw new Error(
         `ts-loader needs Node.js 22.12 or later; this is Node.js ${
           process.versions.node
@@ -774,17 +796,27 @@ function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
     }
     // A new enough compiler failed to load for some other reason.
     throw new Error(
-      version !== undefined && isTypeScript71OrLater(version)
+      upgradeAdvice === undefined
         ? loadError
         : `ts-loader needs TypeScript 7.1 or later; "${compilerPackage}" ${
             version === undefined
               ? 'could not be loaded'
               : `is version ${version}`
-          }. For earlier versions of TypeScript, use ts-loader 9.${
-            EOL
-          }${loadError}`,
+          }. ${upgradeAdvice}${EOL}${loadError}`,
     );
   }
+}
+
+const useTsLoader9 = 'For earlier versions of TypeScript, use ts-loader 9.';
+
+/** What to do about a version ts-loader can't use; `undefined` if it can. */
+function getUpgradeAdvice(version: string): string | undefined {
+  // The 7.1 beta lacks exports that the release candidate added.
+  if (version.startsWith('7.1.0-')) {
+    return 'Install TypeScript 7.1.1-rc or later.';
+  }
+  const [major, minor] = version.split('.').map(Number);
+  return major > 7 || (major === 7 && minor >= 1) ? undefined : useTsLoader9;
 }
 
 /** `undefined` if it isn't installed, or its `exports` hide package.json. */
@@ -795,11 +827,6 @@ function getCompilerVersion(compilerPackage: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-function isTypeScript71OrLater(version: string): boolean {
-  const [major, minor] = version.split('.').map(Number);
-  return major > 7 || (major === 7 && minor >= 1);
 }
 
 type SnapshotChanges = Pick<

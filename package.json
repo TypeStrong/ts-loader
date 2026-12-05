@@ -74,14 +74,14 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tslib": "^2.9.1",
-    "typescript": "^7.1.0-beta",
+    "typescript": "^7.1.1-rc",
     "vue": "3.5.46",
     "vue-loader": "^17.4.2",
     "webpack": "^5.74.0"
   },
   "peerDependencies": {
     "loader-utils": "*",
-    "typescript": ">=7.1.0-beta",
+    "typescript": ">=7.1.1-rc || >=7.2.0-0",
     "webpack": "^4.0.0 || ^5.0.0"
   },
   "peerDependenciesMeta": {
