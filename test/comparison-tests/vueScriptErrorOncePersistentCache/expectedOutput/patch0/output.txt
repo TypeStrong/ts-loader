@@ -1,7 +1,7 @@
-asset bundle.js 5.02 KiB [emitted] (name: main)
-cached modules 341 bytes [cached] 3 modules
+asset bundle.js 5.4 KiB [emitted] (name: main)
+cached modules 467 bytes [cached] 4 modules
 runtime modules 670 bytes 3 modules
-./other.ts 132 bytes [built] [code generated]
+./other.js 32 bytes [built] [code generated]
 
 ERROR in ./component.vue?vue&type=script&lang=ts (../../index.js??ruleSet[1].rules[2]!./block-loader.js!./component.vue?vue&type=script&lang=ts) 3:6-10
 [90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mcomponent.vue.ts(3,7)[39m[22m
@@ -10,4 +10,12 @@ ts-loader-default_c2d89ce7f76746a5
  @ ./component.vue?vue&type=script&lang=ts 1:0-124 1:0-124
  @ ./component.vue 1:0-61 2:15-21
 
-webpack compiled with 1 error
+ERROR in ./component.vue?vue&type=script&lang=ts (../../index.js??ruleSet[1].rules[2]!./block-loader.js!./component.vue?vue&type=script&lang=ts)
+Module Error (from ./block-loader.js):
+lint: an error from another loader
+Error: lint: an error from another loader
+    at module.exports (block-loader.js:5:20)
+ @ ./component.vue?vue&type=script&lang=ts 1:0-124 1:0-124
+ @ ./component.vue 1:0-61 2:15-21
+
+webpack compiled with 2 errors

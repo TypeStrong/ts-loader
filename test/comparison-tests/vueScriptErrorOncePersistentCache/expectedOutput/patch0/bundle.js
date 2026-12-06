@@ -1,5 +1,4 @@
 /******/ (() => { // webpackBootstrap
-/******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
 /***/ "../../index.js??ruleSet[1].rules[2]!./block-loader.js!./component.vue?vue&type=script&lang=ts":
@@ -8,10 +7,29 @@
   \*****************************************************************************************************/
 /***/ ((__unused_webpack_module, exports) => {
 
+"use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 const name = 'component';
 exports["default"] = { name };
+
+
+/***/ }),
+
+/***/ "./component.vue":
+/*!***********************!*\
+  !*** ./component.vue ***!
+  \***********************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__)
+/* harmony export */ });
+/* harmony import */ var _component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./component.vue?vue&type=script&lang=ts */ "./component.vue?vue&type=script&lang=ts");
+
+/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (_component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"]);
 
 
 /***/ }),
@@ -22,12 +40,39 @@ exports["default"] = { name };
   \***********************************************/
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
+"use strict";
 __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   "default": () => (/* reexport safe */ _index_js_ruleSet_1_rules_2_block_loader_js_component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"])
 /* harmony export */ });
 /* harmony import */ var _index_js_ruleSet_1_rules_2_block_loader_js_component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! -!./../../index.js??ruleSet[1].rules[2]!./block-loader.js!./component.vue?vue&type=script&lang=ts */ "../../index.js??ruleSet[1].rules[2]!./block-loader.js!./component.vue?vue&type=script&lang=ts");
 
+
+
+/***/ }),
+
+/***/ "./other.js":
+/*!******************!*\
+  !*** ./other.js ***!
+  \******************/
+/***/ ((module) => {
+
+module.exports = 'other again';
+
+
+/***/ }),
+
+/***/ "./other.ts":
+/*!******************!*\
+  !*** ./other.ts ***!
+  \******************/
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.other = void 0;
+exports.other = 'other';
 
 
 /***/ })
@@ -88,35 +133,13 @@ __webpack_require__.r(__webpack_exports__);
 /******/ 	})();
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
-// This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
-(() => {
-var __webpack_exports__ = {};
-/*!***********************!*\
-  !*** ./component.vue ***!
-  \***********************/
-__webpack_require__.r(__webpack_exports__);
-/* harmony export */ __webpack_require__.d(__webpack_exports__, {
-/* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__)
-/* harmony export */ });
-/* harmony import */ var _component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./component.vue?vue&type=script&lang=ts */ "./component.vue?vue&type=script&lang=ts");
-
-/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (_component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"]);
-
-})();
-
-// This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
-(() => {
-var exports = __webpack_exports__;
-/*!******************!*\
-  !*** ./other.ts ***!
-  \******************/
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.other = void 0;
-exports.other = 'other again';
-
-})();
-
+/******/ 	
+/******/ 	// startup
+/******/ 	// Load entry module and return exports
+/******/ 	__webpack_require__("./component.vue");
+/******/ 	__webpack_require__("./other.ts");
+/******/ 	// This entry module is referenced by other modules so it can't be inlined
+/******/ 	var __webpack_exports__ = __webpack_require__("./other.js");
+/******/ 	
 /******/ })()
 ;
