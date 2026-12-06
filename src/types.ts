@@ -156,6 +156,31 @@ export interface FileLayer {
    * and the query if it has one, as a Vue block does.
    */
   resource: string;
+  /**
+   * Set until the file is next compiled, if no loader call gave it and its
+   * name is one ts-loader made up: its errors are those stored with its
+   * module, unless a change reaches it - see restoreCachedFileLayers.
+   */
+  keepsStoredErrors?: boolean;
+}
+
+/**
+ * What a loader call gave TypeScript of a file, as kept with the file's
+ * module - see restoreCachedFileLayers.
+ */
+export interface CachedFileLayer {
+  /** webpack's name for the file, with any suffix ts-loader added. */
+  fileName: string;
+  resourcePath: string;
+  /** See getVueBlockName. */
+  blockName: string | undefined;
+  contents: string;
+  /**
+   * The project files it imported when it was compiled. `undefined` if an
+   * import was not found: the recheck then looks again - see
+   * forgetImportsNewFilesMaySatisfy.
+   */
+  directImports: readonly string[] | undefined;
 }
 
 export interface TypeScriptInstance {
