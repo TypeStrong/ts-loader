@@ -1,17 +1,9 @@
-const crypto = require('crypto');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
 const typescript = require('typescript/sync');
 
-function getProgram(tsconfigPath, optionsToExtend) {
-    const configFilePath =
-        optionsToExtend && Object.keys(optionsToExtend).length > 0
-            ? createExtendedConfigFile(tsconfigPath, optionsToExtend)
-            : tsconfigPath;
+function getProgram(tsconfigPath) {
     const api = new typescript.API();
-    const snapshot = api.createSnapshot({ openProjects: [configFilePath] });
-    const project = snapshot.getConfiguredProject(configFilePath);
+    const snapshot = api.createSnapshot({ openProjects: [tsconfigPath] });
+    const project = snapshot.getConfiguredProject(tsconfigPath);
     if (!project) {
         throw new Error("Error building project");
     }
@@ -46,42 +38,8 @@ function formatDiagnostic(program, diagnostic) {
         }: TS${diagnostic.code}: ${diagnostic.text}\n`;
 }
 
-const newLineKind = {
-    LineFeed: 2,
-};
-
-function createExtendedConfigFile(tsconfigPath, compilerOptions) {
-    const configDirectory = path.join(os.tmpdir(), 'ts-loader-ts7-configs');
-    fs.mkdirSync(configDirectory, { recursive: true });
-
-    const fileHash = crypto
-        .createHash('sha1')
-        .update(JSON.stringify({ tsconfigPath, compilerOptions }))
-        .digest('hex')
-        .slice(0, 12);
-    const configFilePath = path.join(
-        configDirectory,
-        `${path.basename(tsconfigPath, '.json')}.${fileHash}.json`
-    );
-
-    fs.writeFileSync(
-        configFilePath,
-        JSON.stringify(
-            {
-                extends: tsconfigPath,
-                compilerOptions,
-            },
-            undefined,
-            2
-        )
-    );
-
-    return configFilePath;
-}
-
 module.exports = {
     getProgram, 
     formatDiagnostic,
     getPreEmitDiagnostics,
-    newLineKind,
 };
