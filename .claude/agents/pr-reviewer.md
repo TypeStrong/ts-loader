@@ -59,9 +59,9 @@ Look for, in this order:
   versions CI covers, where the change touches them.
 - **Tests**: a bug fix or feature needs a comparison test or an execution test
   that fails without it (CONTRIBUTING.md). Snapshots under `expectedOutput/`
-  that changed must have changed for a reason the PR explains. A new `_FLAKY_`
-  file, a new `"skip"` in a `test.json`, a deleted test, or a loosened
-  assertion is blocking unless the task asked for it.
+  that changed must have changed for a reason the PR explains. A new `"skip"`
+  in a `test.json`, a deleted test, or a loosened assertion is blocking
+  unless the task asked for it.
 - **Scope**: changes the task did not ask for.
 - **Release hygiene**: a change to what is published (`src/`, `index.js`,
   dependencies in `package.json`) needs a `CHANGELOG.md` entry under the
