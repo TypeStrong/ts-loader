@@ -1,0 +1,10 @@
+{
+	"compilerOptions": {
+		"module": "commonjs",
+		"declaration": true,
+		"declarationDir": "types"
+	},
+	"include": [
+		"*.ts"
+	]
+}

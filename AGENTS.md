@@ -6,20 +6,36 @@ ts-loader is a TypeScript loader for webpack, enabling webpack to compile `.ts` 
 
 Use `npm` (not yarn or pnpm).
 
+## Style
+
+Prefer function declarations for named functions, especially reusable helpers. Use `function name(...) {}` instead of `const name = (...) => {}` when the function needs a name, as this is generally preferred for readability and consistency.
+
+Prefer `interface` over `type` for object shapes when possible, as interfaces have better performance and tooling support in TypeScript.
+
+## Comments
+
+Keep comments in `src/` sparse: only the non-obvious _why_ (a Windows-only path quirk, an undocumented API behavior, a deliberate divergence from classic ts-loader's output) earns one, and it should be as short as it can be while still saying that. Don't add a comment that restates what a well-named identifier or the code's own shape already makes clear. Before trimming or removing an existing comment, weigh what it would cost to rediscover - some encode a hard-won finding (a repro script, a real Windows CI failure) that isn't obvious from the code alone; when in doubt, shorten rather than delete. `src/typeScriptApi.ts` is the densest file by necessity (most of ts-loader's TypeScript-API-specific behavior lives there); see "Testing on Windows CI" below for its most common recurring gotcha.
+
 ## Key commands
 
-Note: test scripts clean test directories first using `git clean -xfd`.
+Note: the test scripts don't clean anything first. The comparison tests only write to `.test/`, and the execution tests to a temporary folder (plus `node_modules` in the `pnpm` test). `npm run clean` removes git-ignored files from both test directories.
 
 ```bash
-npm run build            # compile src/ → dist/ (tsc --project "./src")
-npm run lint             # type-check + ESLint (no separate typecheck script)
-npm test                 # full test suite (comparison + execution tests)
-npm run comparison-tests # fast subset: compare webpack output against snapshots
-npm run execution-tests  # run compiled code via Karma/Jasmine
-npm run benchmark        # compare this build's compile speed against another ts-loader checkout
+npm run build                  # compile src/ → dist/ (tsc --project "./src")
+npm run lint                   # type-check src/ + oxlint
+npm run check:comparison-tests # type-check the comparison test harness scripts
+npm run check:execution-tests  # type-check the execution test harness scripts (and test/run-tests.js)
+npm run check:benchmark-tests  # type-check the benchmark scripts
+npm test                       # full test suite (comparison + execution tests)
+npm run comparison-tests       # fast subset: compare webpack output against snapshots
+npm run execution-tests        # build each test's specs for Node and run them with Jasmine
+npm run benchmark              # compare this build's compile speed against another ts-loader checkout
 ```
 
+The lint workflow runs `npm run lint` and all three `check:` scripts.
+
 To run a single test:
+
 ```bash
 npm run comparison-tests -- --single-test <testName>
 npm run execution-tests  -- --single-test <testName> --watch
@@ -33,11 +49,18 @@ Full docs: [`test/comparison-tests/README.md`](test/comparison-tests/README.md)
 
 **Watch-mode tests** apply a series of patches (`patch0/`, `patch1/`, …) after the initial build, re-compiling and re-comparing after each one.
 
-**Flaky tests**: place an empty `_FLAKY_` file in the test directory to allow occasional failures without blocking the build.
+**Per-test settings** live in the test's `test.json` (never in the harness by test name): `skip`, `minWebpack`, `transpileOnly: false`, `newCompilerPerPatch`, and a few others listed in the README.
+
+**transpileOnly snapshots**: a test only has an `expectedOutput-transpile` folder if that output differs from `expectedOutput`; `--save-output` removes it when they are the same.
+
+**Skipped tests**: a `test.json` in the test directory with `"skip": "<reason>"` skips it (the same rules as the execution tests, from `test/testConfig.js`).
+
+**Running**: tests run several at a time, each in its own process; only a failing test's output is printed, with a diff against the snapshot. A failing test is retried alone (3 attempts in all) and listed in the summary if it only passed on a retry. In CI a failed run uploads every test's `actualOutput` as an artifact (`comparison-tests-actual-output-<os>`).
 
 ```bash
 npm run comparison-tests                                       # all tests
 npm run comparison-tests -- --single-test <name>               # one test
+npm run comparison-tests -- --concurrency <n>                  # n tests at a time (default: one per CPU core)
 npm run comparison-tests -- --save-output                      # regenerate all snapshots
 npm run comparison-tests -- --save-output --single-test <name> # regenerate one snapshot
 ```
@@ -48,11 +71,11 @@ npm run comparison-tests -- --save-output --single-test <name> # regenerate one 
 
 `.github/workflows/test-probe.yml` (registered on `main`, so dispatchable against any branch/ref) runs just the comparison tests via `workflow_dispatch` on Ubuntu, macOS, and/or Windows — much faster than the full CI run from `ci.yml` (which also runs the full Node/TS/webpack execution-test matrix). Use it to iterate on a failing test, or an OS-specific failure, without asking a human to relay CI output.
 
-Three separate jobs (`probe_ubuntu`/`probe_macos`/`probe_windows`), each gated by the `os` input — defaults to `all`; pass `ubuntu-latest`, `macos-latest`, or `windows-latest` to run just one. All three share their install/build steps (including, on Windows, copying the checkout to `C:\source\ts-loader` so the comparison tests' path normalisation sees a consistent location) via the composite action `.github/actions/build-ts-loader/action.yml`, which every workflow that builds ts-loader uses (`comparison-tests.yml`, `execution-tests.yml`, `lint.yml`, `benchmark.yml`, `release.yml`) — edit that action, not each workflow, if the build steps themselves need to change.
+It calls `comparison-tests.yml`, the same reusable workflow `ci.yml` runs: one job with an OS matrix, narrowed by the `os` input — defaults to `all`; pass `ubuntu-latest`, `macos-latest`, or `windows-latest` to run just one. Its install/build steps (including, on Windows, copying the checkout to `C:\source\ts-loader` so the comparison tests' path normalisation sees a consistent location) come from the composite action `.github/actions/build-ts-loader/action.yml`, which every workflow that builds ts-loader uses (`comparison-tests.yml`, `execution-tests.yml`, `lint.yml`, `benchmark.yml`, `release.yml`) — edit that action, not each workflow, if the build steps themselves need to change. The execution tests pass it `windows-source-copy: false`, as they don't depend on the checkout's path. On Windows the action also caches `node_modules` itself (keyed on `package-lock.json`), as `npm ci` there takes over a minute even with npm's cache; a job only saves that cache if it passes `save-node-modules-cache: true`, which one job per cache does, so that jobs running together don't all try to save it.
 
 Requires `gh` CLI authenticated with the `workflow` scope (`gh auth login`, then `gh auth refresh -s workflow` if `gh auth status` doesn't already list `workflow` — both scopes need a human to complete the browser device-flow prompt, they can't be scripted).
 
-````bash
+```bash
 # trigger — omit single_test/match_test to run the full comparison-test suite;
 # omit os (or pass os=all) to run on every platform
 gh workflow run test-probe.yml --repo TypeStrong/ts-loader \
@@ -68,31 +91,48 @@ gh run watch <run-id> --repo TypeStrong/ts-loader --exit-status   # blocks until
 gh run view <run-id> --repo TypeStrong/ts-loader --json status,conclusion
 
 gh run view <run-id> --repo TypeStrong/ts-loader --log-failed    # full failure log text
-````
+```
 
 ## Execution tests (`test/execution-tests/`)
 
-Each sub-directory is a mini webpack project with a Karma/Jasmine test suite. The harness compiles the project and **runs the compiled code** — useful for asserting correct runtime behaviour. These are matrix-tested in CI across multiple Node and TypeScript versions (see `.github/workflows/execution-tests.yml` for the current matrix).
+Each sub-directory is a mini webpack project with a Jasmine test suite. The harness builds the project's spec files (`*.tests.ts`, `*.tests.tsx`, `*.tests.js`) for Node and **runs the compiled code** with Jasmine — useful for asserting correct runtime behaviour. These are matrix-tested in CI across multiple Node and TypeScript versions (see `.github/workflows/execution-tests.yml` for the current matrix).
 
 Full docs: [`test/execution-tests/README.md`](test/execution-tests/README.md)
 
-Tests prefixed with a TypeScript version (e.g. `2.0.3_es2016`) are skipped when the installed TypeScript is older than that prefix.
+**Running**: suites run several at a time, each in its own process; only a failing suite's output is printed. A test with specs is two suites: as it is, and with `transpileOnly` on (`<name> (transpileOnly)`). A test's `webpack.config.js` only supplies `mode`, `module`, `resolve` and `resolveLoader`; it needs no `entry` or `output`.
+
+A test's `test.json` sets when it runs (see `test/testConfig.js`, shared with the comparison tests): `"minWebpack": 5` skips it on older webpack, and `"skip": "<reason>"` always skips it.
+
+**Tests of errors**: a test with an `expectedErrors.json` (and no spec files) passes if its build, with its own `webpack.config.js`, reports exactly the errors listed there. Each is given by TypeScript error code, file, line and column, or by text its message contains (for ts-loader's and webpack's own errors), not by webpack's printed output, so the same file holds for every webpack and TypeScript version in the matrix. `"transpileOnly": { "errors": [...] }` lists what that mode reports when it differs. A failing test prints the build's errors in the file's own form, to copy from. Use the comparison tests for how an error is formatted, or for watch mode.
+
+**Dependencies**: the packages the tests use (`jasmine`, `@types/jasmine`, Babel 7, `babel-loader` 8, `react`, `react-dom`, `tslib`) are devDependencies in the root `package.json`; a test has no `package.json` and nothing is installed at test time. A test that needs a package in its own `node_modules` has a small stand-in package there, tracked in git (`git add -f`). The exception is the `pnpm` test: `pnpm install` runs in it first, using the `pnpm` devDependency.
 
 Every `webpack.config.js` in this pack must include this alias so the local ts-loader is resolved:
+
 ```js
 // for test harness purposes only
-module.exports.resolveLoader = { alias: { 'ts-loader': path.join(__dirname, "../../../index.js") } }
+module.exports.resolveLoader = {
+  alias: { 'ts-loader': path.join(__dirname, '../../../index.js') },
+};
 ```
 
 ```bash
 npm run execution-tests                                 # all tests
 npm run execution-tests -- --single-test <name>         # one test
-npm run execution-tests -- --single-test <name> --watch # watch mode (open http://localhost:9876/)
+npm run execution-tests -- --match-test '<regex>'       # the tests whose names match
+npm run execution-tests -- --concurrency <n>            # n suites at a time (default: one per CPU core)
+npm run execution-tests -- --single-test <name> --watch # rebuild and re-run on changes
 ```
+
+## Testing on Windows CI
+
+macOS/Linux passing locally does **not** mean Windows passes — this codebase has repeatedly had Windows-only comparison-test failures with no macOS/Linux equivalent. The recurring root cause: `src/typeScriptApi.ts` calls into the TypeScript API (`typescript/sync`), whose `program.getSourceFileNames()`/`getConfigFileNames()`/internal lookups return forward-slash-normalized paths on every OS (the long-standing TS compiler convention), while Node's own `path.resolve`/`path.join`/`path.normalize` return OS-native (backslash on Windows) paths. Any place that builds a path with Node's `path` module and then compares it against, or hands it to, something expecting the API's own spelling — a `Set`/`Map` keyed by API-returned names, or webpack's `addDependency`/`addBuildDependency` (which rejects non-native absolute paths) — silently breaks on Windows only. When investigating a new Windows-only failure, check for this pattern first (search for `path.resolve`/`path.join`/`path.normalize` near any `program.get*`/`toComparablePath` usage in `src/typeScriptApi.ts`).
+
+To run the comparison tests on Windows without waiting for the full CI run, use the [test probe workflow](#test-probe-workflow) with `-f os=windows-latest`.
 
 ## Benchmark tests (`test/benchmark-tests/`)
 
-Answers "did this get faster or slower?", not "is the output correct?" - the comparison/execution packs never record timing, so this is a separate harness. It generates a synthetic project on the fly and times ts-loader compiling it (cold build, and incremental rebuild after touching a low-fan-out vs. high-fan-out file, under both `transpileOnly: true`/`false`), comparing two ts-loader checkouts (this build vs. another, e.g. `main`), each in its own process but run concurrently so host noise hits both sides equally and the relative numbers stay meaningful on noisy CI hosts.
+Answers "did this get faster or slower?", not "is the output correct?" - the comparison/execution packs never record timing, so this is a separate harness. It generates a synthetic project on the fly and times ts-loader compiling it (cold build, and incremental rebuild after touching a low-fan-out vs. high-fan-out file, under both `transpileOnly: true`/`false`, plus a cold build and high-fan-out rebuild of an all-orphan-files variant, and a cold build and low-fan-out rebuild with `declaration` on), comparing two ts-loader checkouts (this build vs. another, e.g. `main`), each in its own process but run concurrently so host noise hits both sides equally and the relative numbers stay meaningful on noisy CI hosts.
 
 Full docs: [`test/benchmark-tests/README.md`](test/benchmark-tests/README.md)
 

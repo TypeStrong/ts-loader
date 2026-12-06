@@ -1,0 +1,7 @@
+{
+    "compilerOptions": {
+        "module": "commonjs",
+        "strict": true
+    },
+    "files": ["app.ts", "other.ts"]
+}

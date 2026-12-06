@@ -1,0 +1,5 @@
+{
+  "errors": [
+    { "code": "TS5102", "file": "tsconfig.json", "message": "baseUrl" }
+  ]
+}

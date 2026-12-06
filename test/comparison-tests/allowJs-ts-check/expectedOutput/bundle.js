@@ -1,11 +1,3 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
@@ -16,7 +8,16 @@
   \***********************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.Class1 = void 0;\nclass Class1 {\n    foo() {\n        this.bar;\n    }\n}\nexports.Class1 = Class1;\n\n\n//# sourceURL=webpack:///./src/error1.js?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Class1 = void 0;
+class Class1 {
+    foo() {
+        this.bar;
+    }
+}
+exports.Class1 = Class1;
+
 
 /***/ }),
 
@@ -26,17 +27,17 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
   \***********************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.Class2 = void 0;\n// @ts-check\nclass Class2 {\n    foo() {\n        this.bar;\n    }\n}\nexports.Class2 = Class2;\n\n\n//# sourceURL=webpack:///./src/error2.js?\n}");
 
-/***/ }),
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.Class2 = void 0;
+// @ts-check
+class Class2 {
+    foo() {
+        this.bar;
+    }
+}
+exports.Class2 = Class2;
 
-/***/ "./src/index.js":
-/*!**********************!*\
-  !*** ./src/index.js ***!
-  \**********************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
-
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nconst error1_1 = __webpack_require__(/*! ./error1 */ \"./src/error1.js\");\nconst error2_1 = __webpack_require__(/*! ./error2 */ \"./src/error2.js\");\nnew error1_1.Class1().foo();\nnew error2_1.Class2().foo();\n\n\n//# sourceURL=webpack:///./src/index.js?\n}");
 
 /***/ })
 
@@ -67,11 +68,21 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\ncon
 /******/ 	}
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	var __webpack_exports__ = __webpack_require__("./src/index.js");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
+(() => {
+var exports = __webpack_exports__;
+/*!**********************!*\
+  !*** ./src/index.js ***!
+  \**********************/
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const error1_1 = __webpack_require__(/*! ./error1 */ "./src/error1.js");
+const error2_1 = __webpack_require__(/*! ./error2 */ "./src/error2.js");
+new error1_1.Class1().foo();
+new error2_1.Class2().foo();
+
+})();
+
 /******/ })()
 ;
