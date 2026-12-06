@@ -49,9 +49,8 @@ export function reportTypeScriptErrors(
 
 /**
  * Reports the diagnostics gathered while type checking (when: see
- * addPostCompileHooks). A module only gets the errors attached if webpack
- * hasn't recorded one of its own for it, but they always go on
- * `compilation.errors`.
+ * addPostCompileHooks): on `compilation.errors`, and on one of the file's
+ * modules, which is what webpack's persistent cache keeps.
  *
  * `pendingDiagnostics` is never cleared: an entry is replaced when its file
  * is checked again, so errors are reported on every build until fixed.
@@ -98,36 +97,37 @@ export function reportPendingTypeScriptDiagnostics(
       }
     });
 
-    getCompilingModules(associatedModules, instance.loaderOptions).forEach(
-      module => {
-        errors.forEach(error => {
-          // Checked again while its module was out of the build, it had none.
-          error.module ??= module;
-        });
-        if (!moduleHasWebpackErrors(module)) {
-          errors.forEach(error => addErrorToModule(module, error));
-        }
-      },
+    const errorModule = getErrorModule(
+      associatedModules,
+      instance.loaderOptions,
     );
+    if (errorModule !== undefined) {
+      errors.forEach(error => {
+        error.module = errorModule;
+        addErrorToModule(errorModule, error);
+      });
+    }
 
     compilation.errors.push(...errors);
   }
 }
 
 /**
- * Of a file's modules, the ones this instance compiled, which are the ones
- * its errors belong on; all of them if it compiled none (a project file
- * that only other loaders bundle). vue-loader makes two modules of a
- * block's request, and only the inner one reaches ts-loader.
+ * The one of a file's modules that its errors go on: the first this instance
+ * compiled, or the first of them all if it compiled none (a project file
+ * that only other loaders bundle). vue-loader makes two modules of a block's
+ * request, and only the inner one reaches ts-loader. Only one, as webpack
+ * reports the errors of every module it restores from its cache.
  */
-export function getCompilingModules(
-  modules: readonly webpack.Module[],
+export function getErrorModule(
+  modules: readonly webpack.Module[] | undefined,
   loaderOptions: LoaderOptions,
-): readonly webpack.Module[] {
-  const compilingModules = modules.filter(
-    module => module.buildInfo?.tsLoaderInstance === loaderOptions.instance,
+): webpack.Module | undefined {
+  return (
+    modules?.find(
+      module => module.buildInfo?.tsLoaderInstance === loaderOptions.instance,
+    ) ?? modules?.[0]
   );
-  return compilingModules.length > 0 ? compilingModules : modules;
 }
 
 /**
@@ -461,12 +461,6 @@ function isTSLoaderModuleError(
   loaderOptions: LoaderOptions,
 ) {
   return error?.details === tsLoaderSource(loaderOptions);
-}
-
-function moduleHasWebpackErrors(module: webpack.Module) {
-  return isWebpack5
-    ? module.getNumberOfErrors() > 0
-    : ((module as unknown as Webpack4Module).errors ?? []).length > 0;
 }
 
 function defaultErrorFormatter(error: ErrorInfo, colors: Colors) {

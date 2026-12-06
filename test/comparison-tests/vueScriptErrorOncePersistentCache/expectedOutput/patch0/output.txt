@@ -1,13 +1,27 @@
-asset bundle.js 5.02 KiB [emitted] (name: main)
-cached modules 341 bytes [cached] 3 modules
+asset bundle.js 7.42 KiB [emitted] (name: main)
+cached modules 690 bytes [cached] 6 modules
 runtime modules 670 bytes 3 modules
 ./other.ts 132 bytes [built] [code generated]
 
 ERROR in ./component.vue?vue&type=script&lang=ts (../../index.js??ruleSet[1].rules[2]!./block-loader.js!./component.vue?vue&type=script&lang=ts) 3:6-10
 [90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mcomponent.vue.ts(3,7)[39m[22m
 [1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
-ts-loader-default_c2d89ce7f76746a5
  @ ./component.vue?vue&type=script&lang=ts 1:0-124 1:0-124
  @ ./component.vue 1:0-61 2:15-21
 
-webpack compiled with 1 error
+ERROR in ./linted.vue?vue&type=script&lang=ts (../../index.js??ruleSet[1].rules[2]!./block-loader.js!./lint-loader.js!./linted.vue?vue&type=script&lang=ts) 3:6-10
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mlinted.vue.ts(3,7)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ @ ./linted.vue?vue&type=script&lang=ts 1:0-138 1:0-138
+ @ ./linted.vue 1:0-58 2:15-21
+
+ERROR in ./linted.vue?vue&type=script&lang=ts (../../index.js??ruleSet[1].rules[2]!./block-loader.js!./lint-loader.js!./linted.vue?vue&type=script&lang=ts)
+Module Error (from ./lint-loader.js):
+lint: no components named linted
+ @ ./linted.vue?vue&type=script&lang=ts 1:0-138 1:0-138
+ @ ./linted.vue 1:0-58 2:15-21
+
+3 errors have detailed information that is not shown.
+Use 'stats.errorDetails: true' resp. '--stats-error-details' to show it.
+
+webpack compiled with 3 errors

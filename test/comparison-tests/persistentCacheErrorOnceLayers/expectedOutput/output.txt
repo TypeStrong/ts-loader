@@ -1,0 +1,16 @@
+asset other.js 1.8 KiB [emitted] (name: other)
+asset first.js 445 bytes [emitted] (name: first)
+asset second.js 445 bytes [emitted] (name: second)
+modules by layer 146 bytes
+  ./other.ts 126 bytes [built] [code generated]
+  ./other.js 20 bytes [built] [code generated]
+./app.ts (in first) 124 bytes [built] [code generated] [1 error]
+./app.ts (in second) 124 bytes [built] [code generated]
+
+ERROR in app.ts
+./app.ts 1:13-18
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mapp.ts(1,14)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ts-loader-default_db83fb66e6d4c667
+
+webpack compiled with 1 error

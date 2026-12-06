@@ -16,6 +16,20 @@ exports["default"] = { name };
 
 /***/ }),
 
+/***/ "../../index.js??ruleSet[1].rules[2]!./block-loader.js!./lint-loader.js!./linted.vue?vue&type=script&lang=ts":
+/*!*******************************************************************************************************************!*\
+  !*** ../../index.js??ruleSet[1].rules[2]!./block-loader.js!./lint-loader.js!./linted.vue?vue&type=script&lang=ts ***!
+  \*******************************************************************************************************************/
+/***/ ((__unused_webpack_module, exports) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const name = 'linted';
+exports["default"] = { name };
+
+
+/***/ }),
+
 /***/ "./component.vue?vue&type=script&lang=ts":
 /*!***********************************************!*\
   !*** ./component.vue?vue&type=script&lang=ts ***!
@@ -27,6 +41,22 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   "default": () => (/* reexport safe */ _index_js_ruleSet_1_rules_2_block_loader_js_component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"])
 /* harmony export */ });
 /* harmony import */ var _index_js_ruleSet_1_rules_2_block_loader_js_component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! -!./../../index.js??ruleSet[1].rules[2]!./block-loader.js!./component.vue?vue&type=script&lang=ts */ "../../index.js??ruleSet[1].rules[2]!./block-loader.js!./component.vue?vue&type=script&lang=ts");
+
+
+
+/***/ }),
+
+/***/ "./linted.vue?vue&type=script&lang=ts":
+/*!********************************************!*\
+  !*** ./linted.vue?vue&type=script&lang=ts ***!
+  \********************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (/* reexport safe */ _index_js_ruleSet_1_rules_2_block_loader_js_lint_loader_js_linted_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"])
+/* harmony export */ });
+/* harmony import */ var _index_js_ruleSet_1_rules_2_block_loader_js_lint_loader_js_linted_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! -!./../../index.js??ruleSet[1].rules[2]!./block-loader.js!./lint-loader.js!./linted.vue?vue&type=script&lang=ts */ "../../index.js??ruleSet[1].rules[2]!./block-loader.js!./lint-loader.js!./linted.vue?vue&type=script&lang=ts");
 
 
 
@@ -102,6 +132,22 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./component.vue?vue&type=script&lang=ts */ "./component.vue?vue&type=script&lang=ts");
 
 /* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (_component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"]);
+
+})();
+
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
+(() => {
+var __webpack_exports__ = {};
+/*!********************!*\
+  !*** ./linted.vue ***!
+  \********************/
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__)
+/* harmony export */ });
+/* harmony import */ var _linted_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./linted.vue?vue&type=script&lang=ts */ "./linted.vue?vue&type=script&lang=ts");
+
+/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (_linted_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"]);
 
 })();
 

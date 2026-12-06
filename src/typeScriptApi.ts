@@ -25,7 +25,7 @@ import type { StringLiteralLikeNode } from 'typescript/ast';
 import * as constants from './constants';
 import {
   buildTypeScriptErrors,
-  getCompilingModules,
+  getErrorModule,
   getPendingModuleKey,
   isRestoredModuleOfInstance,
   reportTypeScriptErrors,
@@ -2666,10 +2666,10 @@ function recordRecheckDiagnostics(
         instance,
         diagnostics,
         context,
-        getCompilingModules(
-          modulesByFile.get(getPendingModuleKey(instance, pending)) ?? [],
+        getErrorModule(
+          modulesByFile.get(getPendingModuleKey(instance, pending)),
           instance.loaderOptions,
-        )[0],
+        ),
         { displayFileName: compiled?.fileName },
       );
       instance.pendingDiagnostics.set(filePath, pending);
