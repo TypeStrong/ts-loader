@@ -158,9 +158,10 @@ export interface FileLayer {
   resource: string;
   /**
    * Set until the file is next compiled, if no loader call gave it and its
-   * name is one ts-loader made up: see restoreCachedFileLayers.
+   * name is one ts-loader made up: its errors are those stored with its
+   * module, unless a change reaches it - see restoreCachedFileLayers.
    */
-  restored?: boolean;
+  keepsStoredErrors?: boolean;
 }
 
 /**

@@ -1314,7 +1314,7 @@ function openPrimaryProject(
  */
 type CompiledAs = Pick<
   FileLayer,
-  'block' | 'displayFileName' | 'resource' | 'restored'
+  'block' | 'displayFileName' | 'resource' | 'keepsStoredErrors'
 >;
 
 function layerFileContents(
@@ -2685,7 +2685,9 @@ function collectFilesToRecheck(
     changedBeforeRestore && findDependants(changedBeforeRestore);
   for (const changedFileName of changedFileNames) {
     const changedFilePath = resolvedFilePathCache(changedFileName);
-    if (typeScriptInstance.layeredFiles.get(changedFilePath)?.restored) {
+    if (
+      typeScriptInstance.layeredFiles.get(changedFilePath)?.keepsStoredErrors
+    ) {
       const comparableFileName = toForwardSlashPath(changedFilePath);
       const projectFileName = reachedBeforeRestore?.get(comparableFileName);
       if (projectFileName === undefined) {
@@ -2719,7 +2721,8 @@ function collectFilesToRecheck(
       if (
         recheckEverything ||
         (neverChecked &&
-          !typeScriptInstance.layeredFiles.get(projectFilePath)?.restored &&
+          !typeScriptInstance.layeredFiles.get(projectFilePath)
+            ?.keepsStoredErrors &&
           fileModules.some(fileModule =>
             isRestoredModuleOfInstance(
               compilation,
@@ -3036,7 +3039,7 @@ function restoreCachedFileLayers(
         block: blockName === undefined ? undefined : { name: blockName },
         displayFileName: fileName,
         resource,
-        restored: madeUpNames,
+        keepsStoredErrors: madeUpNames,
       },
       contents,
     );
