@@ -2577,6 +2577,7 @@ function collectFilesToRecheck(
     comparableSourceFileNames,
   );
 
+  const restoredFiles: [string, string][] = [];
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
     const comparableFileName = toForwardSlashPath(projectFilePath);
@@ -2595,16 +2596,17 @@ function collectFilesToRecheck(
       // reaches only through type-only imports may have changed since
       // without webpack seeing a reason to rebuild it.
       if (
-        recheckEverything ||
-        (neverChecked &&
-          fileModules.some(fileModule =>
-            isRestoredModuleOfInstance(
-              compilation,
-              fileModule,
-              instance.loaderOptions,
-            ),
-          ))
+        neverChecked &&
+        fileModules.some(fileModule =>
+          isRestoredModuleOfInstance(
+            compilation,
+            fileModule,
+            instance.loaderOptions,
+          ),
+        )
       ) {
+        restoredFiles.push([comparableFileName, projectFileName]);
+      } else if (recheckEverything) {
         filesToCheck.set(comparableFileName, projectFileName);
       }
       continue;
@@ -2628,6 +2630,13 @@ function collectFilesToRecheck(
     ) {
       filesToCheck.set(comparableFileName, projectFileName);
     }
+  }
+  // By name: a file's errors are reported in the order the files were first
+  // checked, and the project's order of the files TypeScript only has from
+  // ts-loader (a `.vue` file's blocks) is not the same on Windows.
+  restoredFiles.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [comparableFileName, projectFileName] of restoredFiles) {
+    filesToCheck.set(comparableFileName, projectFileName);
   }
   return filesToCheck;
 }
