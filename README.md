@@ -361,6 +361,38 @@ module.exports = {
 
 Use `appendTsxSuffixTo` the same way for `<script lang="tsx">` blocks, with a `.tsx` rule.
 
+##### Content mappers
+
+TypeScript 7.1 can type check files such as `.vue` itself, through [content mappers](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-rc/#content-mappers) registered under `contentMappers` in `tsconfig.json`. `ts-loader` doesn't run them. If the config it uses has that setting, the build fails with:
+
+```
+TS18068: Content mappers require the '--runExternalCode' command line flag to be enabled.
+```
+
+To keep content mappers for `tsc` and your editor, give `ts-loader` a config of its own that extends yours and leaves them out:
+
+```json
+{
+  "extends": "./tsconfig.json",
+  "contentMappers": []
+}
+```
+
+Save it as, say, `tsconfig.webpack.json`, and name it in the [`configFile`](#configfile) option:
+
+```javascript
+{
+  test: /\.ts$/,
+  loader: 'ts-loader',
+  options: {
+    appendTsSuffixTo: [/\.vue$/],
+    configFile: 'tsconfig.webpack.json',
+  },
+}
+```
+
+`ts-loader` then handles those files as described above. What a content mapper adds, such as type checking a component's template, is reported by `tsc --runExternalCode` and your editor, not by the webpack build.
+
 #### errorFormatter
 
 | Type                                             | Default Value |
