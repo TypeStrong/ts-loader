@@ -2379,18 +2379,22 @@ export function recheckAllTransitiveDependants(
     compilation,
     getModulesByFile,
   );
-  if (
-    changedFileNames !== undefined &&
-    restoreCachedFileLayers(instance, compilation)
-  ) {
-    // For the files whose imports the restored ones satisfy, and the
-    // restored ones that import what changed.
-    recheckChangedFiles(
-      instance,
-      compilation,
-      getModulesByFile,
-      changedFileNames,
-    );
+  if (changedFileNames === undefined) {
+    return;
+  }
+  // The files of a name ts-loader made up last, so that the others are
+  // checked without them, as when they were compiled.
+  for (const madeUpNames of [false, true]) {
+    if (restoreCachedFileLayers(instance, compilation, madeUpNames)) {
+      // For the restored files (see there for which), and the files whose
+      // imports they satisfy.
+      recheckChangedFiles(
+        instance,
+        compilation,
+        getModulesByFile,
+        changedFileNames,
+      );
+    }
   }
 }
 
@@ -2398,8 +2402,8 @@ export function recheckAllTransitiveDependants(
  * Returns the files that had changed, or `undefined` if there was nothing
  * to check, or no way to.
  *
- * `changedBeforeRestore` is what the recheck before this one returned, when
- * files were restored in between - see restoreCachedFileLayers.
+ * `changedBeforeRestore` is what the build's first recheck returned, when
+ * files were restored since - see restoreCachedFileLayers.
  */
 function recheckChangedFiles(
   instance: TSInstance,
@@ -2673,10 +2677,10 @@ function collectFilesToRecheck(
     );
   const filesToCheck = findDependants(changed);
 
-  // A file given again in this build keeps the errors stored with its
-  // module (see restoreCachedFileLayers), unless what changed before it was
-  // given reaches it: it has to be checked for that, and had no layer when
-  // it was, or wasn't there at all.
+  // A file of a made-up name given again in this build keeps the errors
+  // stored with its module (see restoreCachedFileLayers), unless what
+  // changed before it was given reaches it: it has to be checked for that,
+  // and wasn't there when it was.
   const reachedBeforeRestore =
     changedBeforeRestore && findDependants(changedBeforeRestore);
   for (const changedFileName of changedFileNames) {
@@ -2709,8 +2713,9 @@ function collectFilesToRecheck(
       // by an earlier process. Its errors may no longer hold, and a file it
       // reaches only through type-only imports may have changed since
       // without webpack seeing a reason to rebuild it.
-      // Not one restoreCachedFileLayers gave again, unless a change reaches
-      // it (above): it would be checked with every other one there.
+      // Not one of a made-up name that restoreCachedFileLayers gave again,
+      // unless a change reaches it (above): it would be checked with every
+      // other one there.
       if (
         recheckEverything ||
         (neverChecked &&
@@ -2963,17 +2968,25 @@ function keepFileLayerWithModule(
  * not found is checked again (see recordMissingImports), and one that a
  * `declare module '*.vue'` answers keeps the declared type.
  *
- * A restored file is itself checked only if what changed in this build
- * reaches it, as in any rebuild. Otherwise it has the errors of the build
- * that compiled it stored with its module, and here it would be checked
- * with every other restored file there, which that build may have compiled
- * after it: its import of a `.vue` file would swap types likewise.
+ * In two steps, by `madeUpNames`. A file that is on disk under its own name
+ * is checked in every new process, like any other whose module comes from
+ * the cache (see collectFilesToRecheck): something it reaches may have
+ * changed without webpack compiling anything for it. The first recheck had
+ * the text on disk for it, so it is checked again with its own.
+ *
+ * A file of a name ts-loader made up (a Vue block, an added suffix) is
+ * restored after those, and is itself checked only if what changed in this
+ * build reaches it, as in any rebuild. Otherwise it has the errors of the
+ * build that compiled it stored with its module, and here it would be
+ * checked with every other restored file there, which that build may have
+ * compiled after it: its import of a `.vue` file would swap types likewise.
  *
  * Returns false if there was nothing to restore.
  */
 function restoreCachedFileLayers(
   instance: TSInstance,
   compilation: webpack.Compilation,
+  madeUpNames: boolean,
 ): boolean {
   const typeScriptInstance = instance.typeScriptApiInstance;
   const { resolvedFilePathCache } = typeScriptInstance;
@@ -3002,7 +3015,12 @@ function restoreCachedFileLayers(
       resourcePath,
     );
     const filePath = resolvedFilePathCache(apiFileName);
-    if (typeScriptInstance.layeredFiles.has(filePath)) {
+    const hasMadeUpName =
+      filePath !== resolvedFilePathCache(path.normalize(resourcePath));
+    if (
+      hasMadeUpName !== madeUpNames ||
+      typeScriptInstance.layeredFiles.has(filePath)
+    ) {
       return;
     }
     // As its compile left them: an import of a `.vue` file that a
@@ -3018,7 +3036,7 @@ function restoreCachedFileLayers(
         block: blockName === undefined ? undefined : { name: blockName },
         displayFileName: fileName,
         resource,
-        restored: true,
+        restored: madeUpNames,
       },
       contents,
     );

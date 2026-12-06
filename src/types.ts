@@ -157,8 +157,8 @@ export interface FileLayer {
    */
   resource: string;
   /**
-   * Set until the file is next compiled, if no loader call gave it: see
-   * restoreCachedFileLayers.
+   * Set until the file is next compiled, if no loader call gave it and its
+   * name is one ts-loader made up: see restoreCachedFileLayers.
    */
   restored?: boolean;
 }
