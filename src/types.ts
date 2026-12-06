@@ -156,6 +156,11 @@ export interface FileLayer {
    * and the query if it has one, as a Vue block does.
    */
   resource: string;
+  /**
+   * Set until the file is next compiled, if no loader call gave it: see
+   * restoreCachedFileLayers.
+   */
+  restored?: boolean;
 }
 
 /**
@@ -169,6 +174,12 @@ export interface CachedFileLayer {
   /** See getVueBlockName. */
   blockName: string | undefined;
   contents: string;
+  /**
+   * The project files it imported when it was compiled. `undefined` if an
+   * import was not found: the recheck then looks again - see
+   * forgetImportsNewFilesMaySatisfy.
+   */
+  directImports: readonly string[] | undefined;
 }
 
 export interface TypeScriptInstance {

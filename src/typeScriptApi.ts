@@ -376,13 +376,6 @@ export function getTypeScriptEmit(
     forceSyntheticRoot,
     overriddenConfig,
   );
-  keepFileLayerWithModule(typeScriptInstance, loaderContext, apiFileName, {
-    fileName,
-    resourcePath: loaderContext.resourcePath,
-    blockName,
-    contents,
-  });
-
   // Prefer the project ts-loader explicitly resolved over the API's own
   // nearest-tsconfig auto-discovery, which can pick an unrelated
   // tsconfig.json that happens to sit closer to `fileName` on disk.
@@ -455,6 +448,16 @@ export function getTypeScriptEmit(
     configFileNames,
     instance,
   );
+  const filePath = instance.resolvedFilePathCache(apiFileName);
+  keepFileLayerWithModule(typeScriptInstance, loaderContext, filePath, {
+    fileName,
+    resourcePath: loaderContext.resourcePath,
+    blockName,
+    contents,
+    directImports: typeScriptInstance.filesWithMissingImports.has(filePath)
+      ? undefined
+      : typeScriptInstance.directImportsCache.get(filePath),
+  });
 
   // Reported at the end of the build - see reportPendingTypeScriptDiagnostics.
   // Under TypeScript's name for the file, which is the one the end-of-build
@@ -1308,7 +1311,10 @@ function openPrimaryProject(
  * API has already read the same text of from disk isn't sent at once: its
  * layer waits for the next update anything else needs.
  */
-type CompiledAs = Pick<FileLayer, 'block' | 'displayFileName' | 'resource'>;
+type CompiledAs = Pick<
+  FileLayer,
+  'block' | 'displayFileName' | 'resource' | 'restored'
+>;
 
 function layerFileContents(
   typeScriptInstance: TypeScriptInstance,
@@ -2636,7 +2642,15 @@ function collectFilesToRecheck(
     comparableSourceFileNames,
   );
 
-  const restoredFiles: [string, string][] = [];
+  // A file given again in this build keeps the errors stored with its
+  // module - see restoreCachedFileLayers.
+  for (const changedFileName of changedFileNames) {
+    const changedFilePath = resolvedFilePathCache(changedFileName);
+    if (typeScriptInstance.layeredFiles.get(changedFilePath)?.restored) {
+      filesToCheck.delete(toForwardSlashPath(changedFilePath));
+    }
+  }
+
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
     const comparableFileName = toForwardSlashPath(projectFilePath);
@@ -2654,18 +2668,20 @@ function collectFilesToRecheck(
       // by an earlier process. Its errors may no longer hold, and a file it
       // reaches only through type-only imports may have changed since
       // without webpack seeing a reason to rebuild it.
+      // Not one restoreCachedFileLayers gave again: the errors stored with
+      // its module are those of the text it was compiled from.
       if (
-        neverChecked &&
-        fileModules.some(fileModule =>
-          isRestoredModuleOfInstance(
-            compilation,
-            fileModule,
-            instance.loaderOptions,
-          ),
-        )
+        recheckEverything ||
+        (neverChecked &&
+          !typeScriptInstance.layeredFiles.get(projectFilePath)?.restored &&
+          fileModules.some(fileModule =>
+            isRestoredModuleOfInstance(
+              compilation,
+              fileModule,
+              instance.loaderOptions,
+            ),
+          ))
       ) {
-        restoredFiles.push([comparableFileName, projectFileName]);
-      } else if (recheckEverything) {
         filesToCheck.set(comparableFileName, projectFileName);
       }
       continue;
@@ -2689,15 +2705,6 @@ function collectFilesToRecheck(
     ) {
       filesToCheck.set(comparableFileName, projectFileName);
     }
-  }
-  // By name: a file's errors are reported in the order the files were first
-  // checked, and the project's order of the files TypeScript only has from
-  // ts-loader (a `.vue` file's blocks) is not the same on Windows.
-  restoredFiles.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  for (const [comparableFileName, projectFileName] of restoredFiles) {
-    // One that imports another is there already, in the project's order.
-    filesToCheck.delete(comparableFileName);
-    filesToCheck.set(comparableFileName, projectFileName);
   }
   return filesToCheck;
 }
@@ -2891,16 +2898,13 @@ function batchInChunks<Request extends AnyAPIRequestGenerator>(
  * disk - see restoreCachedFileLayers.
  */
 function keepFileLayerWithModule(
-  { layeredFiles, resolvedFilePathCache }: TypeScriptInstance,
+  { layeredFiles }: TypeScriptInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
-  apiFileName: string,
+  filePath: FilePath,
   cachedFileLayer: CachedFileLayer,
 ) {
   const buildInfo = loaderContext._module?.buildInfo;
-  if (
-    buildInfo !== undefined &&
-    layeredFiles.get(resolvedFilePathCache(apiFileName))?.differsFromDisk
-  ) {
+  if (buildInfo !== undefined && layeredFiles.get(filePath)?.differsFromDisk) {
     buildInfo.tsLoaderFileLayer = cachedFileLayer;
   }
 }
@@ -2917,6 +2921,11 @@ function keepFileLayerWithModule(
  * compiled before the ones it imports: only an importer whose import was
  * not found is checked again (see recordMissingImports), and one that a
  * `declare module '*.vue'` answers keeps the declared type.
+ *
+ * The restored files themselves are not checked. Each has the errors of the
+ * build that compiled it stored with its module, and here it would be
+ * checked with every other restored file there, which that build may have
+ * compiled after it: its import of a `.vue` file would swap types likewise.
  *
  * Returns false if there was nothing to restore.
  */
@@ -2943,16 +2952,21 @@ function restoreCachedFileLayers(
     ) {
       return;
     }
-    const { fileName, resourcePath, blockName, contents } = cachedFileLayer;
+    const { fileName, resourcePath, blockName, contents, directImports } =
+      cachedFileLayer;
     const apiFileName = avoidRealFileName(
       typeScriptInstance,
       toApiFacingFileName(fileName, blockName),
       resourcePath,
     );
-    if (
-      typeScriptInstance.layeredFiles.has(resolvedFilePathCache(apiFileName))
-    ) {
+    const filePath = resolvedFilePathCache(apiFileName);
+    if (typeScriptInstance.layeredFiles.has(filePath)) {
       return;
+    }
+    // As its compile left them: an import of a `.vue` file that a
+    // declaration answered then would resolve to the restored file now.
+    if (directImports !== undefined) {
+      typeScriptInstance.directImportsCache.set(filePath, directImports);
     }
     stageFileLayer(
       typeScriptInstance,
@@ -2962,6 +2976,7 @@ function restoreCachedFileLayers(
         block: blockName === undefined ? undefined : { name: blockName },
         displayFileName: fileName,
         resource,
+        restored: true,
       },
       contents,
     );
@@ -3003,7 +3018,8 @@ function restoreCachedFileLayers(
       // The recheck makes the synthetic program of them, or adds them to it.
       addOrphanRoot(typeScriptInstance, primaryConfig, apiFileName, forceRoot);
     }
-    // What the first recheck found of one was of the text on disk.
+    // What the first recheck found of one was of the text on disk; the
+    // errors stored with its module stand.
     instance.pendingDiagnostics.delete(resolvedFilePathCache(apiFileName));
     // So that the recheck checks the files that import it.
     typeScriptInstance.changedFilesThisBuild.add(apiFileName);

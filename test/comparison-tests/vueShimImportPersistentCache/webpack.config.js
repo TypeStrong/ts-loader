@@ -2,13 +2,14 @@ var path = require('path');
 
 // As vueImportPersistentCache, in a project that declares what an import of
 // a .vue file is (shims-vue.d.ts), as vue-loader's users do. The declaration
-// answers the import in app.ts, which is compiled before the script of
-// component.vue: app.ts reads a property that only the declaration has, and
-// the first build has no error.
+// answers the import of component.vue in app.ts, and the import of child.vue
+// in the script of component.vue: each is compiled before the script it
+// imports. Both read a property that only the declaration has, and the first
+// build has no error.
 // - patch0: other.ts changes, and a new compiler restores app.ts and the
-//   modules of component.vue from webpack's persistent cache.
-// - patch1: app.ts changes, with the modules of component.vue restored.
-// Neither has an error either: what answers the import does not depend on
+//   modules of both .vue files from webpack's persistent cache.
+// - patch1: app.ts changes, with the modules of both .vue files restored.
+// Neither has an error either: what answers an import does not depend on
 // what came from the cache.
 const options = { appendTsSuffixTo: [/\.vue$/] };
 

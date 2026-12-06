@@ -20,6 +20,54 @@ exports.value = component_vue_1.default.anything + 1;
 
 /***/ }),
 
+/***/ "./child.vue":
+/*!*******************!*\
+  !*** ./child.vue ***!
+  \*******************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__)
+/* harmony export */ });
+/* harmony import */ var _child_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./child.vue?vue&type=script&lang=ts */ "./child.vue?vue&type=script&lang=ts");
+/* harmony import */ var _child_vue_vue_type_template_ts_true__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./child.vue?vue&type=template&ts=true */ "./child.vue?vue&type=template&ts=true");
+
+
+/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = ({ ..._child_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"], render: _child_vue_vue_type_template_ts_true__WEBPACK_IMPORTED_MODULE_1__.render });
+
+
+/***/ }),
+
+/***/ "./child.vue?vue&type=script&lang=ts":
+/*!*******************************************!*\
+  !*** ./child.vue?vue&type=script&lang=ts ***!
+  \*******************************************/
+/***/ ((__unused_webpack_module, exports) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports["default"] = { name: 'child' };
+
+
+/***/ }),
+
+/***/ "./child.vue?vue&type=template&ts=true":
+/*!*********************************************!*\
+  !*** ./child.vue?vue&type=template&ts=true ***!
+  \*********************************************/
+/***/ ((__unused_webpack_module, exports) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.render = render;
+function render() {
+    return 'child';
+}
+
+
+/***/ }),
+
 /***/ "./component.vue":
 /*!***********************!*\
   !*** ./component.vue ***!
@@ -31,10 +79,11 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__)
 /* harmony export */ });
 /* harmony import */ var _component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./component.vue?vue&type=script&lang=ts */ "./component.vue?vue&type=script&lang=ts");
+/* harmony import */ var _component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(_component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__);
 /* harmony import */ var _component_vue_vue_type_template_ts_true__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./component.vue?vue&type=template&ts=true */ "./component.vue?vue&type=template&ts=true");
 
 
-/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = ({ ..._component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"], render: _component_vue_vue_type_template_ts_true__WEBPACK_IMPORTED_MODULE_1__.render });
+/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = ({ ...(_component_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0___default()), render: _component_vue_vue_type_template_ts_true__WEBPACK_IMPORTED_MODULE_1__.render });
 
 
 /***/ }),
@@ -43,11 +92,16 @@ __webpack_require__.r(__webpack_exports__);
 /*!***********************************************!*\
   !*** ./component.vue?vue&type=script&lang=ts ***!
   \***********************************************/
-/***/ ((__unused_webpack_module, exports) => {
+/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
 
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports["default"] = { name: 'component' };
+const child_vue_1 = __importDefault(__webpack_require__(/*! ./child.vue */ "./child.vue"));
+const count = child_vue_1.default.anything;
+exports["default"] = { name: 'component', count };
 
 
 /***/ }),
@@ -109,6 +163,18 @@ exports.other = 2;
 /******/ 	}
 /******/ 	
 /************************************************************************/
+/******/ 	/* webpack/runtime/compat get default export */
+/******/ 	(() => {
+/******/ 		// getDefaultExport function for compatibility with non-harmony modules
+/******/ 		__webpack_require__.n = (module) => {
+/******/ 			var getter = module && module.__esModule ?
+/******/ 				() => (module['default']) :
+/******/ 				() => (module);
+/******/ 			__webpack_require__.d(getter, { a: getter });
+/******/ 			return getter;
+/******/ 		};
+/******/ 	})();
+/******/ 	
 /******/ 	/* webpack/runtime/define property getters */
 /******/ 	(() => {
 /******/ 		// define getter functions for harmony exports

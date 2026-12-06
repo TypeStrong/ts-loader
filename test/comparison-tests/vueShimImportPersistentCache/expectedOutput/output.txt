@@ -1,10 +1,13 @@
-asset bundle.js 5.24 KiB [emitted] (name: main)
-runtime modules 670 bytes 3 modules
-cacheable modules 909 bytes
-  modules by path ./*.vue 430 bytes
+asset bundle.js 7.92 KiB [emitted] (name: main)
+runtime modules 937 bytes 4 modules
+cacheable modules 1.54 KiB
+  modules by path ./*.vue 1.07 KiB
     ./component.vue 168 bytes [built] [code generated]
-    ./component.vue?vue&type=script&lang=ts 118 bytes [built] [code generated]
+    ./component.vue?vue&type=script&lang=ts 369 bytes [built] [code generated]
     ./component.vue?vue&type=template&ts=true 144 bytes [built] [code generated]
+    ./child.vue 160 bytes [built] [code generated]
+    ./child.vue?vue&type=script&lang=ts 114 bytes [built] [code generated]
+    ./child.vue?vue&type=template&ts=true 144 bytes [built] [code generated]
   modules by path ./*.ts 479 bytes
     ./app.ts 359 bytes [built] [code generated]
     ./other.ts 120 bytes [built] [code generated]
