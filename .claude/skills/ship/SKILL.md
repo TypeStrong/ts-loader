@@ -69,13 +69,22 @@ Each round:
    `**Automated review, round <n>**`. If it returns `POSTED: no`, post its
    findings on the PR yourself, word for word, under that same heading, so
    the PR still holds the record of the round.
-4. For each **blocking** finding: fix it, or, if it is wrong, reply on its
-   thread with the reason. Do not fix a finding you believe is wrong just to
-   close it.
-5. For each **nit**: fix it if that is cheap and in scope; otherwise decline
-   it on its thread in one line.
-6. Reply on each thread you acted on with the commit that settles it. Push
-   once per round, not once per finding.
+4. If the verdict is `approve`, stop here: the PR is ready on this commit.
+   Do not push again to fix nits, which would move the head off the commit
+   that was approved and force another round. List the open nits in the
+   report.
+5. Otherwise, for each **blocking** finding: fix it, or, if it is wrong,
+   decline it with the reason. Do not fix a finding you believe is wrong just
+   to close it.
+6. In the same push, for each **nit**: fix it if that is cheap and in scope;
+   otherwise decline it in one line.
+7. Answer every finding where the next reviewer will look for it. One that
+   has a thread: reply on the thread, with the commit that settles it or the
+   reason it is declined. One that is only in the review's body (a missing
+   test, a missing changelog entry, a requirement not met) has no thread:
+   answer all of those in one PR comment that starts with
+   `**Reply to automated review, round <n>**`, quoting each finding above
+   its answer. Push once per round, not once per finding.
 
 Then start the next round.
 
@@ -116,6 +125,8 @@ One message, when you stop:
 - **What review changed**: per round, the blocking findings and how each was
   settled.
 - **Declined**: findings you did not act on, each with its reason.
+- **Open nits**: the nits of the approving round, which were left as they
+  are.
 - **For me to decide**: choices you made that I might make differently, open
   disputes, other people's comments, and anything out of scope that you
   noticed.
