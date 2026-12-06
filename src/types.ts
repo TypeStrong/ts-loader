@@ -158,6 +158,19 @@ export interface FileLayer {
   resource: string;
 }
 
+/**
+ * What a loader call gave TypeScript of a file, as kept with the file's
+ * module - see restoreCachedFileLayers.
+ */
+export interface CachedFileLayer {
+  /** webpack's name for the file, with any suffix ts-loader added. */
+  fileName: string;
+  resourcePath: string;
+  /** See getVueBlockName. */
+  blockName: string | undefined;
+  contents: string;
+}
+
 export interface TypeScriptInstance {
   api: API;
   /** The API's own: makes one request of several, for `api.batch`. */

@@ -33,6 +33,7 @@ import {
 } from './diagnostics';
 import type { ErrorFileNames, ModulesByFile } from './diagnostics';
 import type {
+  CachedFileLayer,
   ConfigOverrides,
   CreateFileSystemLayer,
   FileLayer,
@@ -375,6 +376,12 @@ export function getTypeScriptEmit(
     forceSyntheticRoot,
     overriddenConfig,
   );
+  keepFileLayerWithModule(typeScriptInstance, loaderContext, apiFileName, {
+    fileName,
+    resourcePath: loaderContext.resourcePath,
+    blockName,
+    contents,
+  });
 
   // Prefer the project ts-loader explicitly resolved over the API's own
   // nearest-tsconfig auto-discovery, which can pick an unrelated
@@ -2806,6 +2813,94 @@ function batchInChunks<Request extends AnyAPIRequestGenerator>(
     results.push(...api.batch(...chunk));
   }
   return results as ExecutedGeneratorsResults<Request[]>;
+}
+
+/**
+ * Keeps what TypeScript was given of the file in the module's `buildInfo`,
+ * and so in webpack's persistent cache, if TypeScript can't read it from
+ * disk - see restoreCachedFileLayers.
+ */
+function keepFileLayerWithModule(
+  { layeredFiles, resolvedFilePathCache }: TypeScriptInstance,
+  loaderContext: webpack.LoaderContext<LoaderOptions>,
+  apiFileName: string,
+  cachedFileLayer: CachedFileLayer,
+) {
+  const buildInfo = loaderContext._module?.buildInfo;
+  if (
+    buildInfo !== undefined &&
+    layeredFiles.get(resolvedFilePathCache(apiFileName))?.differsFromDisk
+  ) {
+    buildInfo.tsLoaderFileLayer = cachedFileLayer;
+  }
+}
+
+/**
+ * Gives TypeScript again the files it can't read from disk (a `.vue` file's
+ * script, a file another loader changed first) whose modules webpack took
+ * from its persistent cache without running the loaders. A process that
+ * didn't compile them has nothing else of them: an import of one was not
+ * found (TS2307), or got the types of the text on disk.
+ *
+ * At the end of the build, as a module is only known to have been restored
+ * once webpack has it. The files that import them are then checked again,
+ * as they are for any file compiled after its importer - see
+ * forgetImportsNewFilesMaySatisfy.
+ */
+export function restoreCachedFileLayers(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+) {
+  if (instance.loaderOptions.transpileOnly) {
+    return;
+  }
+  const typeScriptInstance = instance.typeScriptApiInstance;
+  const overriddenConfig = getOverriddenConfig(typeScriptInstance);
+  if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
+    return;
+  }
+  compilation.modules.forEach(module => {
+    const { resource, buildInfo } = module as webpack.NormalModule;
+    const cachedFileLayer: CachedFileLayer | undefined =
+      buildInfo?.tsLoaderFileLayer;
+    if (
+      !resource ||
+      cachedFileLayer === undefined ||
+      buildInfo?.tsLoaderInstance !== instance.loaderOptions.instance ||
+      wasModuleBuilt(compilation, module)
+    ) {
+      return;
+    }
+    const { fileName, resourcePath, blockName, contents } = cachedFileLayer;
+    const apiFileName = avoidRealFileName(
+      typeScriptInstance,
+      toApiFacingFileName(fileName, blockName),
+      resourcePath,
+    );
+    if (
+      typeScriptInstance.layeredFiles.has(
+        typeScriptInstance.resolvedFilePathCache(apiFileName),
+      )
+    ) {
+      return;
+    }
+    prepareSnapshotForFile(
+      typeScriptInstance,
+      apiFileName,
+      path.normalize(resourcePath),
+      {
+        block: blockName === undefined ? undefined : { name: blockName },
+        displayFileName: fileName,
+        resource,
+      },
+      contents,
+      instance.loaderOptions.allowTsInNodeModules &&
+        fileName.indexOf('node_modules') !== -1,
+      overriddenConfig,
+    );
+    // So that the recheck checks it, and the files that import it.
+    typeScriptInstance.changedFilesThisBuild.add(apiFileName);
+  });
 }
 
 /**
