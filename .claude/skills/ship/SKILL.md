@@ -88,6 +88,25 @@ Each round:
 
 Then start the next round.
 
+## Commands the permission rules expect
+
+`.claude/settings.json` allows a few exact forms and refuses the rest, so
+spell them this way:
+
+- Push with `git push -u origin <branch>`, every time, not a bare
+  `git push`.
+- Post a reply or a comment by building the JSON with `jq` and piping it to
+  `gh api … --input -`, as the reviewer does, so that the text never appears
+  in the `gh api` command itself (some words in it would be refused there):
+
+  ```bash
+  jq -n --arg body '<the reply>' '{ body: $body }' |
+    gh api -X POST 'repos/{owner}/{repo}/pulls/<number>/comments/<comment id>/replies' --input -
+  ```
+
+  A PR comment goes to `repos/{owner}/{repo}/issues/<number>/comments` in
+  the same way.
+
 ## When to stop
 
 Stop, and report, at the first of these:

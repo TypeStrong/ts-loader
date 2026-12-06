@@ -71,12 +71,15 @@
       "Bash(git push * main)",
       "Bash(git push * *:next)",
       "Bash(git push * *:main)",
+      "Bash(git push * *:refs/heads/next)",
+      "Bash(git push * *:refs/heads/main)",
       "Bash(gh pr merge *)",
       "Bash(gh release *)",
       "Bash(gh api *releases*)",
       "Bash(gh api */merge*)",
       "Bash(gh api *auto_merge*)",
-      "Bash(gh api *git/refs*)"
+      "Bash(gh api *git/refs*)",
+      "Bash(gh api *APPROVE*)"
     ]
   }
 }
