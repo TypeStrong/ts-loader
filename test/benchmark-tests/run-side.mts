@@ -3,7 +3,7 @@
  *
  * Invoked by run-benchmark.mts via spawn. Runs all (warmup + measured)
  * iterations for a single side and writes `{ durations: number[] }` JSON to
- * stdout. Why a process per side: see runSide in run-benchmark.mts.
+ * stdout. Why a process per side: see runSideProcess in run-benchmark.mts.
  *
  * CLI args (all required):
  *   --fixture-dir   <path>   fixture src directory

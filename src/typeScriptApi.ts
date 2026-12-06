@@ -2864,7 +2864,7 @@ function recordStaleDeclarationFiles(
     const projectFilePath = resolvedFilePathCache(projectFileName);
     const comparableFileName = toForwardSlashPath(projectFilePath);
     if (
-      // Not a block - see getTranspileOnlyEmit.
+      // A block is a part of a file whose script has the declarations.
       !layeredFiles.get(projectFilePath)?.block &&
       (comparableChangedFileNames.has(comparableFileName) ||
         filesToCheck.has(comparableFileName) ||
