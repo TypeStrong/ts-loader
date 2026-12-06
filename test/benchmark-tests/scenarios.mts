@@ -95,8 +95,6 @@ export function createWatchSession(config: Configuration): Promise<WatchSession>
   return new Promise((resolveReady, rejectReady) => {
     let ready = false;
     let waiter: Waiter | null = null;
-    // webpack() only returns null when called with a callback (async form);
-    // called with just a config, it always returns a Compiler synchronously.
     const compiler = webpack(config)!;
     const watching = compiler.watch({ aggregateTimeout: 0 }, (err, stats) => {
       const error = err || (stats && stats.hasErrors() ? statsError(stats) : null);
