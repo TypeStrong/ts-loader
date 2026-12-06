@@ -5,7 +5,6 @@ const spawn = require('child_process').spawn;
 const getProgram = require('./getProgram');
 const { getSkipReason } = require('../testConfig');
 
-// Build
 const program = getProgram.getProgram(path.resolve(__dirname, 'tsconfig.json'));
 const diagnostics = getProgram.getPreEmitDiagnostics(program);
 if (diagnostics.length) {
@@ -15,7 +14,6 @@ if (diagnostics.length) {
   throw new Error('Errors in the tests');
 }
 
-// Parse command line arguments
 const saveOutputMode = process.argv.indexOf('--save-output') !== -1;
 
 const indexOfSingleTest = process.argv.indexOf('--single-test');
@@ -54,7 +52,6 @@ const retriedTests = [];
 /** Tests failed because their test.json is invalid. @type {string[]} */
 const invalidTests = [];
 
-// set up new empty staging area
 const stagingPath = path.resolve(__dirname, '../../.test');
 removeStagingPath(stagingPath);
 
@@ -75,8 +72,6 @@ function parseConcurrency(value) {
 function removeStagingPath(folderPath) {
   fs.rmSync(folderPath, { recursive: true, force: true, maxRetries: 5 });
 }
-
-// --------------------------------------------------------------
 
 async function runTests() {
   const start = new Date().getTime();
@@ -100,8 +95,6 @@ async function runTests() {
       }
     }
   } else {
-    // loop through each test directory triggering a test run as child process
-
     /** @type {string[]} */
     const availableTests = fs
       .readdirSync(testDir)

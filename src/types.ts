@@ -214,7 +214,7 @@ export interface TypeScriptInstance {
    * file by layerFileContents.
    */
   snapshot?: Snapshot;
-  /** The one synthetic program shared by every orphan file - see ensureOrphanProgram. */
+  /** See ensureOrphanProgram. */
   orphanProgram?: SyntheticProgram;
   /**
    * Orphan files that had to be added to `orphanProgram` as extra roots,
@@ -329,8 +329,7 @@ export interface TypeScriptInstance {
    * recheckAllTransitiveDependants - unlike `pendingChangedFiles`/
    * `pendingRemovedFiles`, not consumed by the first compile of a build, so
    * the end-of-build recheck can see files no loader call ever touches.
-   * `undefined` when webpack can't say (the first build, or webpack 4): every
-   * unbundled project file is rechecked then.
+   * `undefined` when webpack can't say (the first build, or webpack 4).
    */
   watcherChangedFiles: Set<string> | undefined;
   /** What `programErrors` was read from - see recordProgramDiagnostics. */

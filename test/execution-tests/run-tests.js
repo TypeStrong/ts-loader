@@ -11,7 +11,6 @@ const { getSkipReason } = require('../testConfig');
 
 process.env.NODE_ENV = 'test';
 
-// Parse command line arguments
 const indexOfSingleTest = process.argv.indexOf('--single-test');
 const singleTestToRun = indexOfSingleTest !== -1 && process.argv[indexOfSingleTest + 1];
 const watch = process.argv.indexOf('--watch') !== -1 && !!singleTestToRun;
@@ -60,8 +59,6 @@ runTests().catch((err) => {
     console.error(err);
     process.exit(1);
 });
-
-// --------------------------------------------------------------
 
 async function runTests() {
     const start = Date.now();

@@ -51,7 +51,6 @@ const WAIT_BEFORE_PATCH = 250;
 // noLongerBundledFileWatch; which file event starts it isn't known).
 const AGGREGATE_TIMEOUT = WAIT_BEFORE_PATCH + 250;
 
-// set up new paths
 const rootPath = path.resolve(__dirname, '../../');
 const rootPathWithIncorrectWindowsSeparator = rootPath.replace(/\\/g, '/');
 const stagingPath = path.resolve(rootPath, '.test');
@@ -77,7 +76,6 @@ describe(testToRun, () => {
 
 
 /**
- * Create a Jasmine test
  * @param {string} test
  * @param {string} testPath
  * @param {any} options
@@ -92,11 +90,9 @@ function createTest(test, testPath, options) {
             assert.ok(pathExists(paths.originalExpectedOutput), 'The expected output does not exist; there is nothing to compare against! Has the expected output been created?\nCould not find: ' + paths.originalExpectedOutput)
         }
 
-        // copy all input to a staging area
         fs.mkdirSync(paths.testStagingPath, { recursive: true });
         copySync(testPath, paths.testStagingPath);
         if (testConfig.linkLibsIntoNodeModules === true) {
-            // Setup symlinks
             fs.mkdirSync(path.resolve(paths.testStagingPath, "node_modules"), { recursive: true });
             fs.symlinkSync(path.resolve(paths.testStagingPath, "lib"), path.resolve(paths.testStagingPath, "node_modules/lib"), "junction");
             fs.symlinkSync(path.resolve(paths.testStagingPath, "common"), path.resolve(paths.testStagingPath, "node_modules/common"), "junction");
@@ -106,7 +102,6 @@ function createTest(test, testPath, options) {
             program.emit();
         }
 
-        // ensure output directories
         fs.mkdirSync(paths.actualOutput, { recursive: true });
 
 
@@ -157,7 +152,7 @@ function createTestState() {
 
 function createPaths(stagingPath, test, options) {
     const testStagingPath = path.join(stagingPath, test + (options.transpileOnly ? '.transpile' : ''));
-    fs.rmSync(testStagingPath, { recursive: true, force: true, maxRetries: 5 }); // Make sure it's clean
+    fs.rmSync(testStagingPath, { recursive: true, force: true, maxRetries: 5 });
 
     const expectedOutputFolder = getExpectedOutputFolder(options);
     return {
@@ -350,7 +345,6 @@ function compareFiles(paths, test, patch) {
         });
     }
     else {
-        // compare actual to expected
         const actualFiles = listFiles(paths.actualOutput),
             expectedFiles = listFiles(paths.expectedOutput)
                 .filter((file) => !file.startsWith('patch')),
@@ -368,19 +362,9 @@ function compareFiles(paths, test, patch) {
             // That reorders sourcesContent and renumbers every sourceIndex
             // reference inside mappings, so bundle.js.map's exact content
             // can legitimately differ without indicating a real regression.
-            //
-            // First surfaced as a Windows-only failure when the floating
-            // `typescript` dep moved from nightly .20260922.1 to .20261002.1
-            // (the only relevant change at that commit). Benchmarking both
-            // nightlies' out-of-process compiler calls (typescript/
-            // sync) showed the newer one is faster on both Mac and Windows,
-            // but by a different relative amount per OS (~30% vs ~15%
-            // cold-start, ~0% vs ~5% warm) - a plausible trigger for
-            // flipping this pre-existing race, though the race itself
-            // predates that bump and isn't ts-loader's to fix. A custom
-            // devtoolModuleFilenameTemplate doesn't help either - the
-            // instability is in which modules get created, not how they're
-            // named.
+            // The race isn't ts-loader's to fix, and a custom
+            // devtoolModuleFilenameTemplate doesn't help: the instability is
+            // in which modules get created, not how they're named.
             //
             // Only sourceMapsShouldConsiderInputSourceMap uses a re-requesting
             // loader. Its test.json sets sourceMapContentVaries, so just check
@@ -474,7 +458,6 @@ function applyPatchDeletions(patchPath, testStagingPath) {
 }
 
 function copyPatchOrEndTest(testStagingPath, watcher, testState, done) {
-    // check for new files to copy in
     const patchPath = path.join(testStagingPath, 'patch' + testState.iteration);
     if (fs.existsSync(patchPath)) {
         testState.iteration++;

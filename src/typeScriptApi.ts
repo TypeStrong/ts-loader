@@ -198,7 +198,6 @@ function removeOrphanedOptions(
   return remaining;
 }
 
-/** The project's config as it's compiled with: overridden, if it is to be. */
 function parseProjectConfig(
   typeScriptInstance: TypeScriptInstance,
 ): ParsedCommandLine {
@@ -564,7 +563,6 @@ function reportFileErrors(
   );
 }
 
-/** A compiled file's diagnostics as webpack errors, for its module. */
 function buildLoaderErrors(
   instance: TSInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
@@ -643,9 +641,8 @@ function requiresRootFileDiagnostics(config: ParsedCommandLine): boolean {
 
 /**
  * Reports a broken tsconfig's diagnostics - a hard failure, as in classic
- * ts-loader. The "Module build failed" message is returned, not thrown, so
- * that index.ts's `loader` creates the Error in its own frame, matching
- * classic's stack trace.
+ * ts-loader. The "Module build failed" message is returned, not thrown - see
+ * `loader` in index.ts.
  */
 function failWithConfigErrors(
   instance: TSInstance,
@@ -840,7 +837,7 @@ function updateSnapshot(
   } = typeScriptInstance;
   // What the API re-reads: everything (`pendingInvalidation`), else webpack's
   // watcher list (`pendingChangedFiles`/`pendingRemovedFiles`), else
-  // `changedFileNames`. The first two are consumed by a build's first call.
+  // `changedFileNames`.
   const toApiFacingFileNames =
     changedFiles || removedFiles
       ? makeApiFacingFileNamesLookup(typeScriptInstance)
@@ -1246,9 +1243,8 @@ function mapApiFacingFileNames(
  * `.vue` file's blocks each have one (see getVueBlockName).
  *
  * A name ts-loader would make up for the file only counts while a layer has
- * it: a real file can have that name too (`schema.graphql.ts` beside
- * `schema.graphql`), and would be reported as changed or deleted in the
- * other's place.
+ * it: a real file can have that name too (see avoidRealFileName), and would
+ * be reported as changed or deleted in the other's place.
  */
 function makeApiFacingFileNamesLookup(
   typeScriptInstance: TypeScriptInstance,
@@ -1298,6 +1294,11 @@ function openPrimaryProject(
   };
 }
 
+type CompiledAs = Pick<
+  FileLayer,
+  'block' | 'displayFileName' | 'resource' | 'keepsStoredErrors'
+>;
+
 /**
  * Layers `contents` - what webpack handed the loader, which can differ from
  * disk (another loader ran first) or not exist there at all - over the
@@ -1312,11 +1313,6 @@ function openPrimaryProject(
  * API has already read the same text of from disk isn't sent at once: its
  * layer waits for the next update anything else needs.
  */
-type CompiledAs = Pick<
-  FileLayer,
-  'block' | 'displayFileName' | 'resource' | 'keepsStoredErrors'
->;
-
 function layerFileContents(
   typeScriptInstance: TypeScriptInstance,
   fileName: string,
@@ -1493,8 +1489,8 @@ function forgetRemovedFileLayers(
     // ts-loader made up only comes back by being compiled, which layers it
     // anew. A file's own name can come back without that, and is kept for
     // refreshChangedFileLayers. A made-up name that a real file has too
-    // (`schema.graphql.ts` beside the removed `schema.graphql`) can't be
-    // hidden, or the API would miss that file.
+    // (see avoidRealFileName) can't be hidden, or the API would miss that
+    // file.
     if (hasOwnName) {
       typeScriptInstance.removedFileLayers.set(layerKey, layeredFile);
     }
@@ -1591,8 +1587,8 @@ function forgetOrphanRoot(
 }
 
 /**
- * For a new process, when webpack hasn't said which files were removed
- * (webpack 4 never does): drops the layers of files that have gone.
+ * For a new process, when webpack hasn't said which files were removed:
+ * drops the layers of files that have gone.
  */
 function forgetMissingFileLayers(typeScriptInstance: TypeScriptInstance) {
   const { layeredFiles, inputFiles } = typeScriptInstance;
@@ -1715,7 +1711,6 @@ function getConfigFileNames(program: Program): readonly string[] {
     program.getConfigFileNames());
 }
 
-/** The snapshot to compile a file from. */
 interface FileSnapshot {
   snapshot: Snapshot;
   /** Set if the file is compiled in the orphan program. */
@@ -2382,8 +2377,7 @@ export function recheckAllTransitiveDependants(
   if (changedFileNames === undefined) {
     return;
   }
-  // The files of a name ts-loader made up last, so that the others are
-  // checked without them, as when they were compiled.
+  // In two steps - see restoreCachedFileLayers.
   for (const madeUpNames of [false, true]) {
     if (restoreCachedFileLayers(instance, compilation, madeUpNames)) {
       // For the restored files (see there for which), and the files whose
@@ -2515,7 +2509,6 @@ function findRecheckAnchor(
   );
 }
 
-/** The programs the end-of-build recheck reads, and their files. */
 interface RecheckPrograms {
   primaryProgram: Program;
   /**
@@ -2540,7 +2533,6 @@ function refreshRecheckPrograms(
   changedFileNames: ReadonlySet<string>,
 ): RecheckPrograms | undefined {
   const { configFilePath, orphanRootFileNames } = typeScriptInstance;
-  // For a build in which no file was compiled, and so nothing has looked.
   refreshChangedFileLayers(typeScriptInstance);
   // Re-read every file compiled this build: if fileA imports fileB and both
   // changed, fileA's compile may have seen fileB's old content. A targeted
@@ -2595,7 +2587,6 @@ function refreshRecheckPrograms(
   return {
     primaryProgram,
     graphProgram,
-    // With config overrides every file is compiled in the synthetic program.
     primaryFileNames:
       overriddenConfig !== undefined
         ? new Set<string>()
@@ -2677,10 +2668,9 @@ function collectFilesToRecheck(
     );
   const filesToCheck = findDependants(changed);
 
-  // A file of a made-up name given again in this build keeps the errors
-  // stored with its module (see restoreCachedFileLayers), unless what
-  // changed before it was given reaches it: it has to be checked for that,
-  // and wasn't there when it was.
+  // A `keepsStoredErrors` file (see restoreCachedFileLayers) is checked only
+  // if what changed before it was restored reaches it: the first recheck
+  // didn't have it to check.
   const reachedBeforeRestore =
     changedBeforeRestore && findDependants(changedBeforeRestore);
   for (const changedFileName of changedFileNames) {
@@ -2715,9 +2705,7 @@ function collectFilesToRecheck(
       // by an earlier process. Its errors may no longer hold, and a file it
       // reaches only through type-only imports may have changed since
       // without webpack seeing a reason to rebuild it.
-      // Not one of a made-up name that restoreCachedFileLayers gave again,
-      // unless a change reaches it (above): it would be checked with every
-      // other one there.
+      // Not a `keepsStoredErrors` file, which is settled above.
       if (
         recheckEverything ||
         (neverChecked &&
@@ -2811,11 +2799,6 @@ function recordRecheckDiagnostics(
 }
 
 /**
- * Emits the declarations that may have changed: a dependant's can change
- * with the types it imports, so every rechecked file is emitted again, along
- * with the files compiled this build and those not emitted yet.
- */
-/**
  * How a loader call last compiled the file, if one did. Its layer knows as
  * well as its stored errors, which are dropped while the file is in neither
  * the build nor the program: webpack can bring its module back from its
@@ -2838,6 +2821,11 @@ function getCompiledFile(
   );
 }
 
+/**
+ * Emits the declarations that may have changed: a dependant's can change
+ * with the types it imports, so every rechecked file is emitted again, along
+ * with the files compiled this build and those not emitted yet.
+ */
 function recordStaleDeclarationFiles(
   instance: TSInstance,
   programs: RecheckPrograms,

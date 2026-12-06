@@ -3,9 +3,7 @@
  *
  * Invoked by run-benchmark.mts via spawn. Runs all (warmup + measured)
  * iterations for a single side and writes `{ durations: number[] }` JSON to
- * stdout. Running each side in its own fresh OS process ensures the two
- * TypeScript + webpack instances never share a heap, so GC pressure from one
- * side cannot inflate the other's timings.
+ * stdout. Why a process per side: see runSideProcess in run-benchmark.mts.
  *
  * CLI args (all required):
  *   --fixture-dir   <path>   fixture src directory
