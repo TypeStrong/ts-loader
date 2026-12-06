@@ -49,9 +49,8 @@ export function reportTypeScriptErrors(
 
 /**
  * Reports the diagnostics gathered while type checking (when: see
- * addPostCompileHooks). A module only gets the errors attached if webpack
- * hasn't recorded one of its own for it, but they always go on
- * `compilation.errors`.
+ * addPostCompileHooks): on the compilation, and on one module of the file
+ * (see getErrorModule).
  *
  * `pendingDiagnostics` is never cleared: an entry is replaced when its file
  * is checked again, so errors are reported on every build until fixed.
@@ -96,18 +95,43 @@ export function reportPendingTypeScriptDiagnostics(
       if (moduleHasTSLoaderErrors(module, instance.loaderOptions)) {
         removeModuleTSLoaderError(module, instance.loaderOptions);
       }
+    });
 
+    const errorModule = getErrorModule(
+      associatedModules,
+      instance.loaderOptions,
+    );
+    if (errorModule !== undefined) {
       errors.forEach(error => {
         // Checked again while its module was out of the build, it had none.
-        error.module ??= module;
+        error.module ??= errorModule;
+        addErrorToModule(errorModule, error);
       });
-      if (!moduleHasWebpackErrors(module)) {
-        errors.forEach(error => addErrorToModule(module, error));
-      }
+    }
 
-      compilation.errors.push(...errors);
-    });
+    compilation.errors.push(...errors);
   }
+}
+
+/**
+ * Of a file's modules, the one its errors go on: the first this instance
+ * compiled, or the first of them all if it compiled none (a project file
+ * that only other loaders bundle). vue-loader makes two modules of a
+ * block's request, and only the inner one reaches ts-loader.
+ *
+ * Only one, and whatever other errors it has: webpack's persistent cache
+ * keeps a module's errors and not the compilation's, and reports them again
+ * for each module it restores.
+ */
+export function getErrorModule(
+  modules: readonly webpack.Module[],
+  loaderOptions: LoaderOptions,
+): webpack.Module | undefined {
+  return (
+    modules.find(
+      module => module.buildInfo?.tsLoaderInstance === loaderOptions.instance,
+    ) ?? modules[0]
+  );
 }
 
 /**
@@ -442,13 +466,6 @@ function isTSLoaderModuleError(
 ) {
   return error?.details === tsLoaderSource(loaderOptions);
 }
-
-function moduleHasWebpackErrors(module: webpack.Module) {
-  return isWebpack5
-    ? module.getNumberOfErrors() > 0
-    : ((module as unknown as Webpack4Module).errors ?? []).length > 0;
-}
-
 function defaultErrorFormatter(error: ErrorInfo, colors: Colors) {
   const messageColor =
     error.severity === 'warning' ? colors.bold.yellow : colors.bold.red;
