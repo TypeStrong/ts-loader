@@ -42,6 +42,7 @@
       "Bash(rm -rf .test)",
       "Bash(node node_modules/jasmine/bin/jasmine.js --random=false --color test/comparison-tests/create-and-execute-test.js -- --test-to-run=*)",
       "Bash(echo \"PID $!\")"
-    ]
+    ],
+    "deny": ["Bash(gh pr merge *)"]
   }
 }
