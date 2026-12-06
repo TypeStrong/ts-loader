@@ -96,18 +96,38 @@ export function reportPendingTypeScriptDiagnostics(
       if (moduleHasTSLoaderErrors(module, instance.loaderOptions)) {
         removeModuleTSLoaderError(module, instance.loaderOptions);
       }
-
-      errors.forEach(error => {
-        // Checked again while its module was out of the build, it had none.
-        error.module ??= module;
-      });
-      if (!moduleHasWebpackErrors(module)) {
-        errors.forEach(error => addErrorToModule(module, error));
-      }
-
-      compilation.errors.push(...errors);
     });
+
+    getCompilingModules(associatedModules, instance.loaderOptions).forEach(
+      module => {
+        errors.forEach(error => {
+          // Checked again while its module was out of the build, it had none.
+          error.module ??= module;
+        });
+        if (!moduleHasWebpackErrors(module)) {
+          errors.forEach(error => addErrorToModule(module, error));
+        }
+      },
+    );
+
+    compilation.errors.push(...errors);
   }
+}
+
+/**
+ * Of a file's modules, the ones this instance compiled, which are the ones
+ * its errors belong on; all of them if it compiled none (a project file
+ * that only other loaders bundle). vue-loader makes two modules of a
+ * block's request, and only the inner one reaches ts-loader.
+ */
+export function getCompilingModules(
+  modules: readonly webpack.Module[],
+  loaderOptions: LoaderOptions,
+): readonly webpack.Module[] {
+  const compilingModules = modules.filter(
+    module => module.buildInfo?.tsLoaderInstance === loaderOptions.instance,
+  );
+  return compilingModules.length > 0 ? compilingModules : modules;
 }
 
 /**
