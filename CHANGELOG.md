@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.0.0-rc.2
+
+- [Report a file's errors once, on one of its modules, and say how to use a tsconfig that has content mappers](https://github.com/TypeStrong/ts-loader/pull/1773) - thanks @johnnyreilly
+
+- With vue-loader, a `.vue` file's type errors are reported once. Before, each was reported twice: vue-loader makes two webpack modules of each block of the file, and ts-loader reported the block's errors for both.
+- A file that webpack compiles as more than one module (in two [layers](https://webpack.js.org/configuration/entry-context/#entry-descriptor), say) has its type errors reported once, not once for each module. That also holds for a build that takes the modules from webpack's persistent cache (`cache: { type: 'filesystem' }`).
+- With webpack's persistent cache, a file's type errors are still reported when its module is taken from the cache and another loader had reported an error on that module too (a linter that runs before ts-loader, say). Before, they were lost, so such a build could pass with type errors in it. The error count webpack's stats show for such a module now includes its type errors.
+- The README says what to do when your `tsconfig.json` registers TypeScript 7.1 content mappers, which fail a ts-loader build with `TS18068`: see [Content mappers](README.md#content-mappers).
+
 ## 10.0.0-rc.1
 
 - [Move to the TypeScript 7.1 release candidate and use its diagnostic helpers](https://github.com/TypeStrong/ts-loader/pull/1771) - thanks @johnnyreilly
