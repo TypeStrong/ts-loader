@@ -32,7 +32,6 @@ if (saveOutputMode) {
     console.log('Will save output as --save-output was supplied...');
 }
 
-const FLAKY = '_FLAKY_';
 const EXPECTED_OUTPUT = 'expectedOutput';
 const EXPECTED_OUTPUT_TRANSPILE = 'expectedOutput-transpile';
 
@@ -59,7 +58,6 @@ const stagingPath = path.resolve(rootPath, '.test');
 const CHECKOUT_PATH = '/checkout/ts-loader';
 
 const testPath = path.join(__dirname, testToRun);
-const testIsFlaky = pathExists(path.join(testPath, FLAKY));
 const testConfig = readTestConfig();
 
 // Generous, as a watch test can take several rebuilds
@@ -617,10 +615,6 @@ function normaliseString(platformSpecificContent) {
         .replace(/\(\S+[/|\\](ts-(loader)?|workspace)[/|\\]dist[/|\\]index.js:\d*:\d*\)/g, '(ts-loader)');
 }
 
-/**
- * If a test is marked as flaky then don't fail the build if it doesn't pass
- * Instead, report the differences and carry on
- */
 function compareActualAndExpected(_test, actual, expected, patch, file) {
     const actualString = actual.toString();
     const expectedString = expected.toString();
@@ -629,11 +623,6 @@ function compareActualAndExpected(_test, actual, expected, patch, file) {
     }
     const message = (patch ? patch + '/' : patch) + file + ' is different between actual and expected\n\n' +
         describeDifference(expectedString, actualString);
-    if (testIsFlaky) {
-        console.log("\nFlaky test error!\n");
-        console.log(message, '\n');
-        return;
-    }
     // Not an AssertionError: Jasmine would print its `actual` and `expected` in full
     throw new Error(message);
 }

@@ -57,8 +57,6 @@ Full docs: [`test/comparison-tests/README.md`](test/comparison-tests/README.md)
 
 **Running**: tests run several at a time, each in its own process; only a failing test's output is printed, with a diff against the snapshot. A failing test is retried alone (3 attempts in all) and listed in the summary if it only passed on a retry. In CI a failed run uploads every test's `actualOutput` as an artifact (`comparison-tests-actual-output-<os>`).
 
-**Flaky tests**: place an empty `_FLAKY_` file in the test directory to allow occasional failures without blocking the build.
-
 ```bash
 npm run comparison-tests                                       # all tests
 npm run comparison-tests -- --single-test <name>               # one test
