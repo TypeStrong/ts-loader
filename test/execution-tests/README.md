@@ -27,7 +27,7 @@ A test can have a `test.json` file in its directory, with rules for when it runs
 ```
 
 - `"minWebpack"`: the test is skipped when the installed webpack major version is lower than this.
-- `"skip"`: the test is always skipped, and this reason is printed.
+- `"skip"`: the test is always skipped, and this reason is printed. For example, tests of loader options that the TypeScript 7 API makes inert have `"skip": "the TypeScript 7 API does not yet support ..."`.
 
 An invalid `test.json` fails that test.
 

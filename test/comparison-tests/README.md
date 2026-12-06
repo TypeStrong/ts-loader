@@ -104,6 +104,8 @@ A test can have a `test.json` file in its directory. All fields are optional:
 | `"minWebpack": 5` | The test is skipped on older webpack; see below. |
 | `"transpileOnly": false` | The test isn't run with `transpileOnly`. Use it where that run can't do what the test checks, e.g. `transpileOnly` never watches files webpack doesn't bundle, so a patch to one triggers no rebuild. |
 | `"newCompilerPerPatch": true` | Each patch is built by a new compiler; see "Watch Specific Tests". |
+| `"linkLibsIntoNodeModules": true` | Before the build, the test's `lib` and `common` folders are linked into its `node_modules`. |
+| `"buildLibFirst": true` | Before the build, the project in the test's `lib` folder is compiled. |
 | `"sourceMapContentVaries": true` | Source maps are only checked to be valid JSON, as their content isn't the same on every run. |
 
 ## Skipped tests
@@ -112,7 +114,7 @@ To skip a test, add a `test.json` file to its directory with the reason, which i
 
 ```json
 {
-  "skip": "waiting for a fix in TypeScript"
+  "skip": "the TypeScript 7 API does not yet support the projectReferences option (building referenced projects)"
 }
 ```
 

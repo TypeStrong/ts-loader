@@ -1,0 +1,12 @@
+{
+	"compilerOptions": {
+		"composite": true,
+		"sourceMap": true,
+		"types": [],
+		"module": "commonjs"
+	},
+	"files": [
+		"./index.ts",
+		"./helper.ts"
+	]
+}

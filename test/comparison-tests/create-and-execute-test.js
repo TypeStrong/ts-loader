@@ -6,6 +6,7 @@ const pathExists = require('../pathExists');
 const aliasLoader = require('../aliasLoader');
 const copySync = require('./copySync');
 const { parseArgs } = require('util');
+const getProgram = require('./getProgram');
 
 // run-tests.js runs this spec file with Jasmine, passing its own arguments after
 // Jasmine's `--` marker: `-- --test-to-run=<name> [--save-output]`.
@@ -94,6 +95,16 @@ function createTest(test, testPath, options) {
         // copy all input to a staging area
         fs.mkdirSync(paths.testStagingPath, { recursive: true });
         copySync(testPath, paths.testStagingPath);
+        if (testConfig.linkLibsIntoNodeModules === true) {
+            // Setup symlinks
+            fs.mkdirSync(path.resolve(paths.testStagingPath, "node_modules"), { recursive: true });
+            fs.symlinkSync(path.resolve(paths.testStagingPath, "lib"), path.resolve(paths.testStagingPath, "node_modules/lib"), "junction");
+            fs.symlinkSync(path.resolve(paths.testStagingPath, "common"), path.resolve(paths.testStagingPath, "node_modules/common"), "junction");
+        }
+        if (testConfig.buildLibFirst === true) {
+            const program = getProgram.getProgram(path.resolve(paths.testStagingPath, "lib/tsconfig.json"), { newLine: getProgram.newLineKind.LineFeed });
+            program.emit();
+        }
 
         // ensure output directories
         fs.mkdirSync(paths.actualOutput, { recursive: true });
@@ -120,7 +131,7 @@ function createTest(test, testPath, options) {
  * The test's settings, from the optional `test.json` in its folder. Those the
  * harness reads here are described in the README; `skip` and `minWebpack` are
  * read by run-tests.js (see test/testConfig.js).
- * @returns {{ transpileOnly?: boolean, newCompilerPerPatch?: boolean, sourceMapContentVaries?: boolean }}
+ * @returns {{ transpileOnly?: boolean, newCompilerPerPatch?: boolean, linkLibsIntoNodeModules?: boolean, buildLibFirst?: boolean, sourceMapContentVaries?: boolean }}
  */
 function readTestConfig() {
     const testConfigPath = path.join(testPath, 'test.json');
