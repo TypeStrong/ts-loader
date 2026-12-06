@@ -1,6 +1,6 @@
 {
   "permissions": {
-    "defaultMode": "dontAsk",
+    "defaultMode": "acceptEdits",
     "allow": [
       "Edit",
       "Write",
@@ -19,6 +19,16 @@
       "Bash(git stash *)",
       "Bash(git checkout *)",
       "Bash(git clean *)",
+      "Bash(git fetch *)",
+      "Bash(git switch *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(gh api *)",
+      "Bash(gh pr *)",
+      "Bash(gh run *)",
+      "Bash(gh workflow run *)",
+      "Bash(npm run *)",
       "Bash(npm ls *)",
       "Bash(npm view *)",
       "Bash(npm root *)",
