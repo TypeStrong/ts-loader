@@ -6,7 +6,7 @@
 
 - With webpack's persistent cache (`cache: { type: 'filesystem' }`), a file that imports a `.vue` file no longer gets a false `TS2307: Cannot find module` when it is compiled again and webpack takes the `.vue` file's modules from the cache. TypeScript only has a `.vue` file's script from ts-loader, and a build that took its module from the cache never ran ts-loader on it.
 - The same holds for a file that another loader changes before ts-loader: a file that imports it is checked against the text webpack compiled, not the text on disk, when its module comes from the cache.
-- ts-loader now keeps the text of such a file with its module, so webpack's persistent cache holds it too. The file's own type errors are still the ones webpack stored with its module. An import that a `declare module '*.vue'` declaration answers is not affected: it keeps the declared type, as in a build with an empty cache.
+- ts-loader now keeps the text of such a file with its module, so webpack's persistent cache holds it too. The file's own type errors are still the ones webpack stored with its module, unless something it imports has changed in the build: it is then checked again. An import that a `declare module '*.vue'` declaration answers is not affected: it keeps the declared type, as in a build with an empty cache.
 
 - [Report a file's errors once, on one of its modules, and say how to use a tsconfig that has content mappers](https://github.com/TypeStrong/ts-loader/pull/1773) - thanks @johnnyreilly
 

@@ -376,6 +376,7 @@ export function getTypeScriptEmit(
     forceSyntheticRoot,
     overriddenConfig,
   );
+
   // Prefer the project ts-loader explicitly resolved over the API's own
   // nearest-tsconfig auto-discovery, which can pick an unrelated
   // tsconfig.json that happens to sit closer to `fileName` on disk.
@@ -2373,21 +2374,39 @@ export function recheckAllTransitiveDependants(
   if (instance.loaderOptions.transpileOnly) {
     return;
   }
+  const changedFileNames = recheckChangedFiles(
+    instance,
+    compilation,
+    getModulesByFile,
+  );
   if (
-    recheckChangedFiles(instance, compilation, getModulesByFile) &&
+    changedFileNames !== undefined &&
     restoreCachedFileLayers(instance, compilation)
   ) {
-    // For the restored files, and the files whose imports they satisfy.
-    recheckChangedFiles(instance, compilation, getModulesByFile);
+    // For the files whose imports the restored ones satisfy, and the
+    // restored ones that import what changed.
+    recheckChangedFiles(
+      instance,
+      compilation,
+      getModulesByFile,
+      changedFileNames,
+    );
   }
 }
 
-/** Returns false if there was nothing to check, or no way to. */
+/**
+ * Returns the files that had changed, or `undefined` if there was nothing
+ * to check, or no way to.
+ *
+ * `changedBeforeRestore` is what the recheck before this one returned, when
+ * files were restored in between - see restoreCachedFileLayers.
+ */
 function recheckChangedFiles(
   instance: TSInstance,
   compilation: webpack.Compilation,
   getModulesByFile: () => ModulesByFile,
-): boolean {
+  changedBeforeRestore?: readonly string[],
+): readonly string[] | undefined {
   // For a build in which no file was compiled, and so nothing has looked.
   restartTypeScriptApiIfLayeredFileIsGone(instance);
   const typeScriptInstance = instance.typeScriptApiInstance;
@@ -2403,7 +2422,7 @@ function recheckChangedFiles(
     (!hadSnapshot && !typeScriptInstance.recheckWithoutSnapshot) ||
     (changedFileNames.size === 0 && watcherChangedFiles?.size === 0)
   ) {
-    return false;
+    return undefined;
   }
   const anchorFileName = findRecheckAnchor(
     typeScriptInstance,
@@ -2412,7 +2431,7 @@ function recheckChangedFiles(
   );
   if (anchorFileName === undefined) {
     // What changed stays owed to a build that has a file to open.
-    return false;
+    return undefined;
   }
   // Consumed up front so a later throw here can't replay the same recheck
   // (with a now-stale program) on the next build.
@@ -2427,10 +2446,10 @@ function recheckChangedFiles(
     changedFileNames,
   );
   if (programs === undefined) {
-    return false;
+    return undefined;
   }
   const modulesByFile = getModulesByFile();
-  const filesToCheck = collectFilesToRecheck(
+  const { filesToCheck, changed } = collectFilesToRecheck(
     instance,
     compilation,
     modulesByFile,
@@ -2438,6 +2457,7 @@ function recheckChangedFiles(
     changedFileNames,
     watcherChangedFiles,
     recheckEverything,
+    changedBeforeRestore,
   );
   recordRecheckDiagnostics(
     instance,
@@ -2454,7 +2474,7 @@ function recheckChangedFiles(
     filesToCheck,
   );
   forgetGoneFiles(instance, modulesByFile, programs.comparableSourceFileNames);
-  return true;
+  return changed;
 }
 
 /**
@@ -2602,9 +2622,16 @@ function getCheckProgram(
     : graphProgram;
 }
 
+interface FilesToRecheck {
+  /** Comparable name -> the name to check the file under. */
+  filesToCheck: Map<string, string>;
+  /** The files whose dependants are among them. */
+  changed: readonly string[];
+}
+
 /**
- * The files to check again, comparable name -> the name to check the file
- * under. Also has webpack watch the project files that it doesn't bundle.
+ * The files to check again. Also has webpack watch the project files that
+ * it doesn't bundle.
  */
 function collectFilesToRecheck(
   instance: TSInstance,
@@ -2618,7 +2645,8 @@ function collectFilesToRecheck(
   changedFileNames: ReadonlySet<string>,
   watcherChangedFiles: ReadonlySet<string> | undefined,
   recheckEverything: boolean,
-): Map<string, string> {
+  changedBeforeRestore: readonly string[] | undefined,
+): FilesToRecheck {
   const typeScriptInstance = instance.typeScriptApiInstance;
   const { resolvedFilePathCache } = typeScriptInstance;
   // A file compiled before its import's layer was hidden was checked with
@@ -2630,24 +2658,37 @@ function collectFilesToRecheck(
     toComparablePaths(typeScriptInstance, watcherChangedFiles);
 
   forgetImportsNewFilesMaySatisfy(typeScriptInstance);
-  const filesToCheck = findTransitiveDependants(
-    typeScriptInstance,
-    graphProgram,
-    [
-      ...changedFileNames,
-      ...(comparableWatcherChangedFiles ?? []),
-      ...hiddenLayerPaths,
-    ],
-    projectFileNames,
-    comparableSourceFileNames,
-  );
+  const changed = [
+    ...changedFileNames,
+    ...(comparableWatcherChangedFiles ?? []),
+    ...hiddenLayerPaths,
+  ];
+  const findDependants = (fileNames: readonly string[]) =>
+    findTransitiveDependants(
+      typeScriptInstance,
+      graphProgram,
+      fileNames,
+      projectFileNames,
+      comparableSourceFileNames,
+    );
+  const filesToCheck = findDependants(changed);
 
   // A file given again in this build keeps the errors stored with its
-  // module - see restoreCachedFileLayers.
+  // module (see restoreCachedFileLayers), unless what changed before it was
+  // given reaches it: it has to be checked for that, and had no layer when
+  // it was, or wasn't there at all.
+  const reachedBeforeRestore =
+    changedBeforeRestore && findDependants(changedBeforeRestore);
   for (const changedFileName of changedFileNames) {
     const changedFilePath = resolvedFilePathCache(changedFileName);
     if (typeScriptInstance.layeredFiles.get(changedFilePath)?.restored) {
-      filesToCheck.delete(toForwardSlashPath(changedFilePath));
+      const comparableFileName = toForwardSlashPath(changedFilePath);
+      const projectFileName = reachedBeforeRestore?.get(comparableFileName);
+      if (projectFileName === undefined) {
+        filesToCheck.delete(comparableFileName);
+      } else {
+        filesToCheck.set(comparableFileName, projectFileName);
+      }
     }
   }
 
@@ -2668,8 +2709,8 @@ function collectFilesToRecheck(
       // by an earlier process. Its errors may no longer hold, and a file it
       // reaches only through type-only imports may have changed since
       // without webpack seeing a reason to rebuild it.
-      // Not one restoreCachedFileLayers gave again: the errors stored with
-      // its module are those of the text it was compiled from.
+      // Not one restoreCachedFileLayers gave again, unless a change reaches
+      // it (above): it would be checked with every other one there.
       if (
         recheckEverything ||
         (neverChecked &&
@@ -2706,7 +2747,7 @@ function collectFilesToRecheck(
       filesToCheck.set(comparableFileName, projectFileName);
     }
   }
-  return filesToCheck;
+  return { filesToCheck, changed };
 }
 
 function recordRecheckDiagnostics(
@@ -2922,10 +2963,11 @@ function keepFileLayerWithModule(
  * not found is checked again (see recordMissingImports), and one that a
  * `declare module '*.vue'` answers keeps the declared type.
  *
- * The restored files themselves are not checked. Each has the errors of the
- * build that compiled it stored with its module, and here it would be
- * checked with every other restored file there, which that build may have
- * compiled after it: its import of a `.vue` file would swap types likewise.
+ * A restored file is itself checked only if what changed in this build
+ * reaches it, as in any rebuild. Otherwise it has the errors of the build
+ * that compiled it stored with its module, and here it would be checked
+ * with every other restored file there, which that build may have compiled
+ * after it: its import of a `.vue` file would swap types likewise.
  *
  * Returns false if there was nothing to restore.
  */
@@ -3018,8 +3060,7 @@ function restoreCachedFileLayers(
       // The recheck makes the synthetic program of them, or adds them to it.
       addOrphanRoot(typeScriptInstance, primaryConfig, apiFileName, forceRoot);
     }
-    // What the first recheck found of one was of the text on disk; the
-    // errors stored with its module stand.
+    // What the first recheck found of one was of the text on disk.
     instance.pendingDiagnostics.delete(resolvedFilePathCache(apiFileName));
     // So that the recheck checks the files that import it.
     typeScriptInstance.changedFilesThisBuild.add(apiFileName);
