@@ -67,6 +67,20 @@ function render() {
 }
 
 
+/***/ }),
+
+/***/ "./other.ts":
+/*!******************!*\
+  !*** ./other.ts ***!
+  \******************/
+/***/ ((__unused_webpack_module, exports) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.other = void 0;
+exports.other = 1;
+
+
 /***/ })
 
 /******/ 	});
@@ -129,7 +143,8 @@ function render() {
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
-/******/ 	var __webpack_exports__ = __webpack_require__("./app.ts");
+/******/ 	__webpack_require__("./app.ts");
+/******/ 	var __webpack_exports__ = __webpack_require__("./other.ts");
 /******/ 	
 /******/ })()
 ;

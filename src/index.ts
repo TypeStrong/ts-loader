@@ -19,7 +19,6 @@ import {
   recheckAllTransitiveDependants,
   recordProgramDiagnostics,
   restartTypeScriptApiIfDead,
-  restoreCachedFileLayers,
 } from './typeScriptApi';
 import type {
   FilePath,
@@ -324,7 +323,6 @@ function addPostCompileHooks(
       // Before the recheck, which tells TypeScript of it.
       forgetRemovedBlocks(instance, compilation);
       try {
-        restoreCachedFileLayers(instance, compilation);
         recheckAllTransitiveDependants(instance, compilation, getModulesByFile);
         recordProgramDiagnostics(instance, compilation);
       } catch (error) {

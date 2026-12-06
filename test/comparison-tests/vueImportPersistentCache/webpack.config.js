@@ -8,13 +8,15 @@ var path = require('path');
 //   loaders. app.ts still finds the script it imports, with its type: the
 //   new error is about that type, and is not "Cannot find module". The
 //   script's own error is still reported, once.
+// - patch1: other.ts changes, and app.ts is restored from the cache too. The
+//   errors are those of patch0.
 const options = { appendTsSuffixTo: [/\.vue$/] };
 
 module.exports = {
     mode: 'development',
     // One module at a time, so that the errors come in the same order each run.
     parallelism: 1,
-    entry: './app.ts',
+    entry: ['./app.ts', './other.ts'],
     output: {
         filename: 'bundle.js'
     },
