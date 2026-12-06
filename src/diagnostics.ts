@@ -119,9 +119,8 @@ export function reportPendingTypeScriptDiagnostics(
  * that only other loaders bundle). vue-loader makes two modules of a
  * block's request, and only the inner one reaches ts-loader.
  *
- * Only one, and whatever other errors it has: webpack's persistent cache
- * keeps a module's errors and not the compilation's, and reports them again
- * for each module it restores.
+ * Only one, or a build that restores them from webpack's persistent cache
+ * reports the errors once per module.
  */
 export function getErrorModule(
   modules: readonly webpack.Module[],
@@ -136,9 +135,9 @@ export function getErrorModule(
 
 /**
  * The key in `ModulesByFile` of the module a file's errors belong on: the
- * one that compiled it. webpack's persistent cache keeps a module's errors
- * and not the compilation's, so on any other module, or on none, they are
- * lost when that module is restored from the cache.
+ * one that compiled it, whatever other errors it has. webpack's persistent
+ * cache keeps a module's errors and not the compilation's, so on any other
+ * module, or on none, they are lost when that module is restored from it.
  */
 export function getPendingModuleKey(
   instance: TSInstance,
@@ -272,7 +271,6 @@ function buildTypeScriptError(
   module: webpack.Module | undefined,
   { fallbackFile = '', displayFileName }: ErrorFileNames,
 ) {
-  // With a fallback file, the diagnostic's own file and position are ignored.
   const located = fallbackFile === '' ? diagnostic : undefined;
   const start = toFileLocation(located?.startPosition);
   const end =
