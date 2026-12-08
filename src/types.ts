@@ -63,9 +63,8 @@ export interface LoaderOptions {
   useCaseSensitiveFileNames?: boolean;
 }
 
-export interface TSFile {
+interface TSFile {
   text?: string;
-  version: number;
 }
 
 export interface SyntheticProgram {

@@ -1,7 +1,8 @@
-asset bundle.js 3.24 KiB [emitted] (name: main)
+asset bundle.js 3.63 KiB [emitted] (name: main)
 runtime modules 670 bytes 3 modules
-cacheable modules 246 bytes
+cacheable modules 309 bytes
   ./app.ts 149 bytes [built] [code generated]
+  ./legacy.js 63 bytes [code generated]
   ./util.js 97 bytes [built] [code generated] [1 error]
 
 ERROR in util.js
@@ -9,6 +10,6 @@ ERROR in util.js
 [90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mutil.js(5,14)[39m[22m
 [1m[31m      TS2322: Type 'number' is not assignable to type 'string'.[39m[22m
 ts-loader-default_db83fb66e6d4c667
- @ ./app.ts 3:15-32
+ @ ./legacy.js 1:0-31 3:22-27
 
 webpack compiled with 1 error

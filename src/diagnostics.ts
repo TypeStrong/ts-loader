@@ -474,6 +474,36 @@ function removeModuleTSLoaderError(
   }
 }
 
+/**
+ * Takes this instance's errors off the modules that hold any, and off the
+ * compilation, which has them from its modules by the time ts-loader
+ * reports.
+ */
+export function removeTSLoaderErrorsOfModules(
+  compilation: webpack.Compilation,
+  modules: readonly webpack.Module[],
+  loaderOptions: LoaderOptions,
+) {
+  const modulesWithErrors = new Set(
+    modules.filter(module => moduleHasTSLoaderErrors(module, loaderOptions)),
+  );
+  if (modulesWithErrors.size === 0) {
+    return;
+  }
+  modulesWithErrors.forEach(module =>
+    removeModuleTSLoaderError(module, loaderOptions),
+  );
+  compilation.errors = compilation.errors.filter(error => {
+    const webpackError = error as webpack.WebpackError;
+    return !(
+      isTSLoaderModuleError(webpackError, loaderOptions) &&
+      webpackError.module !== undefined &&
+      webpackError.module !== null &&
+      modulesWithErrors.has(webpackError.module)
+    );
+  });
+}
+
 function isTSLoaderModuleError(
   error: webpack.WebpackError,
   loaderOptions: LoaderOptions,

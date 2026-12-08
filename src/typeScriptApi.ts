@@ -1,4 +1,3 @@
-import * as crypto from 'crypto';
 import * as fs from 'fs';
 import { EOL } from 'os';
 import * as path from 'path';
@@ -28,6 +27,7 @@ import {
   getErrorModule,
   getPendingModuleKey,
   isRestoredModuleOfInstance,
+  removeTSLoaderErrorsOfModules,
   reportTypeScriptErrors,
   wasModuleBuilt,
 } from './diagnostics';
@@ -52,6 +52,7 @@ import {
   addConfigDependency,
   getOrCreate,
   toAssetPath,
+  toContentVersionTag,
   toForwardSlashPath,
 } from './loaderUtils';
 
@@ -2204,10 +2205,6 @@ function sameFileNames(a: readonly string[], b: readonly string[]): boolean {
  */
 const contentVersionTags = new WeakMap<object, string>();
 
-function toContentVersionTag(text: string): string {
-  return crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);
-}
-
 /**
  * `"<file>@<hash of its text>"`. webpack hashes these into the names it
  * gives the output files, so the same sources have to give the same tags:
@@ -2222,11 +2219,17 @@ function getDependencyVersionTag(
   watchableFileName: string,
   context: string,
 ): string {
-  const { dependencyVersionTags } = instance.typeScriptApiInstance;
+  const typeScriptInstance = instance.typeScriptApiInstance;
+  const { dependencyVersionTags } = typeScriptInstance;
   const watchedFilePath = instance.resolvedFilePathCache(watchableFileName);
   let versionTag = dependencyVersionTags.get(watchedFilePath);
   if (versionTag === undefined) {
-    const diskContents = readDiskFile(watchableFileName);
+    const diskContents = getDiskContents(
+      typeScriptInstance,
+      program,
+      dependencyFileName,
+      watchableFileName,
+    );
     if (diskContents === undefined) {
       // Only webpack's input file system holds it (a virtual module).
       versionTag = getVirtualFileVersionTag(
@@ -2242,6 +2245,44 @@ function getDependencyVersionTag(
   return `${toForwardSlashPath(
     path.relative(context, dependencyFileName),
   )}@${versionTag}`;
+}
+
+/**
+ * The text of a dependency on disk, read only if nothing has it: a read of
+ * every file of the project shows in a cold build on macOS.
+ */
+function getDiskContents(
+  typeScriptInstance: TypeScriptInstance,
+  program: Program,
+  dependencyFileName: string,
+  watchableFileName: string,
+): string | undefined {
+  const { everLayeredFiles, filesSeenOnDisk, layeredFiles } =
+    typeScriptInstance;
+  const filePath = typeScriptInstance.resolvedFilePathCache(watchableFileName);
+  // A compiled file that had its text on disk when it was last looked at
+  // (see stageFileLayer).
+  const fileLayer = layeredFiles.get(filePath);
+  if (
+    fileLayer !== undefined &&
+    !fileLayer.differsFromDisk &&
+    filesSeenOnDisk.has(filePath)
+  ) {
+    return fileLayer.contents;
+  }
+  // A file TypeScript was never given the text of, it read from disk.
+  if (
+    !everLayeredFiles.has(filePath) &&
+    typeScriptInstance.resolvedFilePathCache(dependencyFileName) === filePath
+  ) {
+    const text = (
+      program.getSourceFile(dependencyFileName) as { text?: string } | undefined
+    )?.text;
+    if (text !== undefined) {
+      return text;
+    }
+  }
+  return readDiskFile(watchableFileName);
 }
 
 /** From the text TypeScript was given for a file that isn't on disk. */
@@ -2565,7 +2606,12 @@ function recheckChangedFiles(
     changedFileNames,
     filesToCheck,
   );
-  forgetGoneFiles(instance, modulesByFile, programs.comparableSourceFileNames);
+  forgetGoneFiles(
+    instance,
+    compilation,
+    modulesByFile,
+    programs.comparableSourceFileNames,
+  );
   return changed;
 }
 
@@ -2999,15 +3045,24 @@ function recordStaleDeclarationFiles(
 /**
  * Drops the stored diagnostics and declaration files of files that are
  * neither in the program nor a webpack module any more (e.g. deleted).
+ *
+ * A file that only other loaders bundle goes when it leaves the program,
+ * though it is still a module: it was only checked as a project file (see
+ * collectFilesToRecheck), and nothing checks it again. Its module keeps the
+ * errors it was given, in memory and in webpack's persistent cache, so they
+ * are taken off it too.
  */
 function forgetGoneFiles(
   instance: TSInstance,
+  compilation: webpack.Compilation,
   modulesByFile: ModulesByFile,
   comparableSourceFileNames: ReadonlySet<string>,
 ) {
+  const isInProgram = (filePath: FilePath) =>
+    comparableSourceFileNames.has(toForwardSlashPath(filePath));
   const isGone = (filePath: FilePath, moduleKey = filePath) =>
-    !modulesByFile.has(moduleKey) &&
-    !comparableSourceFileNames.has(toForwardSlashPath(filePath));
+    !isInProgram(filePath) &&
+    !modulesByFile.get(moduleKey)?.some(isCompiledByTSLoader);
   for (const [filePath, pending] of instance.pendingDiagnostics) {
     if (isGone(filePath, getPendingModuleKey(instance, pending))) {
       instance.pendingDiagnostics.delete(filePath);
@@ -3018,6 +3073,17 @@ function forgetGoneFiles(
       instance.pendingDeclarationFiles.delete(filePath);
     }
   }
+  const modulesOfGoneFiles: webpack.Module[] = [];
+  for (const [filePath, fileModules] of modulesByFile) {
+    if (!isInProgram(filePath) && !fileModules.some(isCompiledByTSLoader)) {
+      modulesOfGoneFiles.push(...fileModules);
+    }
+  }
+  removeTSLoaderErrorsOfModules(
+    compilation,
+    modulesOfGoneFiles,
+    instance.loaderOptions,
+  );
 }
 
 /** Bounds the size of a batched request and of its response. */

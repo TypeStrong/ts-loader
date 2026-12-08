@@ -27,7 +27,6 @@ import type {
   LoaderOptions,
   LogLevel,
   ResolvedFilePathCache,
-  TSFile,
   TSInstance,
 } from './types';
 import * as loaderUtils from './loaderUtils';
@@ -74,7 +73,7 @@ function successLoader(
     }
     const rawFilePath = path.normalize(loaderContext.resourcePath);
     const filePath = appendSuffixesIfRequired(rawFilePath, options);
-    const fileVersion = updateFileInCache(filePath, contents, instance);
+    updateFileInCache(filePath, contents, instance);
     const { outputText, sourceMapText, configParseErrorMessage } =
       getTypeScriptEmitRestartingDeadApi(
         filePath,
@@ -93,7 +92,6 @@ function successLoader(
       filePath,
       contents,
       loaderContext,
-      fileVersion,
       callback,
       options.allowTsInNodeModules,
       inputSourceMap,
@@ -607,19 +605,13 @@ function updateFileInCache(
   instance: TSInstance,
 ) {
   const resolvedPath = instance.resolvedFilePathCache(filePath);
-  let file: TSFile | undefined = instance.files.get(resolvedPath);
+  const file = instance.files.get(resolvedPath);
 
   if (file === undefined) {
-    file = { version: 0 };
-    instance.files.set(resolvedPath, file);
-  }
-
-  if (file.text !== contents) {
-    file.version++;
+    instance.files.set(resolvedPath, { text: contents });
+  } else {
     file.text = contents;
   }
-
-  return file.version;
 }
 
 function appendSuffixesIfRequired(filePath: string, options: LoaderOptions) {
@@ -659,12 +651,11 @@ function makeSourceMapAndFinish(
   filePath: string,
   contents: string,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
-  fileVersion: number,
   callback: ReturnType<webpack.LoaderContext<LoaderOptions>['async']>,
   allowTsInNodeModules: boolean,
   inputSourceMap?: Record<string, unknown>,
 ) {
-  setModuleMeta(loaderContext, fileVersion);
+  setModuleMeta(loaderContext, contents);
 
   if (outputText === null || outputText === undefined) {
     // Most commonly a node_modules file: the API skips emit for external
@@ -711,12 +702,20 @@ function makeSourceMapAndFinish(
     });
 }
 
+/**
+ * webpack hashes this with the module, so a change to the file's text
+ * changes the hash even where the JavaScript emitted for it is the same.
+ * Made from the text alone: a count of the texts this process has seen
+ * would be kept in webpack's persistent cache, and give a build that takes
+ * the module from there other output names than one that compiles it.
+ */
 function setModuleMeta(
   loaderContext: webpack.LoaderContext<LoaderOptions>,
-  fileVersion: number,
+  contents: string,
 ) {
   if (loaderContext._module?.buildMeta !== undefined) {
-    loaderContext._module.buildMeta.tsLoaderFileVersion = fileVersion;
+    loaderContext._module.buildMeta.tsLoaderFileVersion =
+      loaderUtils.toContentVersionTag(contents);
   }
 }
 

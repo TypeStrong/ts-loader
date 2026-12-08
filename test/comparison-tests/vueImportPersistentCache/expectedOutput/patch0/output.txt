@@ -1,6 +1,7 @@
 asset bundle.js 5.26 KiB [compared for emit] (name: main)
-cached modules 578 bytes (javascript) 670 bytes (runtime) [cached] 7 modules
-./app.ts 353 bytes [built] [1 error]
+cached modules 578 bytes [cached] 4 modules
+runtime modules 670 bytes 3 modules
+./app.ts 353 bytes [built] [code generated] [1 error]
 
 ERROR in ./component.vue?vue&type=script&lang=ts 1:6-11
 [90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mcomponent.vue.ts(1,7)[39m[22m

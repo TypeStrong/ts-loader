@@ -75,9 +75,9 @@ const count = 'not a number';
 /******/ 	
 /************************************************************************/
 var __webpack_exports__ = {};
-// This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
 (() => {
-var exports = __webpack_exports__;
+var exports = {};
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/
@@ -85,6 +85,19 @@ var exports = __webpack_exports__;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 const util_1 = __webpack_require__(/*! ./util */ "./util.js");
 console.log(util_1.count.toFixed(2));
+
+})();
+
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
+(() => {
+/*!*******************!*\
+  !*** ./legacy.js ***!
+  \*******************/
+__webpack_require__.r(__webpack_exports__);
+/* harmony import */ var _util__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./util */ "./util.js");
+
+
+console.log('legacy', _util__WEBPACK_IMPORTED_MODULE_0__.count);
 
 })();
 
