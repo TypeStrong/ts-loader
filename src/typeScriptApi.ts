@@ -3050,9 +3050,8 @@ function recordStaleDeclarationFiles(
  * A file that only other loaders bundle goes when it leaves the program,
  * though it is still a module: it was only checked as a project file (see
  * collectFilesToRecheck), and nothing checks it again. Its module keeps the
- * errors it was given, so they are taken off it too. That only changes the
- * module of this build: storeModulesWithChangedErrors has webpack write it
- * to its persistent cache again.
+ * errors it was given, in memory and in webpack's persistent cache, so they
+ * are taken off it too.
  */
 function forgetGoneFiles(
   instance: TSInstance,
