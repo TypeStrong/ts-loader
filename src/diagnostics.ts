@@ -72,6 +72,10 @@ export function reportPendingTypeScriptDiagnostics(
     removeCompilationTSLoaderErrors(compilation, instance);
   }
 
+  // What each module webpack didn't build held before - see
+  // storeModulesWithChangedErrors.
+  const errorsBefore = new Map<webpack.Module, string[]>();
+
   for (const [filePath, pending] of instance.pendingDiagnostics) {
     const declarationErrors =
       instance.pendingDeclarationFiles.get(filePath)?.errors ?? [];
@@ -96,6 +100,12 @@ export function reportPendingTypeScriptDiagnostics(
     }
 
     associatedModules.forEach(module => {
+      if (!wasModuleBuilt(compilation, module) && !errorsBefore.has(module)) {
+        errorsBefore.set(
+          module,
+          getTSLoaderErrorMessages(module, instance.loaderOptions),
+        );
+      }
       // Also with no errors to report: the module may hold ones since fixed.
       if (moduleHasTSLoaderErrors(module, instance.loaderOptions)) {
         removeModuleTSLoaderError(module, instance.loaderOptions);
@@ -116,6 +126,69 @@ export function reportPendingTypeScriptDiagnostics(
 
     compilation.errors.push(...errors);
   }
+
+  for (const [module, messages] of errorsBefore) {
+    const messagesNow = getTSLoaderErrorMessages(
+      module,
+      instance.loaderOptions,
+    );
+    if (
+      messagesNow.length !== messages.length ||
+      messagesNow.some((message, index) => message !== messages[index])
+    ) {
+      noteChangedErrors(compilation, module);
+    }
+  }
+}
+
+/**
+ * The modules whose errors ts-loader changed in a compilation that didn't
+ * build them: the end-of-build check found other errors in a file than the
+ * ones webpack restored with its module.
+ */
+const modulesWithChangedErrors = new WeakMap<
+  webpack.Compilation,
+  Set<webpack.Module>
+>();
+
+function noteChangedErrors(
+  compilation: webpack.Compilation,
+  module: webpack.Module,
+) {
+  getOrCreate(modulesWithChangedErrors, compilation, () => new Set()).add(
+    module,
+  );
+}
+
+/**
+ * webpack writes a module to its persistent cache when it builds it, and a
+ * module it restored from there is only written again by chance (when the
+ * file it is stored in is rewritten). So a module whose errors changed
+ * without a build is stored here, as webpack stores one it built. Otherwise
+ * the next build that takes it from the cache reports what the cache has:
+ * errors since fixed, or none where there are some now.
+ *
+ * `Compilation/modules` is the name webpack keeps its modules under.
+ */
+export function storeModulesWithChangedErrors(
+  compilation: webpack.Compilation,
+  callback: (error?: Error | null) => void,
+) {
+  const modules = modulesWithChangedErrors.get(compilation);
+  if (modules === undefined) {
+    callback();
+    return;
+  }
+  modulesWithChangedErrors.delete(compilation);
+  const modulesCache = compilation.getCache('Compilation/modules');
+  Promise.all(
+    Array.from(modules, module =>
+      modulesCache.storePromise(module.identifier(), null, module),
+    ),
+  ).then(
+    () => callback(),
+    (error: Error) => callback(error),
+  );
 }
 
 /**
@@ -456,6 +529,19 @@ function moduleHasTSLoaderErrors(
   return false;
 }
 
+function getTSLoaderErrorMessages(
+  module: webpack.Module,
+  loaderOptions: LoaderOptions,
+): string[] {
+  const messages: string[] = [];
+  for (const error of getModuleErrors(module)) {
+    if (isTSLoaderModuleError(error, loaderOptions)) {
+      messages.push(error.message);
+    }
+  }
+  return messages;
+}
+
 function removeModuleTSLoaderError(
   module: webpack.Module,
   loaderOptions: LoaderOptions,
@@ -490,9 +576,12 @@ export function removeTSLoaderErrorsOfModules(
   if (modulesWithErrors.size === 0) {
     return;
   }
-  modulesWithErrors.forEach(module =>
-    removeModuleTSLoaderError(module, loaderOptions),
-  );
+  modulesWithErrors.forEach(module => {
+    removeModuleTSLoaderError(module, loaderOptions);
+    if (!wasModuleBuilt(compilation, module)) {
+      noteChangedErrors(compilation, module);
+    }
+  });
   compilation.errors = compilation.errors.filter(error => {
     const webpackError = error as webpack.WebpackError;
     return !(

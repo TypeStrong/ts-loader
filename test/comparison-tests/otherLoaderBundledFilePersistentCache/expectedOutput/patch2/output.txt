@@ -1,0 +1,5 @@
+asset bundle.js 3.41 KiB [emitted] (name: main)
+runtime modules 670 bytes 3 modules
+cached modules 110 bytes [cached] 2 modules
+./legacy.js 71 bytes [built] [code generated]
+webpack compiled successfully

@@ -1,1 +1,3 @@
-console.log('no import of util.js');
+import { count } from './util';
+
+console.log(count.toFixed(1));
