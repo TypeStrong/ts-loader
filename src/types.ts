@@ -185,6 +185,11 @@ export interface CachedFileLayer {
 
 export interface TypeScriptInstance {
   api: API;
+  /**
+   * The process was ended on purpose, when its compiler was done with it -
+   * see closeTypeScriptApiWithCompiler.
+   */
+  closedWithCompiler?: boolean;
   /** The API's own: makes one request of several, for `api.batch`. */
   all: typeof all;
   flattenDiagnosticMessage: typeof flattenDiagnosticMessage;
@@ -272,6 +277,12 @@ export interface TypeScriptInstance {
    */
   filesSeenOnDisk: Set<FilePath>;
   /**
+   * The version tags of the files that compiled files depend on, by the
+   * file webpack watches for each, until its watcher reports the file -
+   * see getDependencyVersionTag.
+   */
+  dependencyVersionTags: Map<FilePath, string>;
+  /**
    * webpack's names of the compiled files that its input file system holds
    * and the disk doesn't (virtual modules).
    */
@@ -354,6 +365,16 @@ interface PendingDeclarationFile {
   text: string;
 }
 
+interface PendingDeclarationEmit {
+  files: PendingDeclarationFile[];
+  /**
+   * What emitting them reported, such as an exported type that can't be
+   * written out (TS4094). Reported with the file's other errors - see
+   * reportPendingTypeScriptDiagnostics.
+   */
+  errors: webpack.WebpackError[];
+}
+
 export interface ResolvedFilePathCache {
   (fileName: string): FilePath;
 }
@@ -371,7 +392,7 @@ export interface TSInstance {
    * one webpack does - see toApiFacingFileName.
    */
   pendingDiagnostics: Map<FilePath, PendingTypeScriptDiagnostics>;
-  pendingDeclarationFiles: Map<FilePath, PendingDeclarationFile[]>;
+  pendingDeclarationFiles: Map<FilePath, PendingDeclarationEmit>;
   /** The compiler options `pendingDeclarationFiles` was emitted with, serialized. */
   declarationOptions?: string;
 }

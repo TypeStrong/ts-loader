@@ -1,0 +1,16 @@
+asset bundle.js 2.27 KiB [emitted] (name: main)
+asset .output/types/anonymous.d.ts 82 bytes [emitted]
+asset .output/types/unrelated.d.ts 40 bytes [emitted]
+asset .output/types/app.d.ts 11 bytes [emitted]
+./app.ts 230 bytes [built] [code generated]
+./anonymous.ts 181 bytes [built] [code generated] [1 error]
+./unrelated.ts 128 bytes [built] [code generated]
+
+ERROR in anonymous.ts
+./anonymous.ts 1:13-22
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36manonymous.ts(1,14)[39m[22m
+[1m[31m      TS4094: Property 'secret' of exported anonymous class type may not be private or protected.[39m[22m
+ts-loader-default_db83fb66e6d4c667
+ @ ./app.ts 3:20-42
+
+webpack compiled with 1 error

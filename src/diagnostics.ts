@@ -73,7 +73,12 @@ export function reportPendingTypeScriptDiagnostics(
   }
 
   for (const [filePath, pending] of instance.pendingDiagnostics) {
-    const { errors } = pending;
+    const declarationErrors =
+      instance.pendingDeclarationFiles.get(filePath)?.errors ?? [];
+    const errors =
+      declarationErrors.length === 0
+        ? pending.errors
+        : [...pending.errors, ...declarationErrors];
     const moduleKey = getPendingModuleKey(instance, pending);
     const associatedModules = modulesByFile.get(moduleKey);
 
@@ -157,8 +162,8 @@ export function emitPendingDeclarationFiles(
   instance: TSInstance,
   compilation: webpack.Compilation,
 ) {
-  for (const declarationFiles of instance.pendingDeclarationFiles.values()) {
-    for (const { fileName, text } of declarationFiles) {
+  for (const { files } of instance.pendingDeclarationFiles.values()) {
+    for (const { fileName, text } of files) {
       const assetPath = toAssetPath(compilation.compiler.outputPath, fileName);
 
       if (isWebpack5) {
@@ -193,6 +198,9 @@ export function buildTypeScriptErrors(
 ): webpack.WebpackError[] {
   const { ignoreDiagnostics } = instance.loaderOptions;
   const { matchesReportFiles } = instance;
+  // `reportFiles` chooses among source files. TypeScript 7 places a config
+  // or whole-program error in tsconfig.json, which no pattern is written for.
+  const isInSourceFile = names.fallbackFile === undefined;
 
   return instance.typeScriptApiInstance
     .sortAndDeduplicateDiagnostics(diagnostics)
@@ -200,10 +208,9 @@ export function buildTypeScriptErrors(
       diagnostic =>
         !ignoreDiagnostics.includes(diagnostic.code) &&
         (matchesReportFiles === undefined ||
+          !isInSourceFile ||
           diagnostic.fileName === undefined ||
-          matchesReportFiles(
-            toGlobMatchablePath(path.relative(context, diagnostic.fileName)),
-          )),
+          matchesReportFiles(diagnostic.fileName)),
     )
     .map(diagnostic =>
       buildTypeScriptError(instance, diagnostic, context, module, names),
@@ -221,9 +228,13 @@ function toGlobMatchablePath(relativePath: string) {
 /**
  * A file must match a positive pattern and no negative (`!`-prefixed) one.
  * `undefined` when `reportFiles` is empty: nothing is filtered.
+ *
+ * Patterns are relative to `context`, webpack's own: the same for every
+ * file, whichever folder its module is in.
  */
 export function makeReportFilesMatcher(
   reportFiles: readonly string[],
+  context: string,
 ): TSInstance['matchesReportFiles'] {
   if (reportFiles.length === 0) {
     return undefined;
@@ -246,8 +257,13 @@ export function makeReportFilesMatcher(
   const matchNegative =
     negativePatterns.length > 0 ? picomatch(negativePatterns) : null;
 
-  return (fileName: string) =>
-    matchPositive(fileName) && !(matchNegative && matchNegative(fileName));
+  return (fileName: string) => {
+    const relativePath = toGlobMatchablePath(path.relative(context, fileName));
+    return (
+      matchPositive(relativePath) &&
+      !(matchNegative && matchNegative(relativePath))
+    );
+  };
 }
 
 export interface ErrorFileNames {

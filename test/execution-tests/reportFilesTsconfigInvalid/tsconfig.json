@@ -1,0 +1,9 @@
+{
+	"compilerOptions": {
+		"module": "commonjs",
+		"notAnOption": true
+	},
+	"include": [
+		"src"
+	]
+}

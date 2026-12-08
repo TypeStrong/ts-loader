@@ -1,0 +1,10 @@
+{
+	"compilerOptions": {
+		"module": "commonjs",
+		"sourceMap": true,
+		"inlineSourceMap": true
+	},
+	"include": [
+		"src"
+	]
+}

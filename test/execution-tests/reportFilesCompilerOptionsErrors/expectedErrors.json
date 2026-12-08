@@ -1,0 +1,5 @@
+{
+  "errors": [
+    { "code": "TS5053", "file": "tsconfig.json", "message": "sourceMap" }
+  ]
+}
