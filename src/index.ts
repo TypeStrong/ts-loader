@@ -9,6 +9,7 @@ import {
   emitPendingDeclarationFiles,
   makeReportFilesMatcher,
   reportPendingTypeScriptDiagnostics,
+  storeModulesWithChangedErrors,
 } from './diagnostics';
 import type { ModulesByFile } from './diagnostics';
 import {
@@ -364,12 +365,20 @@ function addPostCompileHooks(
 
   if (loaderUtils.isWebpack5) {
     const attachToCompilation = (compilation: webpack.Compilation) => {
-      compilation.hooks.processAssets.tap(
+      compilation.hooks.processAssets.tapAsync(
         {
           name: 'ts-loader',
           stage: webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL,
         },
-        () => report(compilation),
+        (_assets, callback) => {
+          try {
+            report(compilation);
+          } catch (error) {
+            callback(error as Error);
+            return;
+          }
+          storeModulesWithChangedErrors(compilation, callback);
+        },
       );
     };
 

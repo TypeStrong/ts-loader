@@ -2,6 +2,12 @@
 
 ## 10.0.0-rc.2
 
+- [Keep webpack's persistent cache in step with the type errors ts-loader finds at the end of a build](https://github.com/TypeStrong/ts-loader/pull/1780) - thanks @johnnyreilly
+
+- With webpack's persistent cache (`cache: { type: 'filesystem' }`), a later build no longer reports type errors that have been fixed, or misses ones that are new, for a file webpack didn't compile again. ts-loader checks a file again at the end of a build when something it imports through other files has changed, and so changes the errors of a module that webpack took from its cache. webpack only stores a module when it compiles it, so the next build that took the module from the cache reported what the cache had: a build could fail on an error fixed two builds before, or pass with a type error in it. ts-loader now has webpack store such a module again.
+- The same holds for a file that only other loaders bundle and that leaves the project: the error taken off its module no longer comes back from the cache.
+- In production mode, the type errors of a file that is the root of a concatenated module (an entry file with ES module imports, say) were not in the cache at all, so a build that took the file from the cache and compiled nothing with ts-loader passed. webpack lists the concatenated module in place of its root, and ts-loader took the file for one webpack doesn't bundle. It now finds the root, and puts the file's errors on it.
+
 - [Fix twelve problems found in a review of the rewrite: `reportFiles`, files that other loaders bundle, declaration errors, hashed output names and more](https://github.com/TypeStrong/ts-loader/pull/1779) - thanks @johnnyreilly
 
 - `reportFiles` patterns are matched against a file's path from webpack's `context`, as the README's example has them. Before, a file's errors were matched against its path from its own folder when the file was compiled, so `reportFiles: ['src/**/*.ts']` reported no error of a file under `src` unless the file was checked again at the end of the build, and `'!src/skip.ts'` left nothing out.
