@@ -24,6 +24,7 @@ import type { StringLiteralLikeNode } from 'typescript/ast';
 import * as constants from './constants';
 import {
   buildTypeScriptErrors,
+  forEachModule,
   getErrorModule,
   getPendingModuleKey,
   isRestoredModuleOfInstance,
@@ -3169,7 +3170,7 @@ function restoreCachedFileLayers(
     return false;
   }
   const restoredFileNames: [apiFileName: string, forceRoot: boolean][] = [];
-  compilation.modules.forEach(module => {
+  forEachModule(compilation, module => {
     const { resource, buildInfo } = module as webpack.NormalModule;
     const cachedFileLayer: CachedFileLayer | undefined =
       buildInfo?.tsLoaderFileLayer;
@@ -3289,8 +3290,7 @@ export function forgetRemovedBlocks(
     `${instance.resolvedFilePathCache(resourcePath)}?${blockName}`;
   const requestedBlocks = new Set<string>();
   const builtFiles = new Set<FilePath>();
-  // A module that has been concatenated into another is still listed here.
-  compilation.modules.forEach(module => {
+  forEachModule(compilation, module => {
     const { resource } = module as webpack.NormalModule;
     if (resource === undefined) {
       return;

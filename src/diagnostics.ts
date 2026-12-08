@@ -103,7 +103,7 @@ export function reportPendingTypeScriptDiagnostics(
       if (!wasModuleBuilt(compilation, module) && !errorsBefore.has(module)) {
         errorsBefore.set(
           module,
-          getTSLoaderErrorMessages(module, instance.loaderOptions),
+          getTSLoaderErrorKeys(module, instance.loaderOptions),
         );
       }
       // Also with no errors to report: the module may hold ones since fixed.
@@ -127,18 +127,47 @@ export function reportPendingTypeScriptDiagnostics(
     compilation.errors.push(...errors);
   }
 
-  for (const [module, messages] of errorsBefore) {
-    const messagesNow = getTSLoaderErrorMessages(
-      module,
-      instance.loaderOptions,
-    );
+  for (const [module, keys] of errorsBefore) {
+    const keysNow = getTSLoaderErrorKeys(module, instance.loaderOptions);
     if (
-      messagesNow.length !== messages.length ||
-      messagesNow.some((message, index) => message !== messages[index])
+      keysNow.length !== keys.length ||
+      keysNow.some((key, index) => key !== keys[index])
     ) {
       noteChangedErrors(compilation, module);
     }
   }
+
+  updateConcatenatedModuleErrors(compilation, instance.loaderOptions);
+}
+
+/**
+ * A concatenated module has the errors its modules had when webpack made
+ * it, which is before ts-loader reports. webpack's stats count them
+ * (`[1 error]`), so they are made to follow.
+ */
+function updateConcatenatedModuleErrors(
+  compilation: webpack.Compilation,
+  loaderOptions: LoaderOptions,
+) {
+  if (!isWebpack5) {
+    return;
+  }
+  compilation.modules.forEach(module => {
+    const { modules } = module as Partial<ConcatenatedModule>;
+    if (modules === undefined) {
+      return;
+    }
+    if (moduleHasTSLoaderErrors(module, loaderOptions)) {
+      removeModuleTSLoaderError(module, loaderOptions);
+    }
+    modules.forEach(concatenated => {
+      for (const error of getModuleErrors(concatenated)) {
+        if (isTSLoaderModuleError(error, loaderOptions)) {
+          module.addError(error);
+        }
+      }
+    });
+  });
 }
 
 /**
@@ -429,7 +458,7 @@ export function determineModulesByFile(
 ): ModulesByFile {
   const modulesByFile = new Map<FilePath, webpack.Module[]>();
 
-  compilation.modules.forEach(module => {
+  forEachModule(compilation, module => {
     const resource = (module as webpack.NormalModule).resource;
     if (!resource) {
       return;
@@ -446,6 +475,34 @@ export function determineModulesByFile(
   });
 
   return modulesByFile;
+}
+
+/**
+ * Every module of the build, by the time ts-loader reports. webpack 5 lists
+ * a concatenated module in place of its root (in production mode, an entry
+ * file with ES module imports); the modules joined to the root stay listed.
+ * The root is the module of its file still: the one webpack keeps in its
+ * persistent cache, errors and all.
+ *
+ * Not on webpack 4, which has no such cache.
+ */
+export function forEachModule(
+  compilation: webpack.Compilation,
+  callback: (module: webpack.Module) => void,
+) {
+  compilation.modules.forEach(module => {
+    callback(module);
+    const { rootModule } = module as Partial<ConcatenatedModule>;
+    if (isWebpack5 && rootModule) {
+      callback(rootModule);
+    }
+  });
+}
+
+interface ConcatenatedModule {
+  rootModule: webpack.Module;
+  /** The root among them. */
+  modules: webpack.Module[];
 }
 
 /**
@@ -529,17 +586,22 @@ function moduleHasTSLoaderErrors(
   return false;
 }
 
-function getTSLoaderErrorMessages(
+/**
+ * What webpack's cache keeps of each of the module's ts-loader errors: two
+ * lists that are the same need no storing again. The position is not always
+ * in the message: an `errorFormatter` can leave it out.
+ */
+function getTSLoaderErrorKeys(
   module: webpack.Module,
   loaderOptions: LoaderOptions,
 ): string[] {
-  const messages: string[] = [];
+  const keys: string[] = [];
   for (const error of getModuleErrors(module)) {
     if (isTSLoaderModuleError(error, loaderOptions)) {
-      messages.push(error.message);
+      keys.push(JSON.stringify([error.message, error.loc]));
     }
   }
-  return messages;
+  return keys;
 }
 
 function removeModuleTSLoaderError(
