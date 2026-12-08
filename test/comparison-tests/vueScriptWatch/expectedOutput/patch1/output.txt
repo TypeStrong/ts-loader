@@ -2,7 +2,7 @@ asset bundle.js 4.27 KiB [emitted] (name: main)
 runtime modules 670 bytes 3 modules
 cacheable modules 546 bytes
   ./component.vue 85 bytes [built]
-  ./app.ts 353 bytes [built] [1 error]
+  ./app.ts 353 bytes [built] [code generated] [1 error]
   ./component.vue?vue&type=script&lang=ts 108 bytes [built] [code generated]
 
 ERROR in app.ts

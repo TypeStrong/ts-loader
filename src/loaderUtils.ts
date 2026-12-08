@@ -1,3 +1,4 @@
+import * as crypto from 'crypto';
 import * as path from 'path';
 import * as webpack from 'webpack';
 
@@ -109,6 +110,14 @@ function makeWebpackLocation(
 
 export function tsLoaderSource(loaderOptions: LoaderOptions) {
   return `ts-loader-${loaderOptions.instance}`;
+}
+
+/**
+ * Stands for a file's text in what webpack hashes with a module
+ * (`buildMeta`): the same for the same text, in any process.
+ */
+export function toContentVersionTag(text: string): string {
+  return crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);
 }
 
 export function toForwardSlashPath(fileName: string): string {

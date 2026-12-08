@@ -179,6 +179,10 @@ To output declaration files, set `"declaration": true` in your `tsconfig.json`.
 - With `transpileOnly: false` (the default), they are emitted from the type-checked program.
 - With `transpileOnly: true`, they are only emitted if you also set [`"isolatedDeclarations": true`](https://www.typescriptlang.org/tsconfig/#isolatedDeclarations). If you use fork-ts-checker-webpack-plugin, you can [configure it](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin#typescript-options) to output declaration files instead.
 
+They are written where `tsc` writes them: into `declarationDir` (or `outDir`) if your config sets one, and beside their source files if not. One case differs: with `transpileOnly` and the [`context`](#context) option, they are written beside their source files unless your config also sets `rootDir`.
+
+When type checking, errors that TypeScript only finds while writing them, such as `TS4094`, are reported with the file's other errors.
+
 To bundle them into a single .d.ts file, you can use [DeclarationBundlerPlugin](https://www.npmjs.com/package/types-webpack-bundler).
 
 ### Code splitting and importing other files
@@ -314,7 +318,7 @@ TypeScript error codes to ignore, e.g. `[2307]`.
 | ---------- | ------------- |
 | `string[]` | `[]`          |
 
-Only report errors in files matching these glob patterns. Useful when some type definitions have errors that don't affect your app.
+Only report errors in files matching these glob patterns, which are relative to webpack's [`context`](https://webpack.js.org/configuration/entry-context/#context). Useful when some type definitions have errors that don't affect your app. Errors in your `tsconfig.json` are reported whatever the patterns are.
 
 ```javascript
 {

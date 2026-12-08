@@ -19,11 +19,4 @@ resolve './component.vue' in '.test/vueBlocksDeletedWatch'
       as directory
         component.vue doesn't exist
 
-ERROR in tsconfig.json
-tsconfig.json
-[90m[tsl] [39m[1m[31mERROR[39m[22m
-[1m[31m      TS5011: The common source directory of 'tsconfig.json' is '../..'. The 'rootDir' setting must be explicitly set to this or another path to adjust your output's file layout.
-  Visit https://aka.ms/ts6 for migration information.[39m[22m
-ts-loader-default_1003369417d0ca8e
-
-webpack compiled with 2 errors
+webpack compiled with 1 error

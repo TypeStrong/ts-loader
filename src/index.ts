@@ -12,12 +12,13 @@ import {
 } from './diagnostics';
 import type { ModulesByFile } from './diagnostics';
 import {
-  closeTypeScriptApi,
+  closeTypeScriptApiWithCompiler,
   createTypeScriptInstance,
   getTypeScriptEmit,
   forgetRemovedBlocks,
   recheckAllTransitiveDependants,
   recordProgramDiagnostics,
+  reopenTypeScriptApiClosedWithCompiler,
   restartTypeScriptApiIfDead,
 } from './typeScriptApi';
 import type {
@@ -26,7 +27,6 @@ import type {
   LoaderOptions,
   LogLevel,
   ResolvedFilePathCache,
-  TSFile,
   TSInstance,
 } from './types';
 import * as loaderUtils from './loaderUtils';
@@ -73,7 +73,7 @@ function successLoader(
     }
     const rawFilePath = path.normalize(loaderContext.resourcePath);
     const filePath = appendSuffixesIfRequired(rawFilePath, options);
-    const fileVersion = updateFileInCache(filePath, contents, instance);
+    updateFileInCache(filePath, contents, instance);
     const { outputText, sourceMapText, configParseErrorMessage } =
       getTypeScriptEmitRestartingDeadApi(
         filePath,
@@ -92,7 +92,6 @@ function successLoader(
       filePath,
       contents,
       loaderContext,
-      fileVersion,
       callback,
       options.allowTsInNodeModules,
       inputSourceMap,
@@ -184,7 +183,10 @@ function getTypeScriptInstance(
   const instance: TSInstance = {
     colors,
     loaderOptions,
-    matchesReportFiles: makeReportFilesMatcher(loaderOptions.reportFiles),
+    matchesReportFiles: makeReportFilesMatcher(
+      loaderOptions.reportFiles,
+      compiler.context,
+    ),
     files,
     resolvedFilePathCache,
     typeScriptApiInstance: createTypeScriptInstance(
@@ -212,6 +214,7 @@ function getTypeScriptInstance(
   // Fires once per build/rebuild: tells the next build's first compile what
   // may be stale (see `pendingInvalidation`/`pendingChangedFiles` in types.ts).
   compiler.hooks.compile.tap('ts-loader', () => {
+    reopenTypeScriptApiClosedWithCompiler(instance);
     instance.typeScriptApiInstance.overriddenConfig = undefined;
     // `modifiedFiles`/`removedFiles` are undefined on the first build and on
     // webpack 4 - only then is a full rescan needed.
@@ -230,9 +233,9 @@ function getTypeScriptInstance(
         ...modifiedFileNames,
         ...(compiler.removedFiles ?? []),
       ]) {
-        typeScriptInstance.filesSeenOnDisk.delete(
-          instance.resolvedFilePathCache(fileName),
-        );
+        const filePath = instance.resolvedFilePathCache(fileName);
+        typeScriptInstance.filesSeenOnDisk.delete(filePath);
+        typeScriptInstance.dependencyVersionTags.delete(filePath);
       }
       // The watcher looks at the disk, so it reports a file that only
       // webpack's input file system holds (a virtual module) as removed. It
@@ -274,22 +277,30 @@ function getTypeScriptInstance(
       instance.typeScriptApiInstance.pendingInvalidation = true;
       instance.typeScriptApiInstance.watcherChangedFiles = undefined;
       instance.typeScriptApiInstance.filesSeenOnDisk.clear();
+      instance.typeScriptApiInstance.dependencyVersionTags.clear();
     }
   });
 
   // Each instance holds a live `tsgo` child process that nothing else kills,
   // leaking one per compiler otherwise. `watchClose` covers watch mode;
   // `shutdown` (webpack 5 only) covers run/close.
-  const disposeTypeScriptApiInstance = () => {
-    if (!closeTypeScriptApi(instance.typeScriptApiInstance)) {
+  function disposeTypeScriptApiInstance() {
+    if (!closeTypeScriptApiWithCompiler(instance.typeScriptApiInstance)) {
       log.logInfo(
         'failed to close TypeScript API child process, it may have already been closed',
       );
     }
-  };
-  compiler.hooks.watchClose.tap('ts-loader', disposeTypeScriptApiInstance);
-  if (loaderUtils.isWebpack5) {
-    compiler.hooks.shutdown.tap('ts-loader', disposeTypeScriptApiInstance);
+  }
+  if (compiler.isChild()) {
+    // webpack never closes a child compiler, and a plugin can make a new one
+    // for every build. Nothing asks for its process once its compilation is
+    // done; if it compiles again, the `compile` hook starts another.
+    compiler.hooks.afterCompile.tap('ts-loader', disposeTypeScriptApiInstance);
+  } else {
+    compiler.hooks.watchClose.tap('ts-loader', disposeTypeScriptApiInstance);
+    if (loaderUtils.isWebpack5) {
+      compiler.hooks.shutdown.tap('ts-loader', disposeTypeScriptApiInstance);
+    }
   }
 
   addPostCompileHooks(loader, instance);
@@ -594,19 +605,13 @@ function updateFileInCache(
   instance: TSInstance,
 ) {
   const resolvedPath = instance.resolvedFilePathCache(filePath);
-  let file: TSFile | undefined = instance.files.get(resolvedPath);
+  const file = instance.files.get(resolvedPath);
 
   if (file === undefined) {
-    file = { version: 0 };
-    instance.files.set(resolvedPath, file);
-  }
-
-  if (file.text !== contents) {
-    file.version++;
+    instance.files.set(resolvedPath, { text: contents });
+  } else {
     file.text = contents;
   }
-
-  return file.version;
 }
 
 function appendSuffixesIfRequired(filePath: string, options: LoaderOptions) {
@@ -646,12 +651,11 @@ function makeSourceMapAndFinish(
   filePath: string,
   contents: string,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
-  fileVersion: number,
   callback: ReturnType<webpack.LoaderContext<LoaderOptions>['async']>,
   allowTsInNodeModules: boolean,
   inputSourceMap?: Record<string, unknown>,
 ) {
-  setModuleMeta(loaderContext, fileVersion);
+  setModuleMeta(loaderContext, contents);
 
   if (outputText === null || outputText === undefined) {
     // Most commonly a node_modules file: the API skips emit for external
@@ -698,12 +702,20 @@ function makeSourceMapAndFinish(
     });
 }
 
+/**
+ * webpack hashes this with the module, so a change to the file's text
+ * changes the hash even where the JavaScript emitted for it is the same.
+ * Made from the text alone: a count of the texts this process has seen
+ * would be kept in webpack's persistent cache, and give a build that takes
+ * the module from there other output names than one that compiles it.
+ */
 function setModuleMeta(
   loaderContext: webpack.LoaderContext<LoaderOptions>,
-  fileVersion: number,
+  contents: string,
 ) {
   if (loaderContext._module?.buildMeta !== undefined) {
-    loaderContext._module.buildMeta.tsLoaderFileVersion = fileVersion;
+    loaderContext._module.buildMeta.tsLoaderFileVersion =
+      loaderUtils.toContentVersionTag(contents);
   }
 }
 

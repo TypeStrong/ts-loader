@@ -1,0 +1,6 @@
+asset bundle.js 2.23 KiB [emitted] (name: main)
+asset dependency-versions.txt 168 bytes [emitted]
+./app.ts 221 bytes [built] [code generated]
+./dep.ts 116 bytes [built] [code generated]
+./other.ts 164 bytes [built] [code generated]
+webpack compiled successfully
