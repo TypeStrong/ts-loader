@@ -10,7 +10,7 @@ These tests are executed more widely that the comparison tests; we aim to run th
 
 The execution test pack can be found under `/test/execution-tests`. Like the comparison test pack, the execution test pack uses certain conventions. All tests have their own directory under `/test/execution-tests`, eg `/test/execution-tests/someFeature`, named after the feature being tested. Each test has a `webpack.config.js` file and usually some spec files: any file named `*.tests.ts`, `*.tests.tsx` or `*.tests.js`, by convention in the test's `test` directory.
 
-For each test, [`run-specs.js`](run-specs.js) builds its spec files for Node (`target: 'node'`, with an inline source map) into a temporary folder, using the `mode`, `module`, `resolve` and `resolveLoader` settings from the test's `webpack.config.js`. Nothing else in the config is used, so it needs no `entry` or `output`. It then runs the bundle with Jasmine. A test fails if the build has any errors, if a spec fails, or if no specs ran.
+For each test, [`run-specs.js`](run-specs.js) builds its spec files for Node (`target: 'node'`, with an inline source map) into a temporary folder, using the `mode`, `module`, `resolve` and `resolveLoader` settings from the test's `webpack.config.js`. Nothing else in the config is used, so it needs no `entry` or `output`. It then runs the bundle with Jasmine. A test fails if the build has any errors, if a spec fails, or if no specs ran (there are none, or all of them are disabled with `xit` or `xdescribe`).
 
 A test with specs runs twice: as it is, and with ts-loader's `transpileOnly` option turned on, listed as `someFeature (transpileOnly)`. With `transpileOnly`, ts-loader reports errors about where `tsc` would write its output, so a test whose `tsconfig.json` has `allowJs` or `incremental` needs an `outDir` and a `rootDir`.
 
@@ -105,6 +105,8 @@ If you would like to run just a single test then:
 To run the tests whose names match a regular expression:
 
 `npm run execution-tests -- --match-test '^(basic|react)$'`
+
+If no test's name matches, the run fails.
 
 To rebuild and re-run a single test whenever you change a file, use watch mode:
 
