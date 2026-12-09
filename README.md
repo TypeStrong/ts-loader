@@ -437,7 +437,7 @@ The `error` object looks like this:
 }
 ```
 
-`file` is the absolute path of the file the error is in (empty if the error isn't tied to a file), and `context` is the folder of the module being compiled.
+`file` is the absolute path of the file the error is in (empty if the error isn't tied to a file). `context` is webpack's [`context`](https://webpack.js.org/configuration/entry-context/#context) for a type error. For an error that ts-loader reports while it compiles a file, it is the folder of that file, as in v9: any error with `transpileOnly`, and an error in a `tsconfig.json` that can't be used.
 
 #### colors
 
@@ -519,6 +519,9 @@ See also: [microsoft/TypeScript#12358](https://github.com/Microsoft/TypeScript/i
 `ts-loader` v10 rejects these v9 options with an "unexpected loader option" error. A build that needs one of them should stay on v9.
 
 - **`getCustomTransformers`** - custom TypeScript transformers. TypeScript's native API doesn't support custom transformers.
+- **`happyPackMode`** - for running ts-loader in worker processes, with [thread-loader](https://github.com/webpack/thread-loader) or HappyPack. v10 can't run in thread-loader's workers: it needs webpack's compiler, which a loader in a worker doesn't have, so a build with thread-loader in front of ts-loader fails. For faster builds, see [Faster builds](#faster-builds).
+- **`experimentalWatchApi`** and **`experimentalFileCaching`** - TypeScript's native API takes the place of the classic watch API, and does its own caching.
+- **`onlyCompileBundledFiles`** - TypeScript's native API always loads the files your `tsconfig.json` names, so v10 type checks them all. To leave files out, narrow `files`, `include` or `exclude` in the `tsconfig.json` that ts-loader uses (see [`configFile`](#configfile)).
 - **`resolveModuleName` and `resolveTypeReferenceDirective`** - custom module resolution functions (used for things like Yarn Plug'n'Play). TypeScript's native API can take custom resolvers ([microsoft/TypeScript#64299](https://github.com/microsoft/TypeScript/pull/64299)), but ts-loader doesn't pass any to it yet. [#1715](https://github.com/TypeStrong/ts-loader/pull/1715) is an experiment in bringing `resolveModuleName` back on that API, with a new signature. It will only land if there is a real need for it; if you have one, please say so on that pull request.
 
 One v9 option is still accepted and has no effect:

@@ -90,6 +90,11 @@ export interface ProjectFiles {
   fileNames: readonly string[];
   /** The declaration files among `fileNames`. */
   dtsFileNames: readonly string[];
+  /**
+   * The external-library files outside node_modules, in the form
+   * toComparablePath gives - see isLinkedLibraryFile.
+   */
+  linkedLibraryFileNames: ReadonlySet<string>;
 }
 
 interface OrphanProgramParams {
@@ -262,6 +267,12 @@ export interface TypeScriptInstance {
    * until their file is put back - see refreshChangedFileLayers.
    */
   removedFileLayers: Map<FilePath, FileLayer>;
+  /**
+   * The removed files webpack's watcher reported, by its name for each, until
+   * it reports them back: it stops watching a removed file, and one that no
+   * module imports has nothing else to say that it has returned.
+   */
+  removedWatchedFiles: Set<string>;
   /**
    * Those of `unsentRemovedLayerPaths` hidden since the last end-of-build
    * recheck, whose importers it has to check again.

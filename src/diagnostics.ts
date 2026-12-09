@@ -377,9 +377,9 @@ export function determineModulesByFile(
 
 /**
  * Removes the errors `pendingDiagnostics` is about to report again. An error
- * stays if its module has no entry there and wasn't built: webpack restored
- * the module from its persistent cache, and the error with it, so nothing
- * else reports it.
+ * stays if its module has no entry there, as nothing else reports it: webpack
+ * restored the module from its persistent cache, and the error with it, or
+ * the error is a broken tsconfig.json's (see failWithConfigErrors).
  */
 function removeCompilationTSLoaderErrors(
   compilation: webpack.Compilation,
@@ -397,7 +397,6 @@ function removeCompilationTSLoaderErrors(
     const module = webpackError.module as webpack.NormalModule | undefined;
     return (
       !!module?.resource &&
-      !wasModuleBuilt(compilation, module) &&
       !pendingModuleKeys.has(instance.resolvedFilePathCache(module.resource))
     );
   });

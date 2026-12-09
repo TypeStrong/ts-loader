@@ -1,0 +1,19 @@
+asset bundle.js 2.15 KiB [emitted] (name: main)
+./src/app.ts 164 bytes [built] [code generated]
+./src/setup.ts 120 bytes [built] [code generated]
+./src/use.ts 133 bytes [built] [code generated] [1 error]
+
+ERROR in src/use.ts
+./src/use.ts 1:31-41
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36msrc/use.ts(1,32)[39m[22m
+[1m[31m      TS2552: Cannot find name 'appVersion'. Did you mean 'version'?[39m[22m
+ts-loader-default_db83fb66e6d4c667
+ @ ./src/app.ts 4:14-30
+
+ERROR in src/unbundled.ts
+1:13-18
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36msrc/unbundled.ts(1,14)[39m[22m
+[1m[31m      TS2322: Type 'number' is not assignable to type 'string'.[39m[22m
+ts-loader-default_db83fb66e6d4c667
+
+webpack compiled with 2 errors

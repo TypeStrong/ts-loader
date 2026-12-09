@@ -103,6 +103,7 @@ export function createTypeScriptInstance(
     unsentFileLayers: new Map(),
     unsentRemovedLayerPaths: new Map(),
     removedFileLayers: new Map(),
+    removedWatchedFiles: new Set(),
     hiddenLayerPaths: new Set(),
     virtualResourcePaths: new Set(),
     everLayeredFiles: new Set(),
@@ -340,6 +341,7 @@ function replaceTypeScriptApi(instance: TSInstance, afterDeath: boolean) {
     layeredFiles: new Map(unsentFileLayers),
     everLayeredFiles: new Set(unsentFileLayers.keys()),
     virtualResourcePaths: previous.virtualResourcePaths,
+    removedWatchedFiles: previous.removedWatchedFiles,
   };
 }
 
@@ -392,6 +394,7 @@ export function getTypeScriptEmit(
       instance,
       loaderContext,
       overriddenConfig.errors,
+      apiFileName,
     );
   }
   const { snapshot, syntheticProgramId } = prepareSnapshotForFile(
@@ -436,6 +439,7 @@ export function getTypeScriptEmit(
       instance,
       loaderContext,
       configFileParsingDiagnostics,
+      apiFileName,
     );
   }
 
@@ -498,9 +502,15 @@ export function getTypeScriptEmit(
   instance.pendingDiagnostics.set(instance.resolvedFilePathCache(apiFileName), {
     fileName,
     resource: loaderContext.resource,
-    errors: buildLoaderErrors(instance, loaderContext, diagnostics, {
-      displayFileName: fileName,
-    }),
+    errors: buildTypeScriptErrors(
+      instance,
+      diagnostics,
+      // webpack's own, as the end-of-build recheck gives the error formatter
+      // (and classic ts-loader did): either can be what checks a file.
+      loaderContext.rootContext,
+      loaderContext._module,
+      { displayFileName: fileName },
+    ),
   });
 
   typeScriptInstance.changedFilesThisBuild.add(apiFileName);
@@ -690,12 +700,23 @@ function requiresRootFileDiagnostics(config: ParsedCommandLine): boolean {
  * Reports a broken tsconfig's diagnostics - a hard failure, as in classic
  * ts-loader. The "Module build failed" message is returned, not thrown - see
  * `loader` in index.ts.
+ *
+ * They go on the module at once, and the errors stored for the file
+ * (`apiFileName`, when type checking) go: they are of an earlier build, and
+ * reporting them would take these off the compilation (see
+ * removeCompilationTSLoaderErrors).
  */
 function failWithConfigErrors(
   instance: TSInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   configFileParsingDiagnostics: readonly Diagnostic[],
+  apiFileName?: string,
 ): TypeScriptEmit {
+  if (apiFileName !== undefined) {
+    instance.pendingDiagnostics.delete(
+      instance.resolvedFilePathCache(apiFileName),
+    );
+  }
   reportTypeScriptErrors(
     loaderContext,
     buildLoaderErrors(instance, loaderContext, configFileParsingDiagnostics, {
@@ -965,6 +986,20 @@ function updateSnapshot(
   }
   clearPendingChanges(typeScriptInstance);
   forgetRemovedFileLayers(typeScriptInstance, removedFiles, fileName);
+  const deletedFileNames =
+    rescan && toApiFacingFileNames && typeScriptInstance.snapshot !== undefined
+      ? mapApiFacingFileNames(removedFiles, toApiFacingFileNames)
+      : undefined;
+  if (deletedFileNames !== undefined) {
+    // A rescan alone leaves a removed file in the list of those the config's
+    // `include` matched, to be reported as not found (TS6053) on every build
+    // after. In an update of their own, as the rescan ignores them in its.
+    replaceSnapshot(
+      typeScriptInstance,
+      { fileNotifications: { deleted: deletedFileNames } },
+      false,
+    );
+  }
   return replaceSnapshot(
     typeScriptInstance,
     {
@@ -1794,7 +1829,14 @@ function prepareSnapshotForFile(
   // With config overrides every file is compiled in the synthetic program.
   if (overriddenConfig === undefined && primaryProject) {
     if (
-      (!forceSyntheticRoot && primaryProject.program.getSourceFile(fileName)) ||
+      (!forceSyntheticRoot &&
+        primaryProject.program.getSourceFile(fileName) &&
+        !isLinkedLibraryFile(
+          typeScriptInstance,
+          typeScriptInstance.configFilePath,
+          primaryProject.program,
+          fileName,
+        )) ||
       // A broken tsconfig must surface; a synthetic program would hide it.
       getConfigFileParsingDiagnostics(primaryProject.program).length > 0
     ) {
@@ -1808,6 +1850,26 @@ function prepareSnapshotForFile(
     fileName,
     forceSyntheticRoot,
   );
+}
+
+/**
+ * Whether the program has the file as an external library's though webpack
+ * found it outside node_modules: a linked package's (`npm link`, a
+ * workspace), which webpack names by its real path. The API skips emit for
+ * an external library's file unless it is a root, and classic ts-loader
+ * compiled these.
+ */
+function isLinkedLibraryFile(
+  typeScriptInstance: TypeScriptInstance,
+  projectKey: string,
+  program: Program,
+  fileName: string,
+): boolean {
+  return getProjectFiles(
+    typeScriptInstance,
+    projectKey,
+    program,
+  ).linkedLibraryFileNames.has(toComparablePath(typeScriptInstance, fileName));
 }
 
 /** The config the orphan program takes its roots and options from. */
@@ -1844,8 +1906,21 @@ function ensureOrphanProgram(
         fileName,
       ) !== undefined;
     const snapshot = typeScriptInstance.snapshot!;
+    // Not as a file to emit, if it is a linked package's and no root yet.
+    const hasFileToEmit = () => {
+      const program = getOrphanProgram(typeScriptInstance, snapshot);
+      return (
+        program?.getSourceFile(fileName) !== undefined &&
+        !isLinkedLibraryFile(
+          typeScriptInstance,
+          orphanProgram.id,
+          program,
+          fileName,
+        )
+      );
+    };
     if (
-      forceRoot ? orphanRootFileNames.has(canonicalFileName) : hasFile(snapshot)
+      forceRoot ? orphanRootFileNames.has(canonicalFileName) : hasFileToEmit()
     ) {
       const reconfigured = reconfigureOrphanProgram(
         typeScriptInstance,
@@ -2182,6 +2257,14 @@ function getProjectFiles(
     dtsFileNames: fileNames.filter(fileName =>
       constants.dtsDtsxOrDtsDtsxMapRegex.test(fileName),
     ),
+    linkedLibraryFileNames: toComparablePaths(
+      typeScriptInstance,
+      sourceFileNames.fileNames.filter(
+        (fileName, index) =>
+          metadata[index]?.isFromExternalLibrary &&
+          fileName.indexOf('node_modules') === -1,
+      ),
+    ),
   };
   typeScriptInstance.projectFilesCache.set(cacheKey, projectFiles);
   return projectFiles;
@@ -2462,7 +2545,12 @@ function toProjectImports(
   const comparableFileName = toComparablePath(typeScriptInstance, fileName);
   const projectImports: string[] = [];
   for (const resolvedModule of resolvedModules) {
-    if (!resolvedModule || resolvedModule.isExternalLibraryImport) {
+    if (
+      !resolvedModule ||
+      // A linked package's file counts - see isLinkedLibraryFile.
+      (resolvedModule.isExternalLibraryImport &&
+        resolvedModule.resolvedFileName.indexOf('node_modules') !== -1)
+    ) {
       continue;
     }
     const comparableResolvedFileName = toComparablePath(
@@ -2545,6 +2633,9 @@ function recheckChangedFiles(
   // no module imports it.
   for (const removedLayer of typeScriptInstance.removedFileLayers.values()) {
     compilation.missingDependencies.add(removedLayer.resourcePath);
+  }
+  for (const removedFileName of typeScriptInstance.removedWatchedFiles) {
+    compilation.missingDependencies.add(removedFileName);
   }
   const changedFileNames = typeScriptInstance.changedFilesThisBuild;
   const watcherChangedFiles = typeScriptInstance.watcherChangedFiles;
@@ -2838,7 +2929,15 @@ function collectFilesToRecheck(
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
     const comparableFileName = toForwardSlashPath(projectFilePath);
-    const neverChecked = !instance.pendingDiagnostics.has(projectFilePath);
+    const pending = instance.pendingDiagnostics.get(projectFilePath);
+    const neverChecked = pending === undefined;
+    const keepsStoredErrors =
+      typeScriptInstance.layeredFiles.get(projectFilePath)?.keepsStoredErrors;
+    // What fixes an error can be in a file this one doesn't import (a global
+    // declaration, a module augmentation), which no search for dependants
+    // finds. So a file with errors is checked again, as in classic ts-loader.
+    const hasErrors =
+      pending !== undefined && pending.errors.length > 0 && !keepsStoredErrors;
     const fileModules = modulesByFile.get(
       getPendingModuleKey(
         instance,
@@ -2860,9 +2959,9 @@ function collectFilesToRecheck(
       // Not a `keepsStoredErrors` file, which is settled above.
       if (
         recheckEverything ||
+        hasErrors ||
         (neverChecked &&
-          !typeScriptInstance.layeredFiles.get(projectFilePath)
-            ?.keepsStoredErrors &&
+          !keepsStoredErrors &&
           fileModules.some(fileModule =>
             isRestoredModuleOfInstance(
               compilation,
@@ -2890,6 +2989,7 @@ function collectFilesToRecheck(
       recheckEverything ||
       !comparableWatcherChangedFiles ||
       comparableWatcherChangedFiles.has(comparableFileName) ||
+      hasErrors ||
       // A file created since the last build that the config includes.
       // Nothing watched it yet, so the watcher didn't report it.
       neverChecked
