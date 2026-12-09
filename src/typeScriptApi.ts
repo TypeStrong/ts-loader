@@ -991,7 +991,7 @@ function updateSnapshot(
     rescan && toApiFacingFileNames && typeScriptInstance.snapshot !== undefined
       ? mapApiFacingFileNames(removedFiles, toApiFacingFileNames)
       : undefined;
-  if (deletedFileNames !== undefined) {
+  if (deletedFileNames !== undefined && deletedFileNames.length > 0) {
     // A rescan alone leaves a removed file in the list of those the config's
     // `include` matched, to be reported as not found (TS6053) on every build
     // after. In an update of their own, as the rescan ignores them in its.
@@ -1921,19 +1921,20 @@ function ensureOrphanProgram(
         fileName,
       ) !== undefined;
     const snapshot = typeScriptInstance.snapshot!;
+    const orphanProgramId = orphanProgram.id;
     // Not as a file to emit, if it is a linked package's and no root yet.
-    const hasFileToEmit = () => {
+    function hasFileToEmit() {
       const program = getOrphanProgram(typeScriptInstance, snapshot);
       return (
         program?.getSourceFile(fileName) !== undefined &&
         !isLinkedLibraryFile(
           typeScriptInstance,
-          orphanProgram.id,
+          orphanProgramId,
           program,
           fileName,
         )
       );
-    };
+    }
     if (
       forceRoot ? orphanRootFileNames.has(canonicalFileName) : hasFileToEmit()
     ) {
@@ -3042,6 +3043,13 @@ function collectFilesToRecheck(
     }
   }
 
+  // Not where files are compiled under other names (`appendTsSuffixTo`): an
+  // import of a `.vue` file that a `declare module '*.vue'` answered when the
+  // file was compiled would be answered by the `.vue` file's script here, and
+  // so change type (see recordMissingImports).
+  const { appendTsSuffixTo, appendTsxSuffixTo } = instance.loaderOptions;
+  const recheckFilesWithErrors =
+    appendTsSuffixTo.length === 0 && appendTsxSuffixTo.length === 0;
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
     const comparableFileName = toForwardSlashPath(projectFilePath);
@@ -3053,7 +3061,10 @@ function collectFilesToRecheck(
     // declaration, a module augmentation), which no search for dependants
     // finds. So a file with errors is checked again, as in classic ts-loader.
     const hasErrors =
-      pending !== undefined && pending.errors.length > 0 && !keepsStoredErrors;
+      recheckFilesWithErrors &&
+      pending !== undefined &&
+      pending.errors.length > 0 &&
+      !keepsStoredErrors;
     const fileModules = modulesByFile.get(
       getPendingModuleKey(
         instance,

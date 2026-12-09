@@ -437,7 +437,7 @@ The `error` object looks like this:
 }
 ```
 
-`file` is the absolute path of the file the error is in (empty if the error isn't tied to a file). `context` is webpack's [`context`](https://webpack.js.org/configuration/entry-context/#context) for a type error. For an error that ts-loader reports while it compiles a file, it is the folder of that file, as in v9: any error with `transpileOnly`, and an error in a `tsconfig.json` that can't be used.
+`file` is the absolute path of the file the error is in (empty if the error isn't tied to a file). `context` is webpack's [`context`](https://webpack.js.org/configuration/entry-context/#context) for a type error. For an error that ts-loader reports while it compiles a file, it is the folder of that file, as in v9: any error with `transpileOnly`, and an error in a `tsconfig.json` that can't be used. (A rebuild in watch mode that compiles no file reports the errors of such a `tsconfig.json` with webpack's `context`.)
 
 #### colors
 
