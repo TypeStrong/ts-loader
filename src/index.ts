@@ -16,6 +16,7 @@ import {
   createTypeScriptInstance,
   getTypeScriptEmit,
   forgetRemovedBlocks,
+  isKnownProjectFile,
   recheckAllTransitiveDependants,
   recordProgramDiagnostics,
   reopenTypeScriptApiClosedWithCompiler,
@@ -265,6 +266,15 @@ function getTypeScriptInstance(
       ]);
       modifiedFileNames.forEach(fileName => removedFiles.delete(fileName));
       removedFileNames.forEach(fileName => changedFiles.delete(fileName));
+      const { removedWatchedFiles } = typeScriptInstance;
+      removedFileNames.forEach(fileName => {
+        if (isKnownProjectFile(typeScriptInstance, fileName)) {
+          removedWatchedFiles.add(fileName);
+        }
+      });
+      modifiedFileNames.forEach(fileName =>
+        removedWatchedFiles.delete(fileName),
+      );
       typeScriptInstance.pendingChangedFiles = changedFiles;
       typeScriptInstance.pendingRemovedFiles = removedFiles;
       // Left `undefined` if a full recheck is still owed from an earlier build.
