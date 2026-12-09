@@ -915,8 +915,7 @@ function updateSnapshot(
   // Only the first snapshot update of a rebuild has pending changes, and so
   // anything to compare with the file list.
   const knownFileNames = changedFiles
-    ? getLastKnownProjectFiles(typeScriptInstance)?.sourceFileNames
-        .comparableFileNames
+    ? getLastKnownProjectFiles(typeScriptInstance)?.sourceFileNames.filePaths
     : undefined;
   const createdFiles = findCreatedFiles(typeScriptInstance, knownFileNames);
   // A newly included file needs the full rescan: naming it as created adds
@@ -1079,7 +1078,9 @@ function findCreatedFiles(
       fileName =>
         constants.tsTsxJsJsxRegex.test(fileName) &&
         !knownFileNames.has(
-          toComparablePath(typeScriptInstance, toApiFacingFileName(fileName)),
+          typeScriptInstance.resolvedFilePathCache(
+            toApiFacingFileName(fileName),
+          ),
         ),
     ),
   );
@@ -1107,7 +1108,7 @@ function findNewlyIncludedFileNames(
   }
   return parseProjectConfig(typeScriptInstance).fileNames.filter(
     fileName =>
-      !knownFileNames.has(toComparablePath(typeScriptInstance, fileName)) &&
+      !knownFileNames.has(typeScriptInstance.resolvedFilePathCache(fileName)) &&
       // A `files` entry that doesn't exist can never join the program, and
       // would otherwise force the rescan on every rebuild.
       fs.existsSync(fileName),
@@ -1312,10 +1313,8 @@ export function isKnownProjectFile(
   fileName: string,
 ): boolean {
   return (
-    getLastKnownProjectFiles(
-      typeScriptInstance,
-    )?.sourceFileNames.comparableFileNames.has(
-      toComparablePath(typeScriptInstance, fileName),
+    getLastKnownProjectFiles(typeScriptInstance)?.sourceFileNames.filePaths.has(
+      typeScriptInstance.resolvedFilePathCache(fileName),
     ) ?? false
   );
 }
@@ -1801,11 +1800,7 @@ function getSourceFileNames(
     const fileNames = program.getSourceFileNames();
     programInfo.sourceFileNames = {
       fileNames,
-      comparableFileNames: new Set(
-        fileNames.map(fileName =>
-          toComparablePath(typeScriptInstance, fileName),
-        ),
-      ),
+      filePaths: toFilePaths(typeScriptInstance, fileNames),
     };
   }
   return programInfo.sourceFileNames;
@@ -1891,7 +1886,9 @@ function isLinkedLibraryFile(
     typeScriptInstance,
     projectKey,
     program,
-  ).linkedLibraryFileNames.has(toComparablePath(typeScriptInstance, fileName));
+  ).linkedLibraryFilePaths.has(
+    typeScriptInstance.resolvedFilePathCache(fileName),
+  );
 }
 
 /** The config the orphan program takes its roots and options from. */
@@ -1996,18 +1993,18 @@ function reclassifyLinkedLibraryFiles(
   rootFileName: string,
 ) {
   const projectFiles = getProjectFiles(typeScriptInstance, projectKey, program);
-  const { linkedLibraryFileNames } = projectFiles;
+  const { linkedLibraryFilePaths } = projectFiles;
   if (
-    !linkedLibraryFileNames.has(
-      toComparablePath(typeScriptInstance, rootFileName),
+    !linkedLibraryFilePaths.has(
+      typeScriptInstance.resolvedFilePathCache(rootFileName),
     )
   ) {
     return;
   }
   const linkedFileNames = projectFiles.sourceFileNames.fileNames.filter(
     fileName =>
-      linkedLibraryFileNames.has(
-        toComparablePath(typeScriptInstance, fileName),
+      linkedLibraryFilePaths.has(
+        typeScriptInstance.resolvedFilePathCache(fileName),
       ),
   );
   const metadata = batchInChunks(
@@ -2019,7 +2016,7 @@ function reclassifyLinkedLibraryFiles(
   const fileNames = linkedFileNames.filter(
     (_fileName, index) => metadata[index]?.isFromExternalLibrary === false,
   );
-  const comparableFileNames = toComparablePaths(typeScriptInstance, fileNames);
+  const filePaths = toFilePaths(typeScriptInstance, fileNames);
   projectFiles.fileNames = [...projectFiles.fileNames, ...fileNames];
   projectFiles.dtsFileNames = [
     ...projectFiles.dtsFileNames,
@@ -2027,10 +2024,8 @@ function reclassifyLinkedLibraryFiles(
       constants.dtsDtsxOrDtsDtsxMapRegex.test(fileName),
     ),
   ];
-  projectFiles.linkedLibraryFileNames = new Set(
-    [...linkedLibraryFileNames].filter(
-      fileName => !comparableFileNames.has(fileName),
-    ),
+  projectFiles.linkedLibraryFilePaths = new Set(
+    [...linkedLibraryFilePaths].filter(filePath => !filePaths.has(filePath)),
   );
 }
 
@@ -2044,19 +2039,15 @@ function addOrphanRoot(
   fileName: string,
   forceRoot: boolean,
 ) {
-  const comparableFileName = toComparablePath(typeScriptInstance, fileName);
+  const filePath = typeScriptInstance.resolvedFilePathCache(fileName);
   if (
     forceRoot ||
     !primaryConfig.fileNames.some(
       rootFileName =>
-        toComparablePath(typeScriptInstance, rootFileName) ===
-        comparableFileName,
+        typeScriptInstance.resolvedFilePathCache(rootFileName) === filePath,
     )
   ) {
-    typeScriptInstance.orphanRootFileNames.set(
-      typeScriptInstance.resolvedFilePathCache(fileName),
-      fileName,
-    );
+    typeScriptInstance.orphanRootFileNames.set(filePath, fileName);
     typeScriptInstance.orphanProgramParams = undefined;
   }
 }
@@ -2309,7 +2300,7 @@ function registerTypeScriptDependencies(
     typeScriptInstance,
     apiFileName,
     resolvedModules,
-    getSourceFileNames(typeScriptInstance, program).comparableFileNames,
+    getSourceFileNames(typeScriptInstance, program).filePaths,
     addDependency,
   );
 
@@ -2372,7 +2363,7 @@ function getProjectFiles(
     dtsFileNames: fileNames.filter(fileName =>
       constants.dtsDtsxOrDtsDtsxMapRegex.test(fileName),
     ),
-    linkedLibraryFileNames: toComparablePaths(
+    linkedLibraryFilePaths: toFilePaths(
       typeScriptInstance,
       sourceFileNames.fileNames.filter(
         (fileName, index) =>
@@ -2516,14 +2507,14 @@ function registerResolvedImportDependencies(
   typeScriptInstance: TypeScriptInstance,
   fileName: string,
   resolvedModules: readonly (ResolvedModule | undefined)[],
-  comparableSourceFileNames: ReadonlySet<string>,
+  sourceFilePaths: ReadonlySet<FilePath>,
   addDependency: (dependencyFileName: string) => void,
 ) {
   const resolvedImports = toProjectImports(
     typeScriptInstance,
     fileName,
     resolvedModules,
-    comparableSourceFileNames,
+    sourceFilePaths,
   );
   typeScriptInstance.directImportsCache.set(
     typeScriptInstance.resolvedFilePathCache(fileName),
@@ -2545,7 +2536,7 @@ function getCachedDirectResolvedImports(
   typeScriptInstance: TypeScriptInstance,
   program: Program,
   fileNames: readonly string[],
-  comparableSourceFileNames: ReadonlySet<string>,
+  sourceFilePaths: ReadonlySet<FilePath>,
 ): (readonly string[])[] {
   const { directImportsCache } = typeScriptInstance;
   const uncachedFileNames = fileNames.filter(
@@ -2559,7 +2550,7 @@ function getCachedDirectResolvedImports(
       typeScriptInstance,
       program,
       uncachedFileNames,
-      comparableSourceFileNames,
+      sourceFilePaths,
     );
     uncachedFileNames.forEach((fileName, index) =>
       directImportsCache.set(
@@ -2580,7 +2571,7 @@ function getDirectResolvedImports(
   typeScriptInstance: TypeScriptInstance,
   program: Program,
   fileNames: readonly string[],
-  comparableSourceFileNames: ReadonlySet<string>,
+  sourceFilePaths: ReadonlySet<FilePath>,
 ): string[][] {
   const { api } = typeScriptInstance;
   const sourceFiles = batchInChunks(
@@ -2601,7 +2592,7 @@ function getDirectResolvedImports(
       typeScriptInstance,
       fileName,
       resolvedModules.slice(start, end),
-      comparableSourceFileNames,
+      sourceFilePaths,
     );
     start = end;
     return projectImports;
@@ -2652,9 +2643,9 @@ function toProjectImports(
   typeScriptInstance: TypeScriptInstance,
   fileName: string,
   resolvedModules: readonly (ResolvedModule | undefined)[],
-  comparableSourceFileNames: ReadonlySet<string>,
+  sourceFilePaths: ReadonlySet<FilePath>,
 ): string[] {
-  const comparableFileName = toComparablePath(typeScriptInstance, fileName);
+  const filePath = typeScriptInstance.resolvedFilePathCache(fileName);
   const projectImports: string[] = [];
   for (const resolvedModule of resolvedModules) {
     if (
@@ -2665,13 +2656,12 @@ function toProjectImports(
     ) {
       continue;
     }
-    const comparableResolvedFileName = toComparablePath(
-      typeScriptInstance,
+    const resolvedFilePath = typeScriptInstance.resolvedFilePathCache(
       resolvedModule.resolvedFileName,
     );
     if (
-      comparableSourceFileNames.has(comparableResolvedFileName) &&
-      comparableResolvedFileName !== comparableFileName
+      sourceFilePaths.has(resolvedFilePath) &&
+      resolvedFilePath !== filePath
     ) {
       projectImports.push(path.normalize(resolvedModule.resolvedFileName));
     }
@@ -2827,7 +2817,7 @@ function recheckChangedFiles(
     instance,
     compilation,
     modulesByFile,
-    programs.comparableSourceFileNames,
+    programs.sourceFilePaths,
   );
   return changed;
 }
@@ -2900,11 +2890,11 @@ interface RecheckPrograms {
    * import graph - see ensureOrphanProgram.
    */
   graphProgram: Program;
-  /** The files compiled in `primaryProgram`, by comparable name. */
-  primaryFileNames: ReadonlySet<string>;
+  /** The files compiled in `primaryProgram`. */
+  primaryFilePaths: ReadonlySet<FilePath>;
   /** `graphProgram`'s - see getProjectFiles. */
   projectFileNames: readonly string[];
-  comparableSourceFileNames: ReadonlySet<string>;
+  sourceFilePaths: ReadonlySet<FilePath>;
 }
 
 /**
@@ -2974,20 +2964,17 @@ function refreshRecheckPrograms(
   return {
     primaryProgram,
     graphProgram,
-    primaryFileNames:
+    primaryFilePaths:
       overriddenConfig !== undefined
-        ? new Set<string>()
-        : getSourceFileNames(typeScriptInstance, primaryProgram)
-            .comparableFileNames,
+        ? new Set<FilePath>()
+        : getSourceFileNames(typeScriptInstance, primaryProgram).filePaths,
     projectFileNames: getProjectFiles(
       typeScriptInstance,
       orphanProjectProgram ? orphanProgram!.id : configFilePath,
       graphProgram,
     ).fileNames,
-    comparableSourceFileNames: getSourceFileNames(
-      typeScriptInstance,
-      graphProgram,
-    ).comparableFileNames,
+    sourceFilePaths: getSourceFileNames(typeScriptInstance, graphProgram)
+      .filePaths,
   };
 }
 
@@ -2996,12 +2983,10 @@ function refreshRecheckPrograms(
  * prepareSnapshotForFile), so its diagnostics match a direct compile's.
  */
 function getCheckProgram(
-  { primaryFileNames, primaryProgram, graphProgram }: RecheckPrograms,
-  comparableFileName: string,
+  { primaryFilePaths, primaryProgram, graphProgram }: RecheckPrograms,
+  filePath: FilePath,
 ): Program {
-  return primaryFileNames.has(comparableFileName)
-    ? primaryProgram
-    : graphProgram;
+  return primaryFilePaths.has(filePath) ? primaryProgram : graphProgram;
 }
 
 /**
@@ -3013,8 +2998,8 @@ function isCompiledByTSLoader(module: webpack.Module): boolean {
 }
 
 interface FilesToRecheck {
-  /** Comparable name -> the name to check the file under. */
-  filesToCheck: Map<string, string>;
+  /** Canonical key -> the name to check the file under. */
+  filesToCheck: Map<FilePath, string>;
   /** The files whose dependants are among them. */
   changed: readonly string[];
 }
@@ -3027,11 +3012,7 @@ function collectFilesToRecheck(
   instance: TSInstance,
   compilation: webpack.Compilation,
   modulesByFile: ModulesByFile,
-  {
-    graphProgram,
-    projectFileNames,
-    comparableSourceFileNames,
-  }: RecheckPrograms,
+  { graphProgram, projectFileNames, sourceFilePaths }: RecheckPrograms,
   changedFileNames: ReadonlySet<string>,
   watcherChangedFiles: ReadonlySet<string> | undefined,
   recheckEverything: boolean,
@@ -3043,14 +3024,13 @@ function collectFilesToRecheck(
   // the layer still there.
   const hiddenLayerPaths = [...typeScriptInstance.hiddenLayerPaths];
   typeScriptInstance.hiddenLayerPaths.clear();
-  const comparableWatcherChangedFiles =
-    watcherChangedFiles &&
-    toComparablePaths(typeScriptInstance, watcherChangedFiles);
+  const watcherChangedFilePaths =
+    watcherChangedFiles && toFilePaths(typeScriptInstance, watcherChangedFiles);
 
   forgetImportsNewFilesMaySatisfy(typeScriptInstance);
   const changed = [
     ...changedFileNames,
-    ...(comparableWatcherChangedFiles ?? []),
+    ...(watcherChangedFilePaths ?? []),
     ...hiddenLayerPaths,
   ];
   const findDependants = (fileNames: readonly string[]) =>
@@ -3059,7 +3039,7 @@ function collectFilesToRecheck(
       graphProgram,
       fileNames,
       projectFileNames,
-      comparableSourceFileNames,
+      sourceFilePaths,
     );
   const filesToCheck = findDependants(changed);
 
@@ -3073,12 +3053,11 @@ function collectFilesToRecheck(
     if (
       typeScriptInstance.layeredFiles.get(changedFilePath)?.keepsStoredErrors
     ) {
-      const comparableFileName = toForwardSlashPath(changedFilePath);
-      const projectFileName = reachedBeforeRestore?.get(comparableFileName);
+      const projectFileName = reachedBeforeRestore?.get(changedFilePath);
       if (projectFileName === undefined) {
-        filesToCheck.delete(comparableFileName);
+        filesToCheck.delete(changedFilePath);
       } else {
-        filesToCheck.set(comparableFileName, projectFileName);
+        filesToCheck.set(changedFilePath, projectFileName);
       }
     }
   }
@@ -3090,7 +3069,6 @@ function collectFilesToRecheck(
   const recheckFilesWithErrors = !hasFileNotOnDisk(typeScriptInstance);
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
-    const comparableFileName = toForwardSlashPath(projectFilePath);
     const pending = instance.pendingDiagnostics.get(projectFilePath);
     const neverChecked = pending === undefined;
     const keepsStoredErrors =
@@ -3135,7 +3113,7 @@ function collectFilesToRecheck(
             ),
           ))
       ) {
-        filesToCheck.set(comparableFileName, projectFileName);
+        filesToCheck.set(projectFilePath, projectFileName);
       }
       continue;
     }
@@ -3152,14 +3130,14 @@ function collectFilesToRecheck(
     }
     if (
       recheckEverything ||
-      !comparableWatcherChangedFiles ||
-      comparableWatcherChangedFiles.has(comparableFileName) ||
+      !watcherChangedFilePaths ||
+      watcherChangedFilePaths.has(projectFilePath) ||
       hasErrors ||
       // A file created since the last build that the config includes.
       // Nothing watched it yet, so the watcher didn't report it.
       neverChecked
     ) {
-      filesToCheck.set(comparableFileName, projectFileName);
+      filesToCheck.set(projectFilePath, projectFileName);
     }
   }
   return { filesToCheck, changed };
@@ -3170,24 +3148,23 @@ function recordRecheckDiagnostics(
   context: string,
   modulesByFile: ModulesByFile,
   programs: RecheckPrograms,
-  filesToCheck: ReadonlyMap<string, string>,
+  filesToCheck: ReadonlyMap<FilePath, string>,
 ) {
   const typeScriptInstance = instance.typeScriptApiInstance;
-  const { all, api, resolvedFilePathCache } = typeScriptInstance;
+  const { all, api } = typeScriptInstance;
   const checks = [...filesToCheck];
   const checkDiagnostics = batchInChunks(
     api,
-    checks.map(([comparableFileName, fileName]) => {
-      const program = getCheckProgram(programs, comparableFileName);
+    checks.map(([filePath, fileName]) => {
+      const program = getCheckProgram(programs, filePath);
       return all(
         program.getSyntacticDiagnostics.gen(fileName),
         program.getSemanticDiagnostics.gen(fileName),
       );
     }),
   );
-  checks.forEach(([, fileName], index) => {
+  checks.forEach(([filePath, fileName], index) => {
     const diagnostics = checkDiagnostics[index].flat();
-    const filePath = resolvedFilePathCache(fileName);
     recordMissingImports(typeScriptInstance, filePath, diagnostics);
 
     // A file a loader call compiled stays as its compile reported it:
@@ -3247,7 +3224,7 @@ function recordStaleDeclarationFiles(
   modulesByFile: ModulesByFile,
   programs: RecheckPrograms,
   changedFileNames: ReadonlySet<string>,
-  filesToCheck: ReadonlyMap<string, string>,
+  filesToCheck: ReadonlyMap<FilePath, string>,
 ) {
   const typeScriptInstance = instance.typeScriptApiInstance;
   const { layeredFiles, resolvedFilePathCache } = typeScriptInstance;
@@ -3266,10 +3243,7 @@ function recordStaleDeclarationFiles(
   const declarationFilePathRegex = compilerOptions.allowJs
     ? constants.dtsTsTsxJsJsxRegex
     : constants.dtsTsTsxRegex;
-  const comparableChangedFileNames = toComparablePaths(
-    typeScriptInstance,
-    changedFileNames,
-  );
+  const changedFilePaths = toFilePaths(typeScriptInstance, changedFileNames);
   const staleFileNames = new Map<Program, string[]>([
     [primaryProgram, []],
     [graphProgram, []],
@@ -3279,16 +3253,15 @@ function recordStaleDeclarationFiles(
       continue;
     }
     const projectFilePath = resolvedFilePathCache(projectFileName);
-    const comparableFileName = toForwardSlashPath(projectFilePath);
     if (
       // A block is a part of a file whose script has the declarations.
       layeredFiles.get(projectFilePath)?.blockName === undefined &&
-      (comparableChangedFileNames.has(comparableFileName) ||
-        filesToCheck.has(comparableFileName) ||
+      (changedFilePaths.has(projectFilePath) ||
+        filesToCheck.has(projectFilePath) ||
         !instance.pendingDeclarationFiles.has(projectFilePath))
     ) {
       staleFileNames
-        .get(getCheckProgram(programs, comparableFileName))!
+        .get(getCheckProgram(programs, projectFilePath))!
         .push(projectFileName);
     }
   }
@@ -3316,10 +3289,9 @@ function forgetGoneFiles(
   instance: TSInstance,
   compilation: webpack.Compilation,
   modulesByFile: ModulesByFile,
-  comparableSourceFileNames: ReadonlySet<string>,
+  sourceFilePaths: ReadonlySet<FilePath>,
 ) {
-  const isInProgram = (filePath: FilePath) =>
-    comparableSourceFileNames.has(toForwardSlashPath(filePath));
+  const isInProgram = (filePath: FilePath) => sourceFilePaths.has(filePath);
   const isGone = (filePath: FilePath, moduleKey = filePath) =>
     !isInProgram(filePath) &&
     !modulesByFile.get(moduleKey)?.some(isCompiledByTSLoader);
@@ -3481,21 +3453,20 @@ function restoreCachedFileLayers(
   });
   const primaryProject = getPrimaryProject(typeScriptInstance, snapshot);
   // Which program each is in, as prepareSnapshotForFile has it.
-  const primaryFileNames =
+  const primaryFilePaths =
     overriddenConfig === undefined && primaryProject
-      ? getSourceFileNames(typeScriptInstance, primaryProject.program)
-          .comparableFileNames
+      ? getSourceFileNames(typeScriptInstance, primaryProject.program).filePaths
       : undefined;
   const configIsBroken =
-    primaryFileNames !== undefined &&
+    primaryFilePaths !== undefined &&
     getConfigFileParsingDiagnostics(primaryProject!.program).length > 0;
   const primaryConfig = getPrimaryConfig(typeScriptInstance, primaryProject);
   for (const [apiFileName, forceRoot] of restoredFileNames) {
     if (
       !configIsBroken &&
       (forceRoot ||
-        !primaryFileNames?.has(
-          toComparablePath(typeScriptInstance, apiFileName),
+        !primaryFilePaths?.has(
+          typeScriptInstance.resolvedFilePathCache(apiFileName),
         ))
     ) {
       // The recheck makes the synthetic program of them, or adds them to it.
@@ -3752,7 +3723,7 @@ function findExistingProjectFile(
 
 /**
  * Every project file that directly or transitively imports a file in
- * `changedFileNames`, by its comparable name, in the order a breadth-first
+ * `changedFileNames`, by its canonical key, in the order a breadth-first
  * search finds them (within a level, the project's order).
  */
 function findTransitiveDependants(
@@ -3760,39 +3731,39 @@ function findTransitiveDependants(
   program: Program,
   changedFileNames: readonly string[],
   projectFileNames: readonly string[],
-  comparableSourceFileNames: ReadonlySet<string>,
-): Map<string, string> {
+  sourceFilePaths: ReadonlySet<FilePath>,
+): Map<FilePath, string> {
   // Importers by imported file, as indexes into `projectFileNames`. Keyed by
-  // comparable name: resolved imports are OS-native and those names aren't,
-  // so multi-hop dependants were missed on Windows.
-  const importers = new Map<string, number[]>();
+  // canonical key: resolved imports are OS-native and those names aren't,
+  // so by name multi-hop dependants were missed on Windows.
+  const importers = new Map<FilePath, number[]>();
   getCachedDirectResolvedImports(
     typeScriptInstance,
     program,
     projectFileNames,
-    comparableSourceFileNames,
+    sourceFilePaths,
   ).forEach((directImports, index) => {
     for (const importedFileName of directImports) {
       getOrCreate(
         importers,
-        toComparablePath(typeScriptInstance, importedFileName),
+        typeScriptInstance.resolvedFilePathCache(importedFileName),
         () => [],
       ).push(index);
     }
   });
 
-  const dependants = new Map<string, string>();
+  const dependants = new Map<FilePath, string>();
   const found = new Set<number>();
   // Changed files can also be found as dependants: one that imports another
   // changed file may have been checked against its old content.
-  let frontier: Iterable<string> = toComparablePaths(
+  let frontier: Iterable<FilePath> = toFilePaths(
     typeScriptInstance,
     changedFileNames,
   );
   for (;;) {
     const level: number[] = [];
-    for (const fileName of frontier) {
-      for (const index of importers.get(fileName) ?? []) {
+    for (const filePath of frontier) {
+      for (const index of importers.get(filePath) ?? []) {
         if (!found.has(index)) {
           found.add(index);
           level.push(index);
@@ -3802,14 +3773,13 @@ function findTransitiveDependants(
     if (level.length === 0) {
       return dependants;
     }
-    const nextFrontier: string[] = [];
+    const nextFrontier: FilePath[] = [];
     for (const index of level.sort((a, b) => a - b)) {
-      const comparableFileName = toComparablePath(
-        typeScriptInstance,
+      const filePath = typeScriptInstance.resolvedFilePathCache(
         projectFileNames[index],
       );
-      dependants.set(comparableFileName, projectFileNames[index]);
-      nextFrontier.push(comparableFileName);
+      dependants.set(filePath, projectFileNames[index]);
+      nextFrontier.push(filePath);
     }
     frontier = nextFrontier;
   }
@@ -3838,27 +3808,15 @@ function toWatchableFileName(
     : fileName;
 }
 
-/**
- * The form to use when comparing against API file names: forward-slashed and
- * case-canonicalized, since API and webpack names for the same file can
- * differ in both on Windows / case-insensitive filesystems.
- */
-function toComparablePath(
+function toFilePaths(
   { resolvedFilePathCache }: TypeScriptInstance,
-  fileName: string,
-): string {
-  return toForwardSlashPath(resolvedFilePathCache(fileName));
-}
-
-function toComparablePaths(
-  typeScriptInstance: TypeScriptInstance,
   fileNames: Iterable<string>,
-): Set<string> {
-  const comparablePaths = new Set<string>();
+): Set<FilePath> {
+  const filePaths = new Set<FilePath>();
   for (const fileName of fileNames) {
-    comparablePaths.add(toComparablePath(typeScriptInstance, fileName));
+    filePaths.add(resolvedFilePathCache(fileName));
   }
-  return comparablePaths;
+  return filePaths;
 }
 
 /**

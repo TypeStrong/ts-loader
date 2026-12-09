@@ -31,6 +31,9 @@ export interface FileLocation {
  * A canonical map key from `resolvedFilePathCache`: resolved, and lowercased
  * on case-insensitive filesystems. Not for passing to the API (see
  * `TypeScriptInstance.configFilePath`).
+ *
+ * The form to compare names in: the API's name for a file and webpack's can
+ * differ in slashes and in case on Windows, and have the same key.
  */
 export type FilePath = string & { __filePathBrandedType: unknown };
 
@@ -74,8 +77,8 @@ export interface SyntheticProgram {
 
 export interface SourceFileNames {
   fileNames: readonly string[];
-  /** The same names in the form toComparablePath gives. */
-  comparableFileNames: ReadonlySet<string>;
+  /** The same files, by canonical key. */
+  filePaths: ReadonlySet<FilePath>;
 }
 
 /** A project's files as last classified - see getProjectFiles. */
@@ -87,10 +90,10 @@ export interface ProjectFiles {
   /** The declaration files among `fileNames`. */
   dtsFileNames: readonly string[];
   /**
-   * The external-library files outside node_modules, in the form
-   * toComparablePath gives - see isLinkedLibraryFile.
+   * The external-library files outside node_modules, by canonical key - see
+   * isLinkedLibraryFile.
    */
-  linkedLibraryFileNames: ReadonlySet<string>;
+  linkedLibraryFilePaths: ReadonlySet<FilePath>;
 }
 
 interface OrphanProgramParams {
