@@ -268,9 +268,10 @@ export interface TypeScriptInstance {
    */
   removedFileLayers: Map<FilePath, FileLayer>;
   /**
-   * The removed files webpack's watcher reported, by its name for each, until
-   * it reports them back: it stops watching a removed file, and one that no
-   * module imports has nothing else to say that it has returned.
+   * The project's files that webpack's watcher reported as removed, by its
+   * name for each, until it reports them back: it stops watching a removed
+   * file, and one that no module imports has nothing else to say that it has
+   * returned.
    */
   removedWatchedFiles: Set<string>;
   /**

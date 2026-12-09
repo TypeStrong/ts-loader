@@ -12,9 +12,8 @@
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.total = void 0;
 const lib_1 = __webpack_require__(/*! lib */ "./lib/index.ts");
-const common_1 = __webpack_require__(/*! common */ "./common/index.ts");
 exports.total = lib_1.count;
-console.log(common_1.label, exports.total);
+console.log(lib_1.label, exports.total);
 
 
 /***/ }),
@@ -23,12 +22,42 @@ console.log(common_1.label, exports.total);
 /*!*************************!*\
   !*** ./common/index.ts ***!
   \*************************/
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.label = void 0;
-exports.label = 'count';
+const mid_1 = __webpack_require__(/*! ./mid */ "./common/mid.ts");
+exports.label = mid_1.mid;
+
+
+/***/ }),
+
+/***/ "./common/mid.ts":
+/*!***********************!*\
+  !*** ./common/mid.ts ***!
+  \***********************/
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.mid = void 0;
+const util_1 = __webpack_require__(/*! ./util */ "./common/util.ts");
+exports.mid = util_1.value;
+
+
+/***/ }),
+
+/***/ "./common/util.ts":
+/*!************************!*\
+  !*** ./common/util.ts ***!
+  \************************/
+/***/ ((__unused_webpack_module, exports) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.value = void 0;
+exports.value = 'count';
 
 
 /***/ }),
@@ -37,11 +66,13 @@ exports.label = 'count';
 /*!**********************!*\
   !*** ./lib/index.ts ***!
   \**********************/
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.count = void 0;
+exports.count = exports.label = void 0;
+var common_1 = __webpack_require__(/*! common */ "./common/index.ts");
+Object.defineProperty(exports, "label", ({ enumerable: true, get: function () { return common_1.label; } }));
 exports.count = 2;
 
 

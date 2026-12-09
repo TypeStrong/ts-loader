@@ -1315,6 +1315,20 @@ function getLastKnownProjectFiles(
   );
 }
 
+/** Whether the file was in the project when its files were last listed. */
+export function isKnownProjectFile(
+  typeScriptInstance: TypeScriptInstance,
+  fileName: string,
+): boolean {
+  return (
+    getLastKnownProjectFiles(
+      typeScriptInstance,
+    )?.sourceFileNames.comparableFileNames.has(
+      toComparablePath(typeScriptInstance, fileName),
+    ) ?? false
+  );
+}
+
 /** `undefined` for an empty set, so the field is omitted from the request. */
 function mapApiFacingFileNames(
   fileNames: ReadonlySet<string> | undefined,
@@ -1941,15 +1955,74 @@ function ensureOrphanProgram(
   }
 
   addOrphanRoot(typeScriptInstance, primaryConfig, fileName, forceRoot);
-  return orphanProgram
-    ? reconfigureOrphanProgram(
-        typeScriptInstance,
-        primaryConfig,
-        fileName,
-        orphanProgram,
-        true,
-      )
-    : createOrphanProgram(typeScriptInstance, primaryConfig, fileName);
+  if (!orphanProgram) {
+    return createOrphanProgram(typeScriptInstance, primaryConfig, fileName);
+  }
+  const reconfigured = reconfigureOrphanProgram(
+    typeScriptInstance,
+    primaryConfig,
+    fileName,
+    orphanProgram,
+    true,
+  );
+  reclassifyLinkedLibraryFiles(
+    typeScriptInstance,
+    orphanProgram.id,
+    getOrphanProgram(typeScriptInstance, reconfigured.snapshot)!,
+    fileName,
+  );
+  return reconfigured;
+}
+
+/**
+ * For a linked package's file that has become a root (see
+ * isLinkedLibraryFile). It is no external library's file any more, nor are
+ * the files it imports by relative path, and getProjectFiles can't tell: the
+ * program's file names, which it goes by, are the same.
+ */
+function reclassifyLinkedLibraryFiles(
+  typeScriptInstance: TypeScriptInstance,
+  projectKey: string,
+  program: Program,
+  rootFileName: string,
+) {
+  const projectFiles = getProjectFiles(typeScriptInstance, projectKey, program);
+  const { linkedLibraryFileNames } = projectFiles;
+  if (
+    !linkedLibraryFileNames.has(
+      toComparablePath(typeScriptInstance, rootFileName),
+    )
+  ) {
+    return;
+  }
+  const linkedFileNames = projectFiles.sourceFileNames.fileNames.filter(
+    fileName =>
+      linkedLibraryFileNames.has(
+        toComparablePath(typeScriptInstance, fileName),
+      ),
+  );
+  const metadata = batchInChunks(
+    typeScriptInstance.api,
+    linkedFileNames.map(fileName =>
+      program.getSourceFileMetadata.gen(fileName),
+    ),
+  );
+  const fileNames = linkedFileNames.filter(
+    (_fileName, index) => metadata[index]?.isFromExternalLibrary === false,
+  );
+  const comparableFileNames = toComparablePaths(typeScriptInstance, fileNames);
+  projectFiles.fileNames = [...projectFiles.fileNames, ...fileNames];
+  projectFiles.dtsFileNames = [
+    ...projectFiles.dtsFileNames,
+    ...fileNames.filter(fileName =>
+      constants.dtsDtsxOrDtsDtsxMapRegex.test(fileName),
+    ),
+  ];
+  projectFiles.linkedLibraryFileNames = new Set(
+    [...linkedLibraryFileNames].filter(
+      fileName => !comparableFileNames.has(fileName),
+    ),
+  );
 }
 
 /**
@@ -2681,22 +2754,35 @@ function recheckChangedFiles(
     recheckEverything,
     changedBeforeRestore,
   );
-  recordRecheckDiagnostics(
-    instance,
-    // No per-file loaderContext here; given to the error formatter.
-    compilation.compiler.context,
-    modulesByFile,
-    programs,
-    filesToCheck,
-  );
-  recordStaleDeclarationFiles(
-    instance,
-    compilation.compiler.context,
-    modulesByFile,
-    programs,
-    changedFileNames,
-    filesToCheck,
-  );
+  if (
+    // With config overrides, files aren't compiled with the primary program's
+    // config, and its errors have been looked at (see refreshRecheckPrograms).
+    getOverriddenConfig(typeScriptInstance) === undefined &&
+    getConfigFileParsingDiagnostics(programs.primaryProgram).length > 0
+  ) {
+    // Each file compiled fails on a config that can't be used (see
+    // failWithConfigErrors), and errors stored for a file here would take
+    // the config's off its module. The files are found all the same, to be
+    // watched, and checked once the config can be used.
+    typeScriptInstance.recheckEverything = true;
+  } else {
+    recordRecheckDiagnostics(
+      instance,
+      // No per-file loaderContext here; given to the error formatter.
+      compilation.compiler.context,
+      modulesByFile,
+      programs,
+      filesToCheck,
+    );
+    recordStaleDeclarationFiles(
+      instance,
+      compilation.compiler.context,
+      modulesByFile,
+      programs,
+      changedFileNames,
+      filesToCheck,
+    );
+  }
   forgetGoneFiles(
     instance,
     compilation,

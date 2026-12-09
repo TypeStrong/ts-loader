@@ -1,1 +1,3 @@
-export const label: string = 'count';
+import { mid } from './mid';
+
+export const label: string = mid;

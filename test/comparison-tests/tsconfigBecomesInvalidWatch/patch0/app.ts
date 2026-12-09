@@ -1,1 +1,3 @@
-export const answer: number = 2;
+import { dep } from './dep';
+
+export const answer: number = dep + 2;
