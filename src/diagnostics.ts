@@ -508,9 +508,12 @@ export function removeTSLoaderErrorsOfModules(
   modules: readonly webpack.Module[],
   loaderOptions: LoaderOptions,
 ) {
-  const modulesWithErrors = new Set(
-    modules.filter(module => removeModuleTSLoaderErrors(module, loaderOptions)),
-  );
+  const modulesWithErrors = new Set<webpack.Module>();
+  for (const module of modules) {
+    if (removeModuleTSLoaderErrors(module, loaderOptions)) {
+      modulesWithErrors.add(module);
+    }
+  }
   if (modulesWithErrors.size === 0) {
     return;
   }
