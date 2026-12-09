@@ -2144,16 +2144,19 @@ function toApiFacingFileName(fileName: string, blockName?: string) {
 }
 
 /**
- * Whether TypeScript has a file under a name that is not its resource's: one
- * of an extension it doesn't read, a Vue block, one that `appendTsSuffixTo`
- * names (see toApiFacingFileName).
+ * Whether TypeScript has a file that no file on disk has the name of, and so
+ * has it from ts-loader alone: one under a name ts-loader made up (a file of
+ * an extension TypeScript doesn't read, a Vue block, one that
+ * `appendTsSuffixTo` names - see toApiFacingFileName), or a virtual module.
  */
-function hasFileOfMadeUpName({
+function hasFileNotOnDisk({
   layeredFiles,
   resolvedFilePathCache,
+  virtualResourcePaths,
 }: TypeScriptInstance) {
   for (const [layerKey, { resourcePath }] of layeredFiles) {
-    if (resolvedFilePathCache(resourcePath) !== layerKey) {
+    const resourceKey = resolvedFilePathCache(resourcePath);
+    if (resourceKey !== layerKey || virtualResourcePaths.has(resourceKey)) {
       return true;
     }
   }
@@ -3060,11 +3063,11 @@ function collectFilesToRecheck(
     }
   }
 
-  // Not where TypeScript has a file under a name ts-loader made up: an import
-  // of a `.vue` file that a `declare module '*.vue'` answered when the file
-  // was compiled would be answered by the `.vue` file's script here, and so
+  // Not where TypeScript has a file from ts-loader alone: an import of a
+  // `.vue` file that a `declare module '*.vue'` answered when the file was
+  // compiled would be answered by the `.vue` file's script here, and so
   // change type (see recordMissingImports).
-  const recheckFilesWithErrors = !hasFileOfMadeUpName(typeScriptInstance);
+  const recheckFilesWithErrors = !hasFileNotOnDisk(typeScriptInstance);
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
     const comparableFileName = toForwardSlashPath(projectFilePath);
