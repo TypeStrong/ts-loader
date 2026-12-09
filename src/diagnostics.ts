@@ -403,6 +403,25 @@ function removeCompilationTSLoaderErrors(
 }
 
 /**
+ * Whether a module of the build holds an error that names `fileName` and no
+ * source file: the config's, of a file that was compiled while it couldn't be
+ * used (see failWithConfigErrors).
+ */
+export function hasModuleErrorNaming(
+  compilation: webpack.Compilation,
+  fileName: string,
+  loaderOptions: LoaderOptions,
+) {
+  return compilation.errors.some(error => {
+    const webpackError = error as webpack.WebpackError;
+    return (
+      isTSLoaderModuleError(webpackError, loaderOptions) &&
+      webpackError.file === fileName
+    );
+  });
+}
+
+/**
  * Whether webpack took the module from its cache, not built it in this
  * compilation, and this ts-loader instance is the one that compiled it. A
  * module cached before `tsLoaderInstance` was recorded is only recognised by

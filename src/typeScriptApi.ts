@@ -26,6 +26,7 @@ import {
   buildTypeScriptErrors,
   getErrorModule,
   getPendingModuleKey,
+  hasModuleErrorNaming,
   isRestoredModuleOfInstance,
   removeTSLoaderErrorsOfModules,
   reportTypeScriptErrors,
@@ -3633,12 +3634,47 @@ export function recordProgramDiagnostics(
   // Set every build: forgetGoneFiles drops entries for files that are
   // neither a module nor a source file.
   const key = instance.resolvedFilePathCache(configFilePath);
-  const errors = typeScriptInstance.programErrors ?? [];
+  const errors = [
+    ...(typeScriptInstance.programErrors ?? []),
+    ...(transpileOnly
+      ? []
+      : getUnreportedConfigErrors(instance, compilation, snapshot!)),
+  ];
   if (errors.length > 0) {
     instance.pendingDiagnostics.set(key, { fileName: configFilePath, errors });
   } else {
     instance.pendingDiagnostics.delete(key);
   }
+}
+
+/**
+ * The errors of a config that can't be used, for a build in which no file
+ * was compiled. It is a file's compile that reports them (see
+ * failWithConfigErrors), and the errors stored for files are not reported
+ * while the config has its own (see forgetStoredFileErrors).
+ */
+function getUnreportedConfigErrors(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+  snapshot: Snapshot,
+): webpack.WebpackError[] {
+  const typeScriptInstance = instance.typeScriptApiInstance;
+  const { configFilePath } = typeScriptInstance;
+  const program =
+    getOverriddenConfig(typeScriptInstance) === undefined
+      ? getPrimaryProgram(typeScriptInstance, snapshot)
+      : undefined;
+  const diagnostics = program ? getConfigFileParsingDiagnostics(program) : [];
+  return diagnostics.length === 0 ||
+    hasModuleErrorNaming(compilation, configFilePath, instance.loaderOptions)
+    ? []
+    : buildTypeScriptErrors(
+        instance,
+        diagnostics,
+        compilation.compiler.context,
+        undefined,
+        { fallbackFile: configFilePath },
+      );
 }
 
 function getTypeCheckProgramDiagnostics(
