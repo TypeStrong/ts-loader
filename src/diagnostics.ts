@@ -95,12 +95,10 @@ export function reportPendingTypeScriptDiagnostics(
       continue;
     }
 
-    associatedModules.forEach(module => {
-      // Also with no errors to report: the module may hold ones since fixed.
-      if (moduleHasTSLoaderErrors(module, instance.loaderOptions)) {
-        removeModuleTSLoaderError(module, instance.loaderOptions);
-      }
-    });
+    // Also with no errors to report: the module may hold ones since fixed.
+    for (const module of associatedModules) {
+      removeModuleTSLoaderErrors(module, instance.loaderOptions);
+    }
 
     const errorModule = getErrorModule(
       associatedModules,
@@ -132,10 +130,17 @@ export function getErrorModule(
   loaderOptions: LoaderOptions,
 ): webpack.Module | undefined {
   return (
-    modules.find(
-      module => module.buildInfo?.tsLoaderInstance === loaderOptions.instance,
-    ) ?? modules[0]
+    modules.find(module => isModuleOfInstance(module, loaderOptions)) ??
+    modules[0]
   );
+}
+
+/** Whether this ts-loader instance is the one that compiled the module. */
+export function isModuleOfInstance(
+  module: webpack.Module,
+  loaderOptions: LoaderOptions,
+) {
+  return module.buildInfo?.tsLoaderInstance === loaderOptions.instance;
 }
 
 /**
@@ -390,11 +395,10 @@ function removeCompilationTSLoaderErrors(
     pendingModuleKeys.add(getPendingModuleKey(instance, pending));
   }
   compilation.errors = compilation.errors.filter(error => {
-    const webpackError = error as webpack.WebpackError;
-    if (!isTSLoaderModuleError(webpackError, instance.loaderOptions)) {
+    if (!isTSLoaderModuleError(error, instance.loaderOptions)) {
       return true;
     }
-    const module = webpackError.module as webpack.NormalModule | undefined;
+    const module = error.module as webpack.NormalModule | undefined;
     return (
       !!module?.resource &&
       !pendingModuleKeys.has(instance.resolvedFilePathCache(module.resource))
@@ -412,13 +416,10 @@ export function hasModuleErrorNaming(
   fileName: string,
   loaderOptions: LoaderOptions,
 ) {
-  return compilation.errors.some(error => {
-    const webpackError = error as webpack.WebpackError;
-    return (
-      isTSLoaderModuleError(webpackError, loaderOptions) &&
-      webpackError.file === fileName
-    );
-  });
+  return compilation.errors.some(
+    error =>
+      isTSLoaderModuleError(error, loaderOptions) && error.file === fileName,
+  );
 }
 
 /**
@@ -434,7 +435,7 @@ export function isRestoredModuleOfInstance(
 ) {
   return (
     !wasModuleBuilt(compilation, module) &&
-    (module.buildInfo?.tsLoaderInstance === loaderOptions.instance ||
+    (isModuleOfInstance(module, loaderOptions) ||
       moduleHasTSLoaderErrors(module, loaderOptions))
   );
 }
@@ -474,10 +475,14 @@ function moduleHasTSLoaderErrors(
   return false;
 }
 
-function removeModuleTSLoaderError(
+/** Returns whether the module held any. */
+function removeModuleTSLoaderErrors(
   module: webpack.Module,
   loaderOptions: LoaderOptions,
-) {
+): boolean {
+  if (!moduleHasTSLoaderErrors(module, loaderOptions)) {
+    return false;
+  }
   const errors = Array.from(getModuleErrors(module)).filter(
     error => !isTSLoaderModuleError(error, loaderOptions),
   );
@@ -490,6 +495,7 @@ function removeModuleTSLoaderError(
   } else {
     (module as unknown as Webpack4Module).errors = errors;
   }
+  return true;
 }
 
 /**
@@ -503,31 +509,32 @@ export function removeTSLoaderErrorsOfModules(
   loaderOptions: LoaderOptions,
 ) {
   const modulesWithErrors = new Set(
-    modules.filter(module => moduleHasTSLoaderErrors(module, loaderOptions)),
+    modules.filter(module => removeModuleTSLoaderErrors(module, loaderOptions)),
   );
   if (modulesWithErrors.size === 0) {
     return;
   }
-  modulesWithErrors.forEach(module =>
-    removeModuleTSLoaderError(module, loaderOptions),
+  compilation.errors = compilation.errors.filter(
+    error =>
+      !(
+        isTSLoaderModuleError(error, loaderOptions) &&
+        error.module !== undefined &&
+        error.module !== null &&
+        modulesWithErrors.has(error.module)
+      ),
   );
-  compilation.errors = compilation.errors.filter(error => {
-    const webpackError = error as webpack.WebpackError;
-    return !(
-      isTSLoaderModuleError(webpackError, loaderOptions) &&
-      webpackError.module !== undefined &&
-      webpackError.module !== null &&
-      modulesWithErrors.has(webpackError.module)
-    );
-  });
 }
 
+/** Of any error: `compilation.errors` is typed as holding plain ones. */
 function isTSLoaderModuleError(
-  error: webpack.WebpackError,
+  error: Error,
   loaderOptions: LoaderOptions,
-) {
-  return error?.details === tsLoaderSource(loaderOptions);
+): error is webpack.WebpackError {
+  return (
+    (error as webpack.WebpackError)?.details === tsLoaderSource(loaderOptions)
+  );
 }
+
 function defaultErrorFormatter(error: ErrorInfo, colors: Colors) {
   const messageColor =
     error.severity === 'warning' ? colors.bold.yellow : colors.bold.red;

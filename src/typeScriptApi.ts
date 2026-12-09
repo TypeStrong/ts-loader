@@ -27,6 +27,7 @@ import {
   getErrorModule,
   getPendingModuleKey,
   hasModuleErrorNaming,
+  isModuleOfInstance,
   isRestoredModuleOfInstance,
   removeTSLoaderErrorsOfModules,
   reportTypeScriptErrors,
@@ -52,6 +53,7 @@ import type {
 import {
   addConfigDependency,
   getOrCreate,
+  isInNodeModules,
   toAssetPath,
   toContentVersionTag,
   toForwardSlashPath,
@@ -381,14 +383,6 @@ export function getTypeScriptEmit(
     defaultApiFileName,
     loaderContext.resourcePath,
   );
-  const { configFilePath } = typeScriptInstance;
-  // The API skips emit for a node_modules file unless it's an explicit root
-  // (matching classic ts-loader's default refusal to compile .ts there);
-  // `allowTsInNodeModules` opts in via the synthetic program, which does
-  // list it as a root.
-  const forceSyntheticRoot =
-    instance.loaderOptions.allowTsInNodeModules &&
-    fileName.indexOf('node_modules') !== -1;
   const overriddenConfig = getOverriddenConfig(typeScriptInstance);
   if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
     return failWithConfigErrors(
@@ -403,12 +397,12 @@ export function getTypeScriptEmit(
     apiFileName,
     path.normalize(loaderContext.resourcePath),
     {
-      block: blockName === undefined ? undefined : { name: blockName },
+      blockName,
       displayFileName: fileName,
       resource: loaderContext.resource,
     },
     contents,
-    forceSyntheticRoot,
+    needsSyntheticRoot(instance.loaderOptions, fileName),
     overriddenConfig,
   );
 
@@ -417,7 +411,7 @@ export function getTypeScriptEmit(
   // tsconfig.json that happens to sit closer to `fileName` on disk.
   const configuredProject = syntheticProgramId
     ? snapshot.getProject(syntheticProgramId)
-    : snapshot.getConfiguredProject(configFilePath);
+    : getPrimaryProject(typeScriptInstance, snapshot);
   // A configured project that failed to parse is a hard failure to surface
   // as it is, not a reason to fall back to another project that happens to
   // resolve `fileName`.
@@ -461,11 +455,8 @@ export function getTypeScriptEmit(
     ...semanticDiagnostics,
   ];
 
-  recordMissingImports(
-    typeScriptInstance,
-    instance.resolvedFilePathCache(apiFileName),
-    diagnostics,
-  );
+  const filePath = instance.resolvedFilePathCache(apiFileName);
+  recordMissingImports(typeScriptInstance, filePath, diagnostics);
 
   // A synthetic program has no config files of its own - it's built from
   // the primary project's, which are what can invalidate it.
@@ -481,11 +472,10 @@ export function getTypeScriptEmit(
     apiFileName,
     resolvedModules,
     // Keys the per-project cache - see getProjectFiles.
-    syntheticProgramId ?? configFilePath,
+    syntheticProgramId ?? typeScriptInstance.configFilePath,
     configFileNames,
     instance,
   );
-  const filePath = instance.resolvedFilePathCache(apiFileName);
   keepFileLayerWithModule(typeScriptInstance, loaderContext, filePath, {
     fileName,
     resourcePath: loaderContext.resourcePath,
@@ -500,7 +490,7 @@ export function getTypeScriptEmit(
   // Under TypeScript's name for the file, which is the one the end-of-build
   // recheck knows: under webpack's, the recheck took a file whose two names
   // differ as never checked, and reported its errors a second time.
-  instance.pendingDiagnostics.set(instance.resolvedFilePathCache(apiFileName), {
+  instance.pendingDiagnostics.set(filePath, {
     fileName,
     resource: loaderContext.resource,
     errors: buildTypeScriptErrors(
@@ -1381,26 +1371,25 @@ function openPrimaryProject(
   changes: SnapshotChanges,
   changedFileNames?: ReadonlySet<string>,
 ) {
-  const { configFilePath } = typeScriptInstance;
   const snapshot = updateSnapshot(
     typeScriptInstance,
     fileName,
     typeScriptInstance.primaryProjectOpened
       ? changes
-      : { ...changes, openProjects: [configFilePath] },
+      : { ...changes, openProjects: [typeScriptInstance.configFilePath] },
     changedFileNames,
   );
   typeScriptInstance.primaryProjectOpened = true;
 
   return {
     snapshot,
-    primaryProject: snapshot.getConfiguredProject(configFilePath),
+    primaryProject: getPrimaryProject(typeScriptInstance, snapshot),
   };
 }
 
 type CompiledAs = Pick<
   FileLayer,
-  'block' | 'displayFileName' | 'resource' | 'keepsStoredErrors'
+  'blockName' | 'displayFileName' | 'resource' | 'keepsStoredErrors'
 >;
 
 /**
@@ -1586,22 +1575,18 @@ function forgetRemovedFileLayers(
     if (hasOwnName && refreshFileLayer(typeScriptInstance, layerKey)) {
       continue;
     }
-    forgetFileLayer(typeScriptInstance, layerKey);
-    // The API keeps a layer whatever it is told of the file, and finds it
-    // again when it next lists the directory, so its name is hidden. A name
-    // ts-loader made up only comes back by being compiled, which layers it
-    // anew. A file's own name can come back without that, and is kept for
-    // refreshChangedFileLayers. A made-up name that a real file has too
-    // (see avoidRealFileName) can't be hidden, or the API would miss that
-    // file.
+    // A name ts-loader made up only comes back by being compiled, which
+    // layers it anew. A file's own name can come back without that, and is
+    // kept for refreshChangedFileLayers. A made-up name that a real file has
+    // too (see avoidRealFileName) can't be hidden, or the API would miss
+    // that file.
     if (hasOwnName) {
       typeScriptInstance.removedFileLayers.set(layerKey, layeredFile);
     }
     if (hasOwnName || !fs.existsSync(layeredFile.fileName)) {
-      typeScriptInstance.unsentRemovedLayerPaths.set(
-        layerKey,
-        path.resolve(layeredFile.fileName),
-      );
+      hideFileLayer(typeScriptInstance, layerKey, layeredFile);
+    } else {
+      forgetFileLayer(typeScriptInstance, layerKey);
     }
     // Left over from a build whose recheck failed, it would be the file
     // the next recheck opens the project with.
@@ -1680,6 +1665,23 @@ function forgetFileLayer(
   forgetOrphanRoot(typeScriptInstance, layerKey);
 }
 
+/**
+ * Forgets the layer and hides its name from the API, which keeps a layer
+ * whatever it is told of the file, and finds it again when it next lists the
+ * directory.
+ */
+function hideFileLayer(
+  typeScriptInstance: TypeScriptInstance,
+  layerKey: FilePath,
+  { fileName }: FileLayer,
+) {
+  forgetFileLayer(typeScriptInstance, layerKey);
+  typeScriptInstance.unsentRemovedLayerPaths.set(
+    layerKey,
+    path.resolve(fileName),
+  );
+}
+
 function forgetOrphanRoot(
   typeScriptInstance: TypeScriptInstance,
   rootKey: FilePath,
@@ -1751,11 +1753,18 @@ function snapshotHasContents(
     : orphanText === contents;
 }
 
-function getPrimaryProgram(
+function getPrimaryProject(
   { configFilePath }: TypeScriptInstance,
   snapshot: Snapshot,
+): Project | undefined {
+  return snapshot.getConfiguredProject(configFilePath);
+}
+
+function getPrimaryProgram(
+  typeScriptInstance: TypeScriptInstance,
+  snapshot: Snapshot,
 ): Program | undefined {
-  return snapshot.getConfiguredProject(configFilePath)?.program;
+  return getPrimaryProject(typeScriptInstance, snapshot)?.program;
 }
 
 function getOrphanProgram(
@@ -1838,9 +1847,7 @@ function prepareSnapshotForFile(
     compiledAs,
     contents,
   );
-  const primaryProject = snapshot.getConfiguredProject(
-    typeScriptInstance.configFilePath,
-  );
+  const primaryProject = getPrimaryProject(typeScriptInstance, snapshot);
   // With config overrides every file is compiled in the synthetic program.
   if (overriddenConfig === undefined && primaryProject) {
     if (
@@ -1904,7 +1911,7 @@ function getPrimaryConfig(
  * project doesn't include - like classic ts-loader's single program. Its
  * roots are the primary project's, plus each orphan the program doesn't
  * already contain via an import (or always, under `forceRoot` - see
- * getTypeScriptEmit). As a superset of the primary project it's also the
+ * needsSyntheticRoot). As a superset of the primary project it's also the
  * full import graph for recheckAllTransitiveDependants.
  */
 function ensureOrphanProgram(
@@ -2124,6 +2131,19 @@ function getOrphanProgramParams(
     typeScriptInstance.orphanProgramParams = cached;
   }
   return cached;
+}
+
+/**
+ * The API skips emit for a node_modules file unless it's an explicit root
+ * (matching classic ts-loader's default refusal to compile .ts there);
+ * `allowTsInNodeModules` opts in via the synthetic program, which does list
+ * it as a root.
+ */
+function needsSyntheticRoot(
+  loaderOptions: LoaderOptions,
+  fileName: string,
+): boolean {
+  return loaderOptions.allowTsInNodeModules && isInNodeModules(fileName);
 }
 
 /**
@@ -2356,8 +2376,7 @@ function getProjectFiles(
       typeScriptInstance,
       sourceFileNames.fileNames.filter(
         (fileName, index) =>
-          metadata[index]?.isFromExternalLibrary &&
-          fileName.indexOf('node_modules') === -1,
+          metadata[index]?.isFromExternalLibrary && !isInNodeModules(fileName),
       ),
     ),
   };
@@ -2453,9 +2472,7 @@ function getDiskContents(
     !everLayeredFiles.has(filePath) &&
     typeScriptInstance.resolvedFilePathCache(dependencyFileName) === filePath
   ) {
-    const text = (
-      program.getSourceFile(dependencyFileName) as { text?: string } | undefined
-    )?.text;
+    const text = program.getSourceFile(dependencyFileName)?.text;
     if (text !== undefined) {
       return text;
     }
@@ -2469,16 +2486,16 @@ function getVirtualFileVersionTag(
   program: Program,
   fileName: string,
 ): string {
-  const compiledText = instance.files.get(
+  const compiledText = instance.typeScriptApiInstance.layeredFiles.get(
     instance.resolvedFilePathCache(fileName),
-  )?.text;
+  )?.contents;
   if (compiledText !== undefined) {
     return toContentVersionTag(compiledText);
   }
   const sourceFile = program.getSourceFile(fileName);
   let versionTag = sourceFile && contentVersionTags.get(sourceFile);
   if (versionTag === undefined) {
-    const text = (sourceFile as { text?: string } | undefined)?.text;
+    const text = sourceFile?.text;
     versionTag = text === undefined ? '?' : toContentVersionTag(text);
     if (sourceFile) {
       contentVersionTags.set(sourceFile, versionTag);
@@ -2644,7 +2661,7 @@ function toProjectImports(
       !resolvedModule ||
       // A linked package's file counts - see isLinkedLibraryFile.
       (resolvedModule.isExternalLibraryImport &&
-        resolvedModule.resolvedFileName.indexOf('node_modules') !== -1)
+        isInNodeModules(resolvedModule.resolvedFileName))
     ) {
       continue;
     }
@@ -2916,9 +2933,12 @@ function refreshRecheckPrograms(
     // The update above told the API of the removals, so it didn't hide their
     // layers (see updateSnapshot). This one replaces the snapshot
     // `primaryProject` came from.
-    primaryProject = updateSnapshot(typeScriptInstance, anchorFileName, {
-      ensurePrograms: true,
-    }).getConfiguredProject(configFilePath);
+    primaryProject = getPrimaryProject(
+      typeScriptInstance,
+      updateSnapshot(typeScriptInstance, anchorFileName, {
+        ensurePrograms: true,
+      }),
+    );
   }
   if (!primaryProject) {
     return undefined;
@@ -3153,48 +3173,44 @@ function recordRecheckDiagnostics(
   filesToCheck: ReadonlyMap<string, string>,
 ) {
   const typeScriptInstance = instance.typeScriptApiInstance;
-  const { resolvedFilePathCache } = typeScriptInstance;
-  const checks = [...filesToCheck].map(([comparableFileName, fileName]) => ({
-    fileName,
-    program: getCheckProgram(programs, comparableFileName),
-  }));
-  for (const chunk of toChunks(checks)) {
-    const chunkDiagnostics = typeScriptInstance.api.batch(
-      ...chunk.flatMap(({ fileName, program }) => [
+  const { all, api, resolvedFilePathCache } = typeScriptInstance;
+  const checks = [...filesToCheck];
+  const checkDiagnostics = batchInChunks(
+    api,
+    checks.map(([comparableFileName, fileName]) => {
+      const program = getCheckProgram(programs, comparableFileName);
+      return all(
         program.getSyntacticDiagnostics.gen(fileName),
         program.getSemanticDiagnostics.gen(fileName),
-      ]),
-    );
-    chunk.forEach(({ fileName }, index) => {
-      const diagnostics = [
-        ...chunkDiagnostics[2 * index],
-        ...chunkDiagnostics[2 * index + 1],
-      ];
-      const filePath = resolvedFilePathCache(fileName);
-      recordMissingImports(typeScriptInstance, filePath, diagnostics);
-
-      // A file a loader call compiled stays as its compile reported it:
-      // TypeScript's name for it may be one nobody can open, and its module
-      // is not always found by that name.
-      const compiled = getCompiledFile(instance, filePath);
-      const pending: PendingTypeScriptDiagnostics = {
-        fileName: compiled?.fileName ?? fileName,
-        resource: compiled?.resource,
-        errors: [],
-      };
-      pending.errors = buildTypeScriptErrors(
-        instance,
-        diagnostics,
-        context,
-        getErrorModule(
-          modulesByFile.get(getPendingModuleKey(instance, pending)) ?? [],
-          instance.loaderOptions,
-        ),
-        { displayFileName: compiled?.fileName },
       );
-      instance.pendingDiagnostics.set(filePath, pending);
-    });
-  }
+    }),
+  );
+  checks.forEach(([, fileName], index) => {
+    const diagnostics = checkDiagnostics[index].flat();
+    const filePath = resolvedFilePathCache(fileName);
+    recordMissingImports(typeScriptInstance, filePath, diagnostics);
+
+    // A file a loader call compiled stays as its compile reported it:
+    // TypeScript's name for it may be one nobody can open, and its module
+    // is not always found by that name.
+    const compiled = getCompiledFile(instance, filePath);
+    const pending: PendingTypeScriptDiagnostics = {
+      fileName: compiled?.fileName ?? fileName,
+      resource: compiled?.resource,
+      errors: [],
+    };
+    pending.errors = buildTypeScriptErrors(
+      instance,
+      diagnostics,
+      context,
+      getErrorModule(
+        modulesByFile.get(getPendingModuleKey(instance, pending)) ?? [],
+        instance.loaderOptions,
+      ),
+      { displayFileName: compiled?.fileName },
+    );
+    instance.pendingDiagnostics.set(filePath, pending);
+  });
 }
 
 /**
@@ -3266,7 +3282,7 @@ function recordStaleDeclarationFiles(
     const comparableFileName = toForwardSlashPath(projectFilePath);
     if (
       // A block is a part of a file whose script has the declarations.
-      !layeredFiles.get(projectFilePath)?.block &&
+      layeredFiles.get(projectFilePath)?.blockName === undefined &&
       (comparableChangedFileNames.has(comparableFileName) ||
         filesToCheck.has(comparableFileName) ||
         !instance.pendingDeclarationFiles.has(projectFilePath))
@@ -3330,27 +3346,20 @@ function forgetGoneFiles(
   );
 }
 
-/** Bounds the size of a batched request and of its response. */
-function toChunks<T>(items: readonly T[], size = 1000): T[][] {
-  const chunks: T[][] = [];
-  for (let start = 0; start < items.length; start += size) {
-    chunks.push(items.slice(start, start + size));
-  }
-  return chunks;
-}
-
 /**
- * `api.batch` for any number of requests, a chunk at a time. `batch` takes
+ * `api.batch` for any number of requests, a chunk at a time, which bounds
+ * the size of each batched request and of its response. `batch` also takes
  * its requests as arguments, and Node.js can't pass much over 100,000 of
  * those.
  */
 function batchInChunks<Request extends AnyAPIRequestGenerator>(
   api: API,
   requests: readonly Request[],
+  chunkSize = 1000,
 ): ExecutedGeneratorsResults<Request[]> {
   const results: unknown[] = [];
-  for (const chunk of toChunks(requests)) {
-    results.push(...api.batch(...chunk));
+  for (let start = 0; start < requests.length; start += chunkSize) {
+    results.push(...api.batch(...requests.slice(start, start + chunkSize)));
   }
   return results as ExecutedGeneratorsResults<Request[]>;
 }
@@ -3419,7 +3428,7 @@ function restoreCachedFileLayers(
     if (
       !resource ||
       cachedFileLayer === undefined ||
-      buildInfo?.tsLoaderInstance !== instance.loaderOptions.instance ||
+      !isModuleOfInstance(module, instance.loaderOptions) ||
       wasModuleBuilt(compilation, module)
     ) {
       return;
@@ -3450,7 +3459,7 @@ function restoreCachedFileLayers(
       apiFileName,
       path.normalize(resourcePath),
       {
-        block: blockName === undefined ? undefined : { name: blockName },
+        blockName,
         displayFileName: fileName,
         resource,
         keepsStoredErrors: madeUpNames,
@@ -3459,8 +3468,7 @@ function restoreCachedFileLayers(
     );
     restoredFileNames.push([
       apiFileName,
-      instance.loaderOptions.allowTsInNodeModules &&
-        fileName.indexOf('node_modules') !== -1,
+      needsSyntheticRoot(instance.loaderOptions, fileName),
     ]);
   });
   if (restoredFileNames.length === 0) {
@@ -3471,9 +3479,7 @@ function restoreCachedFileLayers(
   const snapshot = replaceSnapshot(typeScriptInstance, {
     ensurePrograms: true,
   });
-  const primaryProject = snapshot.getConfiguredProject(
-    typeScriptInstance.configFilePath,
-  );
+  const primaryProject = getPrimaryProject(typeScriptInstance, snapshot);
   // Which program each is in, as prepareSnapshotForFile has it.
   const primaryFileNames =
     overriddenConfig === undefined && primaryProject
@@ -3521,7 +3527,7 @@ export function forgetRemovedBlocks(
   const typeScriptInstance = instance.typeScriptApiInstance;
   const blockLayers: [FilePath, FileLayer][] = [];
   for (const layer of typeScriptInstance.layeredFiles) {
-    if (layer[1].block !== undefined) {
+    if (layer[1].blockName !== undefined) {
       blockLayers.push(layer);
     }
   }
@@ -3550,19 +3556,15 @@ export function forgetRemovedBlocks(
       requestedBlocks.add(toBlockKey(resource.slice(0, queryStart), blockName));
     }
   });
-  for (const [layerKey, { fileName, resourcePath, block }] of blockLayers) {
+  for (const [layerKey, blockLayer] of blockLayers) {
+    const { resourcePath, blockName } = blockLayer;
     if (
       !builtFiles.has(instance.resolvedFilePathCache(resourcePath)) ||
-      requestedBlocks.has(toBlockKey(resourcePath, block!.name))
+      requestedBlocks.has(toBlockKey(resourcePath, blockName!))
     ) {
       continue;
     }
-    forgetFileLayer(typeScriptInstance, layerKey);
-    // As for a removed file's - see forgetRemovedFileLayers.
-    typeScriptInstance.unsentRemovedLayerPaths.set(
-      layerKey,
-      path.resolve(fileName),
-    );
+    hideFileLayer(typeScriptInstance, layerKey, blockLayer);
     instance.pendingDiagnostics.delete(layerKey);
   }
 }
@@ -3871,37 +3873,36 @@ function recordDeclarationFiles(
   program: Program,
   fileNames: readonly string[],
 ) {
-  for (const chunk of toChunks(fileNames)) {
-    const declarationEmits = instance.typeScriptApiInstance.api.batch(
-      ...chunk.map(fileName => program.getDeclarationEmit.gen([fileName])),
-    );
-    chunk.forEach((fileName, index) => {
-      const filePath = instance.resolvedFilePathCache(fileName);
-      const { outputFiles, diagnostics } = declarationEmits[index];
-      const compiled = getCompiledFile(instance, filePath);
-      instance.pendingDeclarationFiles.set(filePath, {
-        files: [...outputFiles].map(
-          ([declarationFileName, declarationOutputFile]) => ({
-            fileName: declarationFileName,
-            text: declarationOutputFile.text,
-          }),
+  const declarationEmits = batchInChunks(
+    instance.typeScriptApiInstance.api,
+    fileNames.map(fileName => program.getDeclarationEmit.gen([fileName])),
+  );
+  fileNames.forEach((fileName, index) => {
+    const filePath = instance.resolvedFilePathCache(fileName);
+    const { outputFiles, diagnostics } = declarationEmits[index];
+    const compiled = getCompiledFile(instance, filePath);
+    instance.pendingDeclarationFiles.set(filePath, {
+      files: [...outputFiles].map(
+        ([declarationFileName, declarationOutputFile]) => ({
+          fileName: declarationFileName,
+          text: declarationOutputFile.text,
+        }),
+      ),
+      errors: buildTypeScriptErrors(
+        instance,
+        diagnostics,
+        context,
+        getErrorModule(
+          modulesByFile.get(
+            getPendingModuleKey(instance, {
+              fileName: compiled?.fileName ?? fileName,
+              resource: compiled?.resource,
+            }),
+          ) ?? [],
+          instance.loaderOptions,
         ),
-        errors: buildTypeScriptErrors(
-          instance,
-          diagnostics,
-          context,
-          getErrorModule(
-            modulesByFile.get(
-              getPendingModuleKey(instance, {
-                fileName: compiled?.fileName ?? fileName,
-                resource: compiled?.resource,
-              }),
-            ) ?? [],
-            instance.loaderOptions,
-          ),
-          { displayFileName: compiled?.fileName },
-        ),
-      });
+        { displayFileName: compiled?.fileName },
+      ),
     });
-  }
+  });
 }

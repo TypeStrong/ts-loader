@@ -120,6 +120,10 @@ export function toContentVersionTag(text: string): string {
   return crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);
 }
 
+export function isInNodeModules(fileName: string): boolean {
+  return fileName.indexOf('node_modules') !== -1;
+}
+
 export function toForwardSlashPath(fileName: string): string {
   return fileName.replace(/\\/g, '/');
 }

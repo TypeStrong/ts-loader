@@ -63,10 +63,6 @@ export interface LoaderOptions {
   useCaseSensitiveFileNames?: boolean;
 }
 
-interface TSFile {
-  text?: string;
-}
-
 export interface SyntheticProgram {
   id: SyntheticProjectId;
   /**
@@ -152,7 +148,7 @@ export interface FileLayer {
    * Set for a part of `resourcePath` other than its script - see
    * getVueBlockName.
    */
-  block: { name: string } | undefined;
+  blockName: string | undefined;
   /** The name the file's errors are shown under. */
   displayFileName: string;
   /**
@@ -395,7 +391,6 @@ export interface TSInstance {
   loaderOptions: LoaderOptions;
   /** The `reportFiles` option, compiled; `undefined` if it filters nothing. */
   matchesReportFiles: ((fileName: string) => boolean) | undefined;
-  files: Map<FilePath, TSFile>;
   resolvedFilePathCache: ResolvedFilePathCache;
   typeScriptApiInstance: TypeScriptInstance;
   /**

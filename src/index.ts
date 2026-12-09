@@ -74,7 +74,6 @@ function successLoader(
     }
     const rawFilePath = path.normalize(loaderContext.resourcePath);
     const filePath = appendSuffixesIfRequired(rawFilePath, options);
-    updateFileInCache(filePath, contents, instance);
     const { outputText, sourceMapText, configParseErrorMessage } =
       getTypeScriptEmitRestartingDeadApi(
         filePath,
@@ -173,7 +172,6 @@ function getTypeScriptInstance(
     );
   }
 
-  const files: TSInstance['files'] = new Map();
   const useCaseSensitiveFileNames =
     loaderOptions.useCaseSensitiveFileNames ??
     isFileSystemCaseSensitive(configFilePath);
@@ -188,7 +186,6 @@ function getTypeScriptInstance(
       loaderOptions.reportFiles,
       compiler.context,
     ),
-    files,
     resolvedFilePathCache,
     typeScriptApiInstance: createTypeScriptInstance(
       loaderOptions,
@@ -609,21 +606,6 @@ function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
   return options;
 }
 
-function updateFileInCache(
-  filePath: string,
-  contents: string,
-  instance: TSInstance,
-) {
-  const resolvedPath = instance.resolvedFilePathCache(filePath);
-  const file = instance.files.get(resolvedPath);
-
-  if (file === undefined) {
-    instance.files.set(resolvedPath, { text: contents });
-  } else {
-    file.text = contents;
-  }
-}
-
 function appendSuffixesIfRequired(filePath: string, options: LoaderOptions) {
   return (
     appendSuffixIfMatch(options.appendTsSuffixTo, filePath, '.ts') ||
@@ -671,7 +653,7 @@ function makeSourceMapAndFinish(
     // Most commonly a node_modules file: the API skips emit for external
     // library files.
     const additionalGuidance =
-      !allowTsInNodeModules && filePath.indexOf('node_modules') !== -1
+      !allowTsInNodeModules && loaderUtils.isInNodeModules(filePath)
         ? ' By default, ts-loader will not compile .ts files in node_modules.\n' +
           'You should not need to recompile .ts files there, but if you really want to, use the allowTsInNodeModules option.\n' +
           'See: https://github.com/Microsoft/TypeScript/issues/12358'
