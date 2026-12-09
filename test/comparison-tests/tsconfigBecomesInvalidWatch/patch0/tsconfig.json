@@ -4,6 +4,7 @@
 		"module": "commonjs"
 	},
 	"files": [
-		"app.ts"
+		"app.ts",
+		"other.ts"
 	]
 }

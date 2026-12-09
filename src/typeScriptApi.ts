@@ -2765,6 +2765,7 @@ function recheckChangedFiles(
     // the config's off its module. The files are found all the same, to be
     // watched, and checked once the config can be used.
     typeScriptInstance.recheckEverything = true;
+    forgetStoredFileErrors(instance);
   } else {
     recordRecheckDiagnostics(
       instance,
@@ -2790,6 +2791,34 @@ function recheckChangedFiles(
     programs.comparableSourceFileNames,
   );
   return changed;
+}
+
+/**
+ * For a config that can't be used. No file is checked until it can be, so the
+ * errors stored for files would be reported as they are, the ones fixed since
+ * among them. A build that starts with such a config reports none of them.
+ */
+function forgetStoredFileErrors(instance: TSInstance) {
+  const { layeredFiles } = instance.typeScriptApiInstance;
+  for (const [filePath, pending] of instance.pendingDiagnostics) {
+    // A `keepsStoredErrors` file's are all there is to go by.
+    if (
+      pending.errors.length > 0 &&
+      !layeredFiles.get(filePath)?.keepsStoredErrors
+    ) {
+      // Not deleted: its module may hold the errors (see
+      // reportPendingTypeScriptDiagnostics).
+      instance.pendingDiagnostics.set(filePath, { ...pending, errors: [] });
+    }
+  }
+  for (const [filePath, pending] of instance.pendingDeclarationFiles) {
+    if (pending.errors.length > 0) {
+      instance.pendingDeclarationFiles.set(filePath, {
+        ...pending,
+        errors: [],
+      });
+    }
+  }
 }
 
 /**
