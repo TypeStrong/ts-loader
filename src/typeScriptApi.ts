@@ -2144,6 +2144,23 @@ function toApiFacingFileName(fileName: string, blockName?: string) {
 }
 
 /**
+ * Whether TypeScript has a file under a name that is not its resource's: one
+ * of an extension it doesn't read, a Vue block, one that `appendTsSuffixTo`
+ * names (see toApiFacingFileName).
+ */
+function hasFileOfMadeUpName({
+  layeredFiles,
+  resolvedFilePathCache,
+}: TypeScriptInstance) {
+  for (const [layerKey, { resourcePath }] of layeredFiles) {
+    if (resolvedFilePathCache(resourcePath) !== layerKey) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * A name ts-loader makes up can be one that a real file has
  * (`schema.graphql.ts` beside `schema.graphql`). To TypeScript the two would
  * be one file, and what ts-loader layers under the name would be all it sees
@@ -3043,13 +3060,11 @@ function collectFilesToRecheck(
     }
   }
 
-  // Not where files are compiled under other names (`appendTsSuffixTo`): an
-  // import of a `.vue` file that a `declare module '*.vue'` answered when the
-  // file was compiled would be answered by the `.vue` file's script here, and
-  // so change type (see recordMissingImports).
-  const { appendTsSuffixTo, appendTsxSuffixTo } = instance.loaderOptions;
-  const recheckFilesWithErrors =
-    appendTsSuffixTo.length === 0 && appendTsxSuffixTo.length === 0;
+  // Not where TypeScript has a file under a name ts-loader made up: an import
+  // of a `.vue` file that a `declare module '*.vue'` answered when the file
+  // was compiled would be answered by the `.vue` file's script here, and so
+  // change type (see recordMissingImports).
+  const recheckFilesWithErrors = !hasFileOfMadeUpName(typeScriptInstance);
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
     const comparableFileName = toForwardSlashPath(projectFilePath);
