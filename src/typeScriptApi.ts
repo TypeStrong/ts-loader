@@ -914,15 +914,15 @@ function updateSnapshot(
       : undefined;
   // Only the first snapshot update of a rebuild has pending changes, and so
   // anything to compare with the file list.
-  const knownFileNames = changedFiles
+  const knownFilePaths = changedFiles
     ? getLastKnownProjectFiles(typeScriptInstance)?.sourceFileNames.filePaths
     : undefined;
-  const createdFiles = findCreatedFiles(typeScriptInstance, knownFileNames);
+  const createdFiles = findCreatedFiles(typeScriptInstance, knownFilePaths);
   // A newly included file needs the full rescan: naming it as created adds
   // it to the project on Linux, but was seen to do nothing on Windows.
   const newlyIncludedFileNames = findNewlyIncludedFileNames(
     typeScriptInstance,
-    knownFileNames,
+    knownFilePaths,
   );
   const rescan = pendingInvalidation || newlyIncludedFileNames.length > 0;
   const fileNotifications = rescan
@@ -1067,17 +1067,17 @@ function replaceSnapshot(
  */
 function findCreatedFiles(
   typeScriptInstance: TypeScriptInstance,
-  knownFileNames: ReadonlySet<string> | undefined,
+  knownFilePaths: ReadonlySet<FilePath> | undefined,
 ): ReadonlySet<string> {
   const changedFiles = typeScriptInstance.pendingChangedFiles;
-  if (!changedFiles || !knownFileNames) {
+  if (!changedFiles || !knownFilePaths) {
     return new Set();
   }
   return new Set(
     [...changedFiles].filter(
       fileName =>
         constants.tsTsxJsJsxRegex.test(fileName) &&
-        !knownFileNames.has(
+        !knownFilePaths.has(
           typeScriptInstance.resolvedFilePathCache(
             toApiFacingFileName(fileName),
           ),
@@ -1094,9 +1094,9 @@ function findCreatedFiles(
  */
 function findNewlyIncludedFileNames(
   typeScriptInstance: TypeScriptInstance,
-  knownFileNames: ReadonlySet<string> | undefined,
+  knownFilePaths: ReadonlySet<FilePath> | undefined,
 ): string[] {
-  if (!knownFileNames) {
+  if (!knownFilePaths) {
     return [];
   }
   // With config overrides the config has been parsed for this build anyway.
@@ -1108,7 +1108,7 @@ function findNewlyIncludedFileNames(
   }
   return parseProjectConfig(typeScriptInstance).fileNames.filter(
     fileName =>
-      !knownFileNames.has(typeScriptInstance.resolvedFilePathCache(fileName)) &&
+      !knownFilePaths.has(typeScriptInstance.resolvedFilePathCache(fileName)) &&
       // A `files` entry that doesn't exist can never join the program, and
       // would otherwise force the rescan on every rebuild.
       fs.existsSync(fileName),
@@ -3291,9 +3291,8 @@ function forgetGoneFiles(
   modulesByFile: ModulesByFile,
   sourceFilePaths: ReadonlySet<FilePath>,
 ) {
-  const isInProgram = (filePath: FilePath) => sourceFilePaths.has(filePath);
   const isGone = (filePath: FilePath, moduleKey = filePath) =>
-    !isInProgram(filePath) &&
+    !sourceFilePaths.has(filePath) &&
     !modulesByFile.get(moduleKey)?.some(isCompiledByTSLoader);
   for (const [filePath, pending] of instance.pendingDiagnostics) {
     if (isGone(filePath, getPendingModuleKey(instance, pending))) {
@@ -3307,7 +3306,10 @@ function forgetGoneFiles(
   }
   const modulesOfGoneFiles: webpack.Module[] = [];
   for (const [filePath, fileModules] of modulesByFile) {
-    if (!isInProgram(filePath) && !fileModules.some(isCompiledByTSLoader)) {
+    if (
+      !sourceFilePaths.has(filePath) &&
+      !fileModules.some(isCompiledByTSLoader)
+    ) {
       modulesOfGoneFiles.push(...fileModules);
     }
   }
