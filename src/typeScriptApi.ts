@@ -378,13 +378,16 @@ export function getTypeScriptEmit(
 
   restartTypeScriptApiIfLayeredFileIsGone(instance);
   const typeScriptInstance = instance.typeScriptApiInstance;
-  const apiFileName = avoidRealFileName(
-    typeScriptInstance,
-    defaultApiFileName,
+  const moduleFile = getModuleFile(
+    instance,
+    fileName,
     loaderContext.resourcePath,
+    blockName,
+    loaderContext.resource,
   );
+  const { apiFileName, filePath } = moduleFile;
   const overriddenConfig = getOverriddenConfig(typeScriptInstance);
-  if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
+  if (cannotBeUsed(overriddenConfig)) {
     return failWithConfigErrors(
       instance,
       loaderContext,
@@ -394,16 +397,8 @@ export function getTypeScriptEmit(
   }
   const { snapshot, syntheticProgramId } = prepareSnapshotForFile(
     typeScriptInstance,
-    apiFileName,
-    path.normalize(loaderContext.resourcePath),
-    {
-      blockName,
-      displayFileName: fileName,
-      resource: loaderContext.resource,
-    },
+    moduleFile,
     contents,
-    needsSyntheticRoot(instance.loaderOptions, fileName),
-    overriddenConfig,
   );
 
   // Prefer the project ts-loader explicitly resolved over the API's own
@@ -455,7 +450,6 @@ export function getTypeScriptEmit(
     ...semanticDiagnostics,
   ];
 
-  const filePath = instance.resolvedFilePathCache(apiFileName);
   recordMissingImports(typeScriptInstance, filePath, diagnostics);
 
   // A synthetic program has no config files of its own - it's built from
@@ -1826,47 +1820,91 @@ interface FileSnapshot {
 
 function prepareSnapshotForFile(
   typeScriptInstance: TypeScriptInstance,
-  fileName: string,
-  resourcePath: string,
-  compiledAs: CompiledAs,
+  { apiFileName, resourcePath, compiledAs, forceSyntheticRoot }: ModuleFile,
   contents: string,
-  forceSyntheticRoot: boolean,
-  overriddenConfig: ParsedCommandLine | undefined,
 ): FileSnapshot {
   // Layered first: a layered file appears in directory listings, so it can
   // change what the project's `include` globs match.
   const snapshot = layerFileContents(
     typeScriptInstance,
-    fileName,
+    apiFileName,
     resourcePath,
     compiledAs,
     contents,
   );
   const primaryProject = getPrimaryProject(typeScriptInstance, snapshot);
-  // With config overrides every file is compiled in the synthetic program.
-  if (overriddenConfig === undefined && primaryProject) {
-    if (
-      (!forceSyntheticRoot &&
-        primaryProject.program.getSourceFile(fileName) &&
+  const primaryProgram = primaryProject?.program;
+  if (
+    isCompiledInPrimaryProgram(
+      typeScriptInstance,
+      primaryProgram,
+      forceSyntheticRoot,
+      () =>
+        primaryProgram!.getSourceFile(apiFileName) !== undefined &&
         !isLinkedLibraryFile(
           typeScriptInstance,
           typeScriptInstance.configFilePath,
-          primaryProject.program,
-          fileName,
-        )) ||
-      // A broken tsconfig must surface; a synthetic program would hide it.
-      getConfigFileParsingDiagnostics(primaryProject.program).length > 0
-    ) {
-      return { snapshot };
-    }
+          primaryProgram!,
+          apiFileName,
+        ),
+    )
+  ) {
+    return { snapshot };
   }
 
   return ensureOrphanProgram(
     typeScriptInstance,
     getPrimaryConfig(typeScriptInstance, primaryProject),
-    fileName,
+    apiFileName,
     forceSyntheticRoot,
   );
+}
+
+/**
+ * Whether a file is compiled in the primary program, not the synthetic one.
+ * `isPrimaryProgramFile` is only asked where the answer rests on it.
+ */
+function isCompiledInPrimaryProgram(
+  typeScriptInstance: TypeScriptInstance,
+  primaryProgram: Program | undefined,
+  forceSyntheticRoot: boolean,
+  isPrimaryProgramFile: () => boolean,
+): boolean {
+  // With config overrides every file is compiled in the synthetic program.
+  if (
+    primaryProgram === undefined ||
+    getOverriddenConfig(typeScriptInstance) !== undefined
+  ) {
+    return false;
+  }
+  return (
+    // A broken tsconfig must surface; a synthetic program would hide it.
+    getPrimaryConfigErrors(typeScriptInstance, primaryProgram).length > 0 ||
+    (!forceSyntheticRoot && isPrimaryProgramFile())
+  );
+}
+
+/**
+ * The errors of a tsconfig.json that can't be used. None with config
+ * overrides: files aren't compiled with the primary program's config then,
+ * and the overridden config's own errors are looked at first (see
+ * cannotBeUsed).
+ */
+function getPrimaryConfigErrors(
+  typeScriptInstance: TypeScriptInstance,
+  primaryProgram: Program | undefined,
+): readonly Diagnostic[] {
+  return primaryProgram === undefined ||
+    getOverriddenConfig(typeScriptInstance) !== undefined
+    ? []
+    : getConfigFileParsingDiagnostics(primaryProgram);
+}
+
+/** Whether the overridden config can't be used: no file is compiled then. */
+function cannotBeUsed(
+  overriddenConfig: ParsedCommandLine | undefined,
+): overriddenConfig is ParsedCommandLine {
+  return overriddenConfig !== undefined && overriddenConfig.errors.length > 0;
 }
 
 /**
@@ -2122,6 +2160,43 @@ function getOrphanProgramParams(
     typeScriptInstance.orphanProgramParams = cached;
   }
   return cached;
+}
+
+/** A module's file as the API is given it - see getModuleFile. */
+interface ModuleFile {
+  /** The name used for API calls - see toApiFacingFileName. */
+  apiFileName: string;
+  filePath: FilePath;
+  /** OS-native. */
+  resourcePath: string;
+  compiledAs: CompiledAs;
+  /** See needsSyntheticRoot. */
+  forceSyntheticRoot: boolean;
+}
+
+/**
+ * The same for a file that is compiled and for one restored from webpack's
+ * cache, so that a restored file is the one its compile made.
+ */
+function getModuleFile(
+  instance: TSInstance,
+  fileName: string,
+  resourcePath: string,
+  blockName: string | undefined,
+  resource: string,
+): ModuleFile {
+  const apiFileName = avoidRealFileName(
+    instance.typeScriptApiInstance,
+    toApiFacingFileName(fileName, blockName),
+    resourcePath,
+  );
+  return {
+    apiFileName,
+    filePath: instance.resolvedFilePathCache(apiFileName),
+    resourcePath: path.normalize(resourcePath),
+    compiledAs: { blockName, displayFileName: fileName, resource },
+    forceSyntheticRoot: needsSyntheticRoot(instance.loaderOptions, fileName),
+  };
 }
 
 /**
@@ -2784,10 +2859,8 @@ function recheckChangedFiles(
     changedBeforeRestore,
   );
   if (
-    // With config overrides, files aren't compiled with the primary program's
-    // config, and its errors have been looked at (see refreshRecheckPrograms).
-    getOverriddenConfig(typeScriptInstance) === undefined &&
-    getConfigFileParsingDiagnostics(programs.primaryProgram).length > 0
+    getPrimaryConfigErrors(typeScriptInstance, programs.primaryProgram).length >
+    0
   ) {
     // Each file compiled fails on a config that can't be used (see
     // failWithConfigErrors), and errors stored for a file here would take
@@ -2934,7 +3007,7 @@ function refreshRecheckPrograms(
     return undefined;
   }
   const overriddenConfig = getOverriddenConfig(typeScriptInstance);
-  if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
+  if (cannotBeUsed(overriddenConfig)) {
     return undefined;
   }
   const primaryConfig = getPrimaryConfig(typeScriptInstance, primaryProject);
@@ -3390,11 +3463,10 @@ function restoreCachedFileLayers(
 ): boolean {
   const typeScriptInstance = instance.typeScriptApiInstance;
   const { resolvedFilePathCache } = typeScriptInstance;
-  const overriddenConfig = getOverriddenConfig(typeScriptInstance);
-  if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
+  if (cannotBeUsed(getOverriddenConfig(typeScriptInstance))) {
     return false;
   }
-  const restoredFileNames: [apiFileName: string, forceRoot: boolean][] = [];
+  const restoredFiles: ModuleFile[] = [];
   compilation.modules.forEach(module => {
     const { resource, buildInfo } = module as webpack.NormalModule;
     const cachedFileLayer: CachedFileLayer | undefined =
@@ -3409,14 +3481,16 @@ function restoreCachedFileLayers(
     }
     const { fileName, resourcePath, blockName, contents, directImports } =
       cachedFileLayer;
-    const apiFileName = avoidRealFileName(
-      typeScriptInstance,
-      toApiFacingFileName(fileName, blockName),
+    const restoredFile = getModuleFile(
+      instance,
+      fileName,
       resourcePath,
+      blockName,
+      resource,
     );
-    const filePath = resolvedFilePathCache(apiFileName);
+    const { apiFileName, filePath } = restoredFile;
     const hasMadeUpName =
-      filePath !== resolvedFilePathCache(path.normalize(resourcePath));
+      filePath !== resolvedFilePathCache(restoredFile.resourcePath);
     if (
       hasMadeUpName !== madeUpNames ||
       typeScriptInstance.layeredFiles.has(filePath)
@@ -3431,21 +3505,13 @@ function restoreCachedFileLayers(
     stageFileLayer(
       typeScriptInstance,
       apiFileName,
-      path.normalize(resourcePath),
-      {
-        blockName,
-        displayFileName: fileName,
-        resource,
-        keepsStoredErrors: madeUpNames,
-      },
+      restoredFile.resourcePath,
+      { ...restoredFile.compiledAs, keepsStoredErrors: madeUpNames },
       contents,
     );
-    restoredFileNames.push([
-      apiFileName,
-      needsSyntheticRoot(instance.loaderOptions, fileName),
-    ]);
+    restoredFiles.push(restoredFile);
   });
-  if (restoredFileNames.length === 0) {
+  if (restoredFiles.length === 0) {
     return false;
   }
 
@@ -3454,28 +3520,32 @@ function restoreCachedFileLayers(
     ensurePrograms: true,
   });
   const primaryProject = getPrimaryProject(typeScriptInstance, snapshot);
-  // Which program each is in, as prepareSnapshotForFile has it.
-  const primaryFilePaths =
-    overriddenConfig === undefined && primaryProject
-      ? getSourceFileNames(typeScriptInstance, primaryProject.program).filePaths
-      : undefined;
-  const configIsBroken =
-    primaryFilePaths !== undefined &&
-    getConfigFileParsingDiagnostics(primaryProject!.program).length > 0;
+  const primaryProgram = primaryProject?.program;
   const primaryConfig = getPrimaryConfig(typeScriptInstance, primaryProject);
-  for (const [apiFileName, forceRoot] of restoredFileNames) {
+  for (const { apiFileName, filePath, forceSyntheticRoot } of restoredFiles) {
     if (
-      !configIsBroken &&
-      (forceRoot ||
-        !primaryFilePaths?.has(
-          typeScriptInstance.resolvedFilePathCache(apiFileName),
-        ))
+      // As prepareSnapshotForFile has it, but for a linked package's file,
+      // which is left in the primary program here.
+      !isCompiledInPrimaryProgram(
+        typeScriptInstance,
+        primaryProgram,
+        forceSyntheticRoot,
+        () =>
+          getSourceFileNames(typeScriptInstance, primaryProgram!).filePaths.has(
+            filePath,
+          ),
+      )
     ) {
       // The recheck makes the synthetic program of them, or adds them to it.
-      addOrphanRoot(typeScriptInstance, primaryConfig, apiFileName, forceRoot);
+      addOrphanRoot(
+        typeScriptInstance,
+        primaryConfig,
+        apiFileName,
+        forceSyntheticRoot,
+      );
     }
     // What the first recheck found of one was of the text on disk.
-    instance.pendingDiagnostics.delete(resolvedFilePathCache(apiFileName));
+    instance.pendingDiagnostics.delete(filePath);
     // So that the recheck checks the files that import it.
     typeScriptInstance.changedFilesThisBuild.add(apiFileName);
   }
@@ -3664,11 +3734,10 @@ function getUnreportedConfigErrors(
 ): webpack.WebpackError[] {
   const typeScriptInstance = instance.typeScriptApiInstance;
   const { configFilePath } = typeScriptInstance;
-  const program =
-    getOverriddenConfig(typeScriptInstance) === undefined
-      ? getPrimaryProgram(typeScriptInstance, snapshot)
-      : undefined;
-  const diagnostics = program ? getConfigFileParsingDiagnostics(program) : [];
+  const diagnostics = getPrimaryConfigErrors(
+    typeScriptInstance,
+    getPrimaryProgram(typeScriptInstance, snapshot),
+  );
   return diagnostics.length === 0 ||
     hasModuleErrorNaming(compilation, configFilePath, instance.loaderOptions)
     ? []
