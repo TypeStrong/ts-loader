@@ -2777,9 +2777,17 @@ export function recheckAllTransitiveDependants(
   }
   // In two steps - see restoreCachedFileLayers.
   for (const madeUpNames of [false, true]) {
-    if (restoreCachedFileLayers(instance, compilation, madeUpNames)) {
+    const restoredLayers = restoreCachedFileLayers(
+      instance,
+      compilation,
+      madeUpNames,
+    );
+    const restoredRoots =
+      !madeUpNames && restoreOrphanRoots(instance, compilation);
+    if (restoredLayers || restoredRoots) {
       // For the restored files (see there for which), and the files whose
-      // imports they satisfy.
+      // imports they satisfy; for the roots, the files of the synthetic
+      // program that they make.
       recheckChangedFiles(
         instance,
         compilation,
@@ -3564,10 +3572,7 @@ function restoreCachedFileLayers(
         primaryProgram,
         forceSyntheticRoot,
         program =>
-          getSourceFileNames(typeScriptInstance, program).filePaths.has(
-            filePath,
-          ) &&
-          !isLinkedLibraryFile(
+          hasFileToEmit(
             typeScriptInstance,
             typeScriptInstance.configFilePath,
             program,
@@ -3589,6 +3594,118 @@ function restoreCachedFileLayers(
     typeScriptInstance.changedFilesThisBuild.add(apiFileName);
   }
   return true;
+}
+
+/**
+ * Whether the program has the file as one it emits: not as a linked
+ * package's file that is no root of it - see isLinkedLibraryFile.
+ */
+function hasFileToEmit(
+  typeScriptInstance: TypeScriptInstance,
+  projectKey: string,
+  program: Program,
+  fileName: string,
+): boolean {
+  return (
+    getSourceFileNames(typeScriptInstance, program).filePaths.has(
+      typeScriptInstance.resolvedFilePathCache(fileName),
+    ) && !isLinkedLibraryFile(typeScriptInstance, projectKey, program, fileName)
+  );
+}
+
+/**
+ * Makes roots of the synthetic program again of the files that need to be
+ * (see prepareSnapshotForFile) whose modules webpack took from its
+ * persistent cache without running the loaders. It is a file's compile that
+ * makes it a root, and a new process compiles none of these: such a file was
+ * in no program, or in the primary one as an external library's file, so it
+ * was not checked, and what it declares was missing for the files that are.
+ *
+ * For the files TypeScript reads from disk: restoreCachedFileLayers does the
+ * same for the others. After the recheck, which gives the programs to ask,
+ * and followed by another, which makes the synthetic program of the roots.
+ *
+ * Returns false if no file became a root.
+ */
+function restoreOrphanRoots(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+): boolean {
+  const typeScriptInstance = instance.typeScriptApiInstance;
+  const { snapshot, orphanProgram, orphanRootFileNames } = typeScriptInstance;
+  if (
+    snapshot === undefined ||
+    cannotBeUsed(getOverriddenConfig(typeScriptInstance))
+  ) {
+    return false;
+  }
+  const primaryProject = getPrimaryProject(typeScriptInstance, snapshot);
+  const primaryProgram = primaryProject?.program;
+  const orphanProjectProgram = getOrphanProgram(typeScriptInstance, snapshot);
+  let primaryConfig: ParsedCommandLine | undefined;
+  let restored = false;
+  compilation.modules.forEach(module => {
+    const { resource, buildInfo } = module as webpack.NormalModule;
+    if (
+      !resource ||
+      buildInfo?.tsLoaderFileLayer !== undefined ||
+      !isModuleOfInstance(module, instance.loaderOptions) ||
+      wasModuleBuilt(compilation, module)
+    ) {
+      return;
+    }
+    const queryStart = resource.indexOf('?');
+    const fileName = path.normalize(
+      queryStart === -1 ? resource : resource.slice(0, queryStart),
+    );
+    const filePath = typeScriptInstance.resolvedFilePathCache(fileName);
+    const forceSyntheticRoot = needsSyntheticRoot(
+      instance.loaderOptions,
+      fileName,
+    );
+    if (
+      orphanRootFileNames.has(filePath) ||
+      isCompiledInPrimaryProgram(
+        typeScriptInstance,
+        primaryProgram,
+        forceSyntheticRoot,
+        program =>
+          hasFileToEmit(
+            typeScriptInstance,
+            typeScriptInstance.configFilePath,
+            program,
+            fileName,
+          ),
+      ) ||
+      // In the synthetic program through a root's import, as
+      // ensureOrphanProgram leaves it.
+      (!forceSyntheticRoot &&
+        orphanProgram !== undefined &&
+        orphanProjectProgram !== undefined &&
+        hasFileToEmit(
+          typeScriptInstance,
+          orphanProgram.id,
+          orphanProjectProgram,
+          fileName,
+        ))
+    ) {
+      return;
+    }
+    primaryConfig ??= getPrimaryConfig(typeScriptInstance, primaryProject);
+    const rootCount = orphanRootFileNames.size;
+    addOrphanRoot(
+      typeScriptInstance,
+      primaryConfig,
+      fileName,
+      forceSyntheticRoot,
+    );
+    if (orphanRootFileNames.size > rootCount) {
+      restored = true;
+      // So that the recheck checks the files that import it.
+      typeScriptInstance.changedFilesThisBuild.add(fileName);
+    }
+  });
+  return restored;
 }
 
 /**

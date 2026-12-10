@@ -2,6 +2,11 @@
 
 ## 10.0.0-rc.2
 
+- [Fix a type error missed, and a false one reported, in a new process that takes a file outside `tsconfig.json` from webpack's persistent cache](https://github.com/TypeStrong/ts-loader/pull/1787) - thanks @johnnyreilly
+
+- With webpack's persistent cache (`cache: { type: 'filesystem' }`), a new process reports the type error that a change causes in a file `tsconfig.json` doesn't include (a file of a linked package, or another webpack entry) when webpack takes that file's module from the cache and doesn't compile it again. Before, the build passed, and the error was only reported once the file itself was compiled again: ts-loader checks such a file in a program of its own, and only compiling the file put it there. A file that is in no program is not checked.
+- For the same reason, no false `TS2304: Cannot find name '...'` in such a process for a file that uses a global declared by a file `tsconfig.json` doesn't include, when the module of the declaring file comes from the cache.
+
 - [Fix a type error missed, a false one reported, and declaration files not emitted, for a file of a linked package](https://github.com/TypeStrong/ts-loader/pull/1786) - thanks @johnnyreilly
 
 - With webpack's persistent cache (`cache: { type: 'filesystem' }`), a new process reports the type error that a change causes in a file of a linked package (`npm link`, a workspace) that another loader changes before ts-loader, when webpack takes that file's module from the cache and doesn't compile it again. Before, the error was only reported once the file itself was compiled again: ts-loader gave TypeScript the file's text back, but left it a file of an external library, which is not checked.
