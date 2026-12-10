@@ -3062,11 +3062,11 @@ function refreshRecheckPrograms(
       overriddenConfig !== undefined
         ? new Set<FilePath>()
         : getSourceFileNames(typeScriptInstance, primaryProgram).filePaths,
-    primaryLinkedLibraryFilePaths: getProjectFiles(
-      typeScriptInstance,
-      configFilePath,
-      primaryProgram,
-    ).linkedLibraryFilePaths,
+    primaryLinkedLibraryFilePaths:
+      overriddenConfig !== undefined
+        ? new Set<FilePath>()
+        : getProjectFiles(typeScriptInstance, configFilePath, primaryProgram)
+            .linkedLibraryFilePaths,
     projectFileNames: getProjectFiles(
       typeScriptInstance,
       orphanProjectProgram ? orphanProgram!.id : configFilePath,
