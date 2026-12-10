@@ -45,6 +45,66 @@ export function addErrorToModule(
   }
 }
 
+/** webpack 4 keeps a module's errors in a plain array. */
+interface Webpack4Module {
+  errors?: webpack.WebpackError[];
+}
+
+export function getModuleErrors(
+  module: webpack.Module,
+): Iterable<webpack.WebpackError> {
+  return (
+    (isWebpack5
+      ? module.getErrors()
+      : (module as unknown as Webpack4Module).errors) ?? []
+  );
+}
+
+export function setModuleErrors(
+  module: webpack.Module,
+  errors: webpack.WebpackError[],
+) {
+  if (isWebpack5) {
+    // webpack 5 can only clear a module's warnings along with its errors.
+    const warnings = Array.from(module.getWarnings() ?? []);
+    module.clearWarningsAndErrors();
+    warnings.forEach(warning => module.addWarning(warning));
+    errors.forEach(error => module.addError(error));
+  } else {
+    (module as unknown as Webpack4Module).errors = errors;
+  }
+}
+
+/** Always true on webpack 4, which has no persistent cache to restore from. */
+export function wasModuleBuilt(
+  compilation: webpack.Compilation,
+  module: webpack.Module,
+) {
+  return !isWebpack5 || compilation.builtModules.has(module);
+}
+
+interface Webpack4Asset {
+  source(): string;
+  size(): number;
+}
+
+export function emitAsset(
+  compilation: webpack.Compilation,
+  assetPath: string,
+  text: string,
+) {
+  if (isWebpack5) {
+    compilation.emitAsset(assetPath, new webpack.sources.RawSource(text));
+  } else {
+    (
+      compilation as unknown as { assets: Record<string, Webpack4Asset> }
+    ).assets[assetPath] = {
+      source: () => text,
+      size: () => Buffer.byteLength(text, 'utf8'),
+    };
+  }
+}
+
 /** webpack 5 tracks config files as build dependencies; webpack 4 can't. */
 export function addConfigDependency(
   loaderContext: webpack.LoaderContext<LoaderOptions>,
