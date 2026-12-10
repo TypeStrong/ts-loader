@@ -3614,6 +3614,26 @@ function hasFileToEmit(
 }
 
 /**
+ * The path of a module's file, as a loader has it in `resourcePath`.
+ * `resource` is not one: a query and a fragment can follow the path in it,
+ * and webpack writes a `#` of the path as `\0#`.
+ */
+function getModuleResourcePath(module: webpack.Module): string | undefined {
+  const { resource, resourceResolveData } = module as webpack.NormalModule;
+  if (!resource) {
+    return undefined;
+  }
+  const resolvedPath = resourceResolveData?.path;
+  if (typeof resolvedPath === 'string' && resolvedPath !== '') {
+    return resolvedPath;
+  }
+  // As webpack's parseResource: up to the first `?` or `#` that no `\0`
+  // escapes.
+  const escapedPath = /^(?:\0.|[^?#\0])*/.exec(resource)![0];
+  return escapedPath.replace(/\0(.)/g, '$1');
+}
+
+/**
  * Makes roots of the synthetic program again of the files that need to be
  * (see prepareSnapshotForFile) whose modules webpack took from its
  * persistent cache without running the loaders. It is a file's compile that
@@ -3645,19 +3665,17 @@ function restoreOrphanRoots(
   let primaryConfig: ParsedCommandLine | undefined;
   let restored = false;
   compilation.modules.forEach(module => {
-    const { resource, buildInfo } = module as webpack.NormalModule;
+    const { buildInfo } = module as webpack.NormalModule;
+    const resourcePath = getModuleResourcePath(module);
     if (
-      !resource ||
+      resourcePath === undefined ||
       buildInfo?.tsLoaderFileLayer !== undefined ||
       !isModuleOfInstance(module, instance.loaderOptions) ||
       wasModuleBuilt(compilation, module)
     ) {
       return;
     }
-    const queryStart = resource.indexOf('?');
-    const fileName = path.normalize(
-      queryStart === -1 ? resource : resource.slice(0, queryStart),
-    );
+    const fileName = path.normalize(resourcePath);
     const filePath = typeScriptInstance.resolvedFilePathCache(fileName);
     const forceSyntheticRoot = needsSyntheticRoot(
       instance.loaderOptions,
