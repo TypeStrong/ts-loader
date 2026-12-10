@@ -1839,12 +1839,12 @@ function prepareSnapshotForFile(
       typeScriptInstance,
       primaryProgram,
       forceSyntheticRoot,
-      () =>
-        primaryProgram!.getSourceFile(apiFileName) !== undefined &&
+      program =>
+        program.getSourceFile(apiFileName) !== undefined &&
         !isLinkedLibraryFile(
           typeScriptInstance,
           typeScriptInstance.configFilePath,
-          primaryProgram!,
+          program,
           apiFileName,
         ),
     )
@@ -1868,7 +1868,7 @@ function isCompiledInPrimaryProgram(
   typeScriptInstance: TypeScriptInstance,
   primaryProgram: Program | undefined,
   forceSyntheticRoot: boolean,
-  isPrimaryProgramFile: () => boolean,
+  isPrimaryProgramFile: (primaryProgram: Program) => boolean,
 ): boolean {
   // With config overrides every file is compiled in the synthetic program.
   if (
@@ -1879,8 +1879,8 @@ function isCompiledInPrimaryProgram(
   }
   return (
     // A broken tsconfig must surface; a synthetic program would hide it.
-    getPrimaryConfigErrors(typeScriptInstance, primaryProgram).length > 0 ||
-    (!forceSyntheticRoot && isPrimaryProgramFile())
+    getConfigFileParsingDiagnostics(primaryProgram).length > 0 ||
+    (!forceSyntheticRoot && isPrimaryProgramFile(primaryProgram))
   );
 }
 
@@ -3530,8 +3530,8 @@ function restoreCachedFileLayers(
         typeScriptInstance,
         primaryProgram,
         forceSyntheticRoot,
-        () =>
-          getSourceFileNames(typeScriptInstance, primaryProgram!).filePaths.has(
+        program =>
+          getSourceFileNames(typeScriptInstance, program).filePaths.has(
             filePath,
           ),
       )
