@@ -2963,8 +2963,13 @@ interface RecheckPrograms {
    * import graph - see ensureOrphanProgram.
    */
   graphProgram: Program;
-  /** The files compiled in `primaryProgram`. */
+  /** `primaryProgram`'s files. None with config overrides. */
   primaryFilePaths: ReadonlySet<FilePath>;
+  /**
+   * Those of them that are compiled in the synthetic program all the same -
+   * see isLinkedLibraryFile.
+   */
+  primaryLinkedLibraryFilePaths: ReadonlySet<FilePath>;
   /** `graphProgram`'s - see getProjectFiles. */
   projectFileNames: readonly string[];
   sourceFilePaths: ReadonlySet<FilePath>;
@@ -3021,13 +3026,29 @@ function refreshRecheckPrograms(
   const { orphanProgram } = typeScriptInstance;
   if (orphanProgram !== undefined) {
     // No file may have been compiled in it this build to pick up a changed
-    // config, or a root that was dropped because its file is gone.
-    reconfigureOrphanProgram(
+    // config, a root that was dropped because its file is gone, or one that
+    // restoreCachedFileLayers added.
+    const snapshotBefore = typeScriptInstance.snapshot;
+    const reconfigured = reconfigureOrphanProgram(
       typeScriptInstance,
       primaryConfig,
       anchorFileName,
       orphanProgram,
     );
+    if (reconfigured.snapshot !== snapshotBefore) {
+      const program = getOrphanProgram(
+        typeScriptInstance,
+        reconfigured.snapshot,
+      )!;
+      for (const rootFileName of orphanRootFileNames.values()) {
+        reclassifyLinkedLibraryFiles(
+          typeScriptInstance,
+          orphanProgram.id,
+          program,
+          rootFileName,
+        );
+      }
+    }
   }
   // `primaryProject` may belong to a snapshot that has been replaced since.
   const snapshot = typeScriptInstance.snapshot!;
@@ -3041,6 +3062,11 @@ function refreshRecheckPrograms(
       overriddenConfig !== undefined
         ? new Set<FilePath>()
         : getSourceFileNames(typeScriptInstance, primaryProgram).filePaths,
+    primaryLinkedLibraryFilePaths:
+      overriddenConfig !== undefined
+        ? new Set<FilePath>()
+        : getProjectFiles(typeScriptInstance, configFilePath, primaryProgram)
+            .linkedLibraryFilePaths,
     projectFileNames: getProjectFiles(
       typeScriptInstance,
       orphanProjectProgram ? orphanProgram!.id : configFilePath,
@@ -3056,10 +3082,18 @@ function refreshRecheckPrograms(
  * prepareSnapshotForFile), so its diagnostics match a direct compile's.
  */
 function getCheckProgram(
-  { primaryFilePaths, primaryProgram, graphProgram }: RecheckPrograms,
+  {
+    primaryFilePaths,
+    primaryLinkedLibraryFilePaths,
+    primaryProgram,
+    graphProgram,
+  }: RecheckPrograms,
   filePath: FilePath,
 ): Program {
-  return primaryFilePaths.has(filePath) ? primaryProgram : graphProgram;
+  return primaryFilePaths.has(filePath) &&
+    !primaryLinkedLibraryFilePaths.has(filePath)
+    ? primaryProgram
+    : graphProgram;
 }
 
 /**
@@ -3524,8 +3558,7 @@ function restoreCachedFileLayers(
   const primaryConfig = getPrimaryConfig(typeScriptInstance, primaryProject);
   for (const { apiFileName, filePath, forceSyntheticRoot } of restoredFiles) {
     if (
-      // As prepareSnapshotForFile has it, but for a linked package's file,
-      // which is left in the primary program here.
+      // As prepareSnapshotForFile has it.
       !isCompiledInPrimaryProgram(
         typeScriptInstance,
         primaryProgram,
@@ -3533,6 +3566,12 @@ function restoreCachedFileLayers(
         program =>
           getSourceFileNames(typeScriptInstance, program).filePaths.has(
             filePath,
+          ) &&
+          !isLinkedLibraryFile(
+            typeScriptInstance,
+            typeScriptInstance.configFilePath,
+            program,
+            apiFileName,
           ),
       )
     ) {
