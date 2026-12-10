@@ -2,6 +2,10 @@
 
 ## 10.0.0-rc.2
 
+- [Fix a type error missed in a linked package's file that another loader changes, when webpack's persistent cache restores its module](https://github.com/TypeStrong/ts-loader/pull/1786) - thanks @johnnyreilly
+
+- With webpack's persistent cache (`cache: { type: 'filesystem' }`), a new process reports the type error that a change causes in a file of a linked package (`npm link`, a workspace) that another loader changes before ts-loader, when webpack takes that file's module from the cache and doesn't compile it again. Before, the error was only reported once the file itself was compiled again: ts-loader gave TypeScript the file's text back, but left it a file of an external library, which is not checked.
+
 - [Fix six more problems found in a review of the rewrite: linked packages, the errors of a broken `tsconfig.json`, renamed files and errors that outlived their fix](https://github.com/TypeStrong/ts-loader/pull/1782) - thanks @johnnyreilly
 
 - The TypeScript source of a linked package (`npm link`, or a workspace package: one that `node_modules` holds as a link to a folder outside it) is compiled when a project file imports it and `tsconfig.json` doesn't include it, as in ts-loader 9. Before, the build failed with "TypeScript emitted no output for ...": webpack names such a file by its real path, and TypeScript, which found it through `node_modules`, emits nothing for a file of an external library. A file that imports one is also checked again when the linked file changes.

@@ -3021,13 +3021,29 @@ function refreshRecheckPrograms(
   const { orphanProgram } = typeScriptInstance;
   if (orphanProgram !== undefined) {
     // No file may have been compiled in it this build to pick up a changed
-    // config, or a root that was dropped because its file is gone.
-    reconfigureOrphanProgram(
+    // config, a root that was dropped because its file is gone, or one that
+    // restoreCachedFileLayers added.
+    const snapshotBefore = typeScriptInstance.snapshot;
+    const reconfigured = reconfigureOrphanProgram(
       typeScriptInstance,
       primaryConfig,
       anchorFileName,
       orphanProgram,
     );
+    if (reconfigured.snapshot !== snapshotBefore) {
+      const program = getOrphanProgram(
+        typeScriptInstance,
+        reconfigured.snapshot,
+      )!;
+      for (const rootFileName of orphanRootFileNames.values()) {
+        reclassifyLinkedLibraryFiles(
+          typeScriptInstance,
+          orphanProgram.id,
+          program,
+          rootFileName,
+        );
+      }
+    }
   }
   // `primaryProject` may belong to a snapshot that has been replaced since.
   const snapshot = typeScriptInstance.snapshot!;
@@ -3524,8 +3540,7 @@ function restoreCachedFileLayers(
   const primaryConfig = getPrimaryConfig(typeScriptInstance, primaryProject);
   for (const { apiFileName, filePath, forceSyntheticRoot } of restoredFiles) {
     if (
-      // As prepareSnapshotForFile has it, but for a linked package's file,
-      // which is left in the primary program here.
+      // As prepareSnapshotForFile has it.
       !isCompiledInPrimaryProgram(
         typeScriptInstance,
         primaryProgram,
@@ -3533,6 +3548,12 @@ function restoreCachedFileLayers(
         program =>
           getSourceFileNames(typeScriptInstance, program).filePaths.has(
             filePath,
+          ) &&
+          !isLinkedLibraryFile(
+            typeScriptInstance,
+            typeScriptInstance.configFilePath,
+            program,
+            apiFileName,
           ),
       )
     ) {
