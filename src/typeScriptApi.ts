@@ -660,11 +660,11 @@ function clearPendingChanges(typeScriptInstance: TypeScriptInstance) {
 }
 
 /**
- * Takes in what webpack says has changed since the last build, for the first
- * compile of the build that is starting to act on (see `pendingInvalidation`
- * and `pendingChangedFiles` in types.ts). Called once per build, before any
- * file is compiled. With neither set, webpack doesn't say what changed, and
- * everything may have.
+ * Takes in what webpack says has changed since the last build, so that the
+ * first compile of the build that is starting can act on it (see
+ * `pendingInvalidation` and `pendingChangedFiles` in types.ts). Called once
+ * per build, before any file is compiled. With neither set, webpack doesn't
+ * say what changed, and everything may have.
  */
 export function recordChangesSinceLastBuild(
   typeScriptInstance: TypeScriptInstance,
@@ -3350,7 +3350,7 @@ function recordRecheckDiagnostics(
 
     instance.pendingDiagnostics.set(
       filePath,
-      buildCheckedFileErrors(
+      buildCheckedFileDiagnostics(
         instance,
         context,
         modulesByFile,
@@ -3363,12 +3363,13 @@ function recordRecheckDiagnostics(
 }
 
 /**
- * The errors of a file that the check at the end of the build found, on the
- * file's module. A file a loader call compiled stays as its compile reported
- * it: TypeScript's name for it may be one nobody can open, and its module is
- * not always found by that name.
+ * What the check at the end of the build found for a file: its errors, on
+ * the file's module, with the name and the resource they are stored under.
+ * A file a loader call compiled stays as its compile reported it:
+ * TypeScript's name for it may be one nobody can open, and its module is not
+ * always found by that name.
  */
-function buildCheckedFileErrors(
+function buildCheckedFileDiagnostics(
   instance: TSInstance,
   context: string,
   modulesByFile: ModulesByFile,
@@ -4181,7 +4182,7 @@ function recordDeclarationFiles(
           text: declarationOutputFile.text,
         }),
       ),
-      errors: buildCheckedFileErrors(
+      errors: buildCheckedFileDiagnostics(
         instance,
         context,
         modulesByFile,
