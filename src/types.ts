@@ -364,7 +364,8 @@ export interface TypeScriptInstance extends TypeScriptProcessState {
   virtualResourcePaths: Set<FilePath>;
   /**
    * Api-facing names of files compiled this build, consumed by
-   * recheckAllTransitiveDependants at the end of the build.
+   * recheckAllTransitiveDependants at the end of the build. Kept when the
+   * process is replaced: their dependants still need that recheck.
    */
   changedFilesThisBuild: Set<string>;
 }
