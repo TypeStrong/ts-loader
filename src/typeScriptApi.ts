@@ -670,6 +670,94 @@ function clearPendingChanges(typeScriptInstance: TypeScriptInstance) {
   typeScriptInstance.pendingRemovedFiles = undefined;
 }
 
+/**
+ * Takes in what webpack says has changed since the last build, for the next
+ * build's first compile to act on (see `pendingInvalidation` and
+ * `pendingChangedFiles` in types.ts). Called once per build, before any file
+ * is compiled. With neither set, webpack doesn't say what changed, and
+ * everything may have.
+ */
+export function recordChangesSinceLastBuild(
+  typeScriptInstance: TypeScriptInstance,
+  modifiedFiles: ReadonlySet<string> | undefined,
+  removedFiles: ReadonlySet<string> | undefined,
+) {
+  typeScriptInstance.overriddenConfig = undefined;
+  if (modifiedFiles === undefined && removedFiles === undefined) {
+    typeScriptInstance.pendingInvalidation = true;
+    typeScriptInstance.watcherChangedFiles = undefined;
+    typeScriptInstance.filesSeenOnDisk.clear();
+    typeScriptInstance.dependencyVersionTags.clear();
+    return;
+  }
+  const { resolvedFilePathCache, removedWatchedFiles } = typeScriptInstance;
+  const modifiedFileNames = [...(modifiedFiles ?? [])];
+  for (const fileName of [...modifiedFileNames, ...(removedFiles ?? [])]) {
+    const filePath = resolvedFilePathCache(fileName);
+    typeScriptInstance.filesSeenOnDisk.delete(filePath);
+    typeScriptInstance.dependencyVersionTags.delete(filePath);
+  }
+  const removedFileNames = [...(removedFiles ?? [])].filter(
+    fileName => !isVirtualFileStillThere(typeScriptInstance, fileName),
+  );
+  // Merged into, not replacing, anything still unconsumed: a rebuild that
+  // compiles nothing through ts-loader (e.g. one that only deletes a file)
+  // never reaches updateSnapshot, and its changes would otherwise never
+  // reach the API. A file's latest change wins.
+  const changedFiles = new Set([
+    ...(typeScriptInstance.pendingChangedFiles ?? []),
+    ...modifiedFileNames,
+  ]);
+  const pendingRemovedFiles = new Set([
+    ...(typeScriptInstance.pendingRemovedFiles ?? []),
+    ...removedFileNames,
+  ]);
+  for (const fileName of modifiedFileNames) {
+    pendingRemovedFiles.delete(fileName);
+  }
+  for (const fileName of removedFileNames) {
+    changedFiles.delete(fileName);
+    if (isKnownProjectFile(typeScriptInstance, fileName)) {
+      removedWatchedFiles.add(fileName);
+    }
+  }
+  for (const fileName of modifiedFileNames) {
+    removedWatchedFiles.delete(fileName);
+  }
+  typeScriptInstance.pendingChangedFiles = changedFiles;
+  typeScriptInstance.pendingRemovedFiles = pendingRemovedFiles;
+  // Left `undefined` if a full recheck is still owed from an earlier build.
+  const { watcherChangedFiles } = typeScriptInstance;
+  if (watcherChangedFiles) {
+    for (const fileName of [...modifiedFileNames, ...removedFileNames]) {
+      watcherChangedFiles.add(fileName);
+    }
+  }
+}
+
+/**
+ * The watcher looks at the disk, so it reports a file that only webpack's
+ * input file system holds (a virtual module) as removed. It isn't, and it
+ * hasn't changed either: webpack rebuilds it if it has. Only files known to
+ * be virtual from their compile are asked about, and one that has gone is
+ * no longer known as one.
+ */
+function isVirtualFileStillThere(
+  typeScriptInstance: TypeScriptInstance,
+  fileName: string,
+): boolean {
+  const { virtualResourcePaths, inputFiles } = typeScriptInstance;
+  const resourceKey = typeScriptInstance.resolvedFilePathCache(fileName);
+  if (!virtualResourcePaths.has(resourceKey)) {
+    return false;
+  }
+  if (inputFiles.isFileNow(fileName) !== false) {
+    return true;
+  }
+  virtualResourcePaths.delete(resourceKey);
+  return false;
+}
+
 function requiresRootFileDiagnostics(config: ParsedCommandLine): boolean {
   if (config.options.allowJs) {
     return true;
@@ -1302,7 +1390,7 @@ function getLastKnownProjectFiles(
 }
 
 /** Whether the file was in the project when its files were last listed. */
-export function isKnownProjectFile(
+function isKnownProjectFile(
   typeScriptInstance: TypeScriptInstance,
   fileName: string,
 ): boolean {

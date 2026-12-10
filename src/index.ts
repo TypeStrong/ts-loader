@@ -16,8 +16,8 @@ import {
   createTypeScriptInstance,
   getTypeScriptEmit,
   forgetRemovedBlocks,
-  isKnownProjectFile,
   recheckAllTransitiveDependants,
+  recordChangesSinceLastBuild,
   recordProgramDiagnostics,
   reopenTypeScriptApiClosedWithCompiler,
   restartTypeScriptApiIfDead,
@@ -213,79 +213,13 @@ function getTypeScriptInstance(
   // may be stale (see `pendingInvalidation`/`pendingChangedFiles` in types.ts).
   compiler.hooks.compile.tap('ts-loader', () => {
     reopenTypeScriptApiClosedWithCompiler(instance);
-    instance.typeScriptApiInstance.overriddenConfig = undefined;
     // `modifiedFiles`/`removedFiles` are undefined on the first build and on
-    // webpack 4 - only then is a full rescan needed.
-    if (
-      loaderUtils.isWebpack5 &&
-      (compiler.modifiedFiles !== undefined ||
-        compiler.removedFiles !== undefined)
-    ) {
-      // Merged into, not replacing, anything still unconsumed: a rebuild
-      // that compiles nothing through ts-loader (e.g. one that only deletes
-      // a file) never reaches updateSnapshot, and its changes would
-      // otherwise never reach the API. A file's latest change wins.
-      const typeScriptInstance = instance.typeScriptApiInstance;
-      const modifiedFileNames = [...(compiler.modifiedFiles ?? [])];
-      for (const fileName of [
-        ...modifiedFileNames,
-        ...(compiler.removedFiles ?? []),
-      ]) {
-        const filePath = instance.resolvedFilePathCache(fileName);
-        typeScriptInstance.filesSeenOnDisk.delete(filePath);
-        typeScriptInstance.dependencyVersionTags.delete(filePath);
-      }
-      // The watcher looks at the disk, so it reports a file that only
-      // webpack's input file system holds (a virtual module) as removed. It
-      // isn't, and it hasn't changed either: webpack rebuilds it if it has.
-      // Only files known to be virtual from their compile are asked about.
-      const removedFileNames = [...(compiler.removedFiles ?? [])].filter(
-        fileName => {
-          const { virtualResourcePaths, inputFiles } = typeScriptInstance;
-          const resourceKey = instance.resolvedFilePathCache(fileName);
-          if (!virtualResourcePaths.has(resourceKey)) {
-            return true;
-          }
-          if (inputFiles.isFileNow(fileName) !== false) {
-            return false;
-          }
-          virtualResourcePaths.delete(resourceKey);
-          return true;
-        },
-      );
-      const changedFiles = new Set([
-        ...(typeScriptInstance.pendingChangedFiles ?? []),
-        ...modifiedFileNames,
-      ]);
-      const removedFiles = new Set([
-        ...(typeScriptInstance.pendingRemovedFiles ?? []),
-        ...removedFileNames,
-      ]);
-      modifiedFileNames.forEach(fileName => removedFiles.delete(fileName));
-      removedFileNames.forEach(fileName => changedFiles.delete(fileName));
-      const { removedWatchedFiles } = typeScriptInstance;
-      removedFileNames.forEach(fileName => {
-        if (isKnownProjectFile(typeScriptInstance, fileName)) {
-          removedWatchedFiles.add(fileName);
-        }
-      });
-      modifiedFileNames.forEach(fileName =>
-        removedWatchedFiles.delete(fileName),
-      );
-      typeScriptInstance.pendingChangedFiles = changedFiles;
-      typeScriptInstance.pendingRemovedFiles = removedFiles;
-      // Left `undefined` if a full recheck is still owed from an earlier build.
-      if (typeScriptInstance.watcherChangedFiles) {
-        for (const fileName of [...modifiedFileNames, ...removedFileNames]) {
-          typeScriptInstance.watcherChangedFiles.add(fileName);
-        }
-      }
-    } else {
-      instance.typeScriptApiInstance.pendingInvalidation = true;
-      instance.typeScriptApiInstance.watcherChangedFiles = undefined;
-      instance.typeScriptApiInstance.filesSeenOnDisk.clear();
-      instance.typeScriptApiInstance.dependencyVersionTags.clear();
-    }
+    // webpack 4.
+    recordChangesSinceLastBuild(
+      instance.typeScriptApiInstance,
+      loaderUtils.isWebpack5 ? compiler.modifiedFiles : undefined,
+      loaderUtils.isWebpack5 ? compiler.removedFiles : undefined,
+    );
   });
 
   // Each instance holds a live `tsgo` child process that nothing else kills,
