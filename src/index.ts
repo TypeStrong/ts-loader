@@ -86,16 +86,14 @@ function successLoader(
       return configParseErrorMessage;
     }
 
-    makeSourceMapAndFinish(
+    makeSourceMapAndFinish(loaderContext, callback, {
       sourceMapText,
       outputText,
       filePath,
       contents,
-      loaderContext,
-      callback,
-      options.allowTsInNodeModules,
+      allowTsInNodeModules: options.allowTsInNodeModules,
       inputSourceMap,
-    );
+    });
   } catch (error) {
     callback(error instanceof Error ? error : new Error(String(error)));
   }
@@ -566,20 +564,31 @@ function arrify<T>(value: T | T[] | undefined) {
   return value === undefined ? [] : Array.isArray(value) ? value : [value];
 }
 
+interface CompiledModule {
+  sourceMapText: string | undefined;
+  outputText: string | undefined;
+  filePath: string;
+  contents: string;
+  allowTsInNodeModules: boolean;
+  inputSourceMap: Record<string, unknown> | undefined;
+}
+
 /**
  * A function of its own, under this name, because the name is a frame of
  * the stack trace users see for the error below, as it was in classic
  * ts-loader (see the nodeModulesMeaningfulErrorWhenImportingTs test).
  */
 function makeSourceMapAndFinish(
-  sourceMapText: string | undefined,
-  outputText: string | undefined,
-  filePath: string,
-  contents: string,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   callback: ReturnType<webpack.LoaderContext<LoaderOptions>['async']>,
-  allowTsInNodeModules: boolean,
-  inputSourceMap?: Record<string, unknown>,
+  {
+    sourceMapText,
+    outputText,
+    filePath,
+    contents,
+    allowTsInNodeModules,
+    inputSourceMap,
+  }: CompiledModule,
 ) {
   setModuleMeta(loaderContext, contents);
 

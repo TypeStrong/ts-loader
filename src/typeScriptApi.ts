@@ -31,7 +31,6 @@ import {
   isRestoredModuleOfInstance,
   removeTSLoaderErrorsOfModules,
   reportTypeScriptErrors,
-  wasModuleBuilt,
 } from './diagnostics';
 import type { ErrorFileNames, ModulesByFile } from './diagnostics';
 import type {
@@ -57,6 +56,7 @@ import {
   toAssetPath,
   toContentVersionTag,
   toForwardSlashPath,
+  wasModuleBuilt,
 } from './loaderUtils';
 
 /**
@@ -1466,20 +1466,16 @@ type CompiledAs = Pick<
  */
 function layerFileContents(
   typeScriptInstance: TypeScriptInstance,
-  fileName: string,
-  resourcePath: string,
-  compiledAs: CompiledAs,
+  moduleFile: ModuleFile,
   contents: string,
 ): Snapshot {
   const { previousSnapshot, snapshotIsCurrent } = stageFileLayer(
     typeScriptInstance,
-    fileName,
-    resourcePath,
-    compiledAs,
+    moduleFile,
     contents,
   );
   if (previousSnapshot === undefined) {
-    return openPrimaryProject(typeScriptInstance, fileName, {
+    return openPrimaryProject(typeScriptInstance, moduleFile.apiFileName, {
       ensurePrograms: true,
     }).snapshot;
   }
@@ -1501,9 +1497,7 @@ interface StagedFileLayer {
  */
 function stageFileLayer(
   typeScriptInstance: TypeScriptInstance,
-  fileName: string,
-  resourcePath: string,
-  compiledAs: CompiledAs,
+  { apiFileName: fileName, resourcePath, compiledAs }: ModuleFile,
   contents: string,
 ): StagedFileLayer {
   const {
@@ -1886,18 +1880,13 @@ interface FileSnapshot {
 
 function prepareSnapshotForFile(
   typeScriptInstance: TypeScriptInstance,
-  { apiFileName, resourcePath, compiledAs, forceSyntheticRoot }: ModuleFile,
+  moduleFile: ModuleFile,
   contents: string,
 ): FileSnapshot {
+  const { apiFileName, forceSyntheticRoot } = moduleFile;
   // Layered first: a layered file appears in directory listings, so it can
   // change what the project's `include` globs match.
-  const snapshot = layerFileContents(
-    typeScriptInstance,
-    apiFileName,
-    resourcePath,
-    compiledAs,
-    contents,
-  );
+  const snapshot = layerFileContents(typeScriptInstance, moduleFile, contents);
   const primaryProject = getPrimaryProject(typeScriptInstance, snapshot);
   const primaryProgram = primaryProject?.program;
   if (
@@ -2927,10 +2916,12 @@ function recheckChangedFiles(
     compilation,
     modulesByFile,
     programs,
-    changedFileNames,
-    watcherChangedFiles,
-    recheckEverything,
-    changedBeforeRestore,
+    {
+      changedFileNames,
+      watcherChangedFiles,
+      recheckEverything,
+      changedBeforeRestore,
+    },
   );
   if (
     getPrimaryConfigErrors(typeScriptInstance, programs.primaryProgram).length >
@@ -3185,6 +3176,15 @@ interface FilesToRecheck {
   changed: readonly string[];
 }
 
+/** What a recheck starts from. */
+interface RecheckChanges {
+  changedFileNames: ReadonlySet<string>;
+  watcherChangedFiles: ReadonlySet<string> | undefined;
+  recheckEverything: boolean;
+  /** See recheckChangedFiles. */
+  changedBeforeRestore: readonly string[] | undefined;
+}
+
 /**
  * The files to check again. Also has webpack watch the project files that
  * it doesn't bundle.
@@ -3194,10 +3194,12 @@ function collectFilesToRecheck(
   compilation: webpack.Compilation,
   modulesByFile: ModulesByFile,
   { graphProgram, projectFileNames, sourceFilePaths }: RecheckPrograms,
-  changedFileNames: ReadonlySet<string>,
-  watcherChangedFiles: ReadonlySet<string> | undefined,
-  recheckEverything: boolean,
-  changedBeforeRestore: readonly string[] | undefined,
+  {
+    changedFileNames,
+    watcherChangedFiles,
+    recheckEverything,
+    changedBeforeRestore,
+  }: RecheckChanges,
 ): FilesToRecheck {
   const typeScriptInstance = instance.typeScriptApiInstance;
   const { resolvedFilePathCache } = typeScriptInstance;
@@ -3622,7 +3624,7 @@ function restoreCachedFileLayers(
       blockName,
       resource,
     );
-    const { apiFileName, filePath } = restoredFile;
+    const { filePath } = restoredFile;
     const hasMadeUpName =
       filePath !== resolvedFilePathCache(restoredFile.resourcePath);
     if (
@@ -3638,9 +3640,13 @@ function restoreCachedFileLayers(
     }
     stageFileLayer(
       typeScriptInstance,
-      apiFileName,
-      restoredFile.resourcePath,
-      { ...restoredFile.compiledAs, keepsStoredErrors: madeUpNames },
+      {
+        ...restoredFile,
+        compiledAs: {
+          ...restoredFile.compiledAs,
+          keepsStoredErrors: madeUpNames,
+        },
+      },
       contents,
     );
     restoredFiles.push(restoredFile);
