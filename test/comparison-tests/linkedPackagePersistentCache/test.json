@@ -1,0 +1,6 @@
+{
+  "minWebpack": 5,
+  "newCompilerPerPatch": true,
+  "linkLibsIntoNodeModules": true,
+  "transpileOnly": false
+}
