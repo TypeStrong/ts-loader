@@ -532,18 +532,10 @@ function getTranspileOnlyEmit(
     fileName: toForwardSlashPath(apiFileName),
     reportDiagnostics: true,
   };
-  const {
-    outputText,
-    sourceMapText,
-    diagnostics = [],
-  } = typeScriptInstance.api.transpileModule(contents, transpileOptions);
+  const { outputText, sourceMapText, diagnostics } =
+    typeScriptInstance.api.transpileModule(contents, transpileOptions);
 
-  reportFileErrors(
-    instance,
-    loaderContext,
-    fileName,
-    withoutProjectDiagnostics(typeScriptInstance, diagnostics),
-  );
+  reportTranspileDiagnostics(instance, loaderContext, fileName, diagnostics);
 
   // A block is a part of a file whose script has the declarations, and
   // would be emitted to the same path as them.
@@ -565,17 +557,22 @@ function getTranspileOnlyEmit(
 }
 
 /**
- * A single-file transform's diagnostics, without those it gives for the
- * project. It repeats the project's option errors for every file; they're
- * reported once per build, by recordProgramDiagnostics. And its TS5011 is
- * worked out from the one file it was given.
+ * Reports a single-file transform's diagnostics, without those it gives for
+ * the project. It repeats the project's option errors for every file;
+ * they're reported once per build, by recordProgramDiagnostics. And its
+ * TS5011 is worked out from the one file it was given.
+ *
+ * No type-check to wait for, so reported immediately, matching classic.
  */
-function withoutProjectDiagnostics(
-  typeScriptInstance: TypeScriptInstance,
-  diagnostics: readonly Diagnostic[],
-): Diagnostic[] {
-  const configDiagnostics = typeScriptInstance.transpileConfigDiagnostics ?? [];
-  return diagnostics.filter(
+function reportTranspileDiagnostics(
+  instance: TSInstance,
+  loaderContext: webpack.LoaderContext<LoaderOptions>,
+  fileName: string,
+  diagnostics: readonly Diagnostic[] = [],
+) {
+  const configDiagnostics =
+    instance.typeScriptApiInstance.transpileConfigDiagnostics ?? [];
+  const fileDiagnostics = diagnostics.filter(
     diagnostic =>
       diagnostic.fileName !== undefined ||
       (diagnostic.code !== commonSourceDirectoryDiagnosticCode &&
@@ -585,35 +582,27 @@ function withoutProjectDiagnostics(
             configDiagnostic.text === diagnostic.text,
         )),
   );
+  reportLoaderErrors(instance, loaderContext, fileDiagnostics, {
+    displayFileName: fileName,
+  });
 }
 
-/** No type-check to wait for, so reported immediately, matching classic. */
-function reportFileErrors(
-  instance: TSInstance,
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-  fileName: string,
-  diagnostics: readonly Diagnostic[],
-) {
-  reportTypeScriptErrors(
-    loaderContext,
-    buildLoaderErrors(instance, loaderContext, diagnostics, {
-      displayFileName: fileName,
-    }),
-  );
-}
-
-function buildLoaderErrors(
+/** Puts the errors of a loader call on its module at once. */
+function reportLoaderErrors(
   instance: TSInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   diagnostics: readonly Diagnostic[],
   names: ErrorFileNames,
 ) {
-  return buildTypeScriptErrors(
-    instance,
-    diagnostics,
-    loaderContext.context,
-    loaderContext._module,
-    names,
+  reportTypeScriptErrors(
+    loaderContext,
+    buildTypeScriptErrors(
+      instance,
+      diagnostics,
+      loaderContext.context,
+      loaderContext._module,
+      names,
+    ),
   );
 }
 
@@ -671,10 +660,10 @@ function clearPendingChanges(typeScriptInstance: TypeScriptInstance) {
 }
 
 /**
- * Takes in what webpack says has changed since the last build, for the next
- * build's first compile to act on (see `pendingInvalidation` and
- * `pendingChangedFiles` in types.ts). Called once per build, before any file
- * is compiled. With neither set, webpack doesn't say what changed, and
+ * Takes in what webpack says has changed since the last build, for the first
+ * compile of the build that is starting to act on (see `pendingInvalidation`
+ * and `pendingChangedFiles` in types.ts). Called once per build, before any
+ * file is compiled. With neither set, webpack doesn't say what changed, and
  * everything may have.
  */
 export function recordChangesSinceLastBuild(
@@ -790,12 +779,9 @@ function failWithConfigErrors(
       instance.resolvedFilePathCache(apiFileName),
     );
   }
-  reportTypeScriptErrors(
-    loaderContext,
-    buildLoaderErrors(instance, loaderContext, configFileParsingDiagnostics, {
-      fallbackFile: instance.typeScriptApiInstance.configFilePath,
-    }),
-  );
+  reportLoaderErrors(instance, loaderContext, configFileParsingDiagnostics, {
+    fallbackFile: instance.typeScriptApiInstance.configFilePath,
+  });
 
   return {
     outputText: undefined,
@@ -821,21 +807,13 @@ function emitTranspileOnlyDeclarationFile(
     reportDiagnostics: boolean;
   },
 ) {
-  const {
-    outputText,
-    sourceMapText,
-    diagnostics = [],
-  } = instance.typeScriptApiInstance.api.transpileDeclaration(
-    contents,
-    transpileOptions,
-  );
+  const { outputText, sourceMapText, diagnostics } =
+    instance.typeScriptApiInstance.api.transpileDeclaration(
+      contents,
+      transpileOptions,
+    );
 
-  reportFileErrors(
-    instance,
-    loaderContext,
-    fileName,
-    withoutProjectDiagnostics(instance.typeScriptApiInstance, diagnostics),
-  );
+  reportTranspileDiagnostics(instance, loaderContext, fileName, diagnostics);
 
   const outputPath = loaderContext._compilation?.compiler.outputPath;
   if (outputPath === undefined) {
@@ -3370,27 +3348,52 @@ function recordRecheckDiagnostics(
     const diagnostics = checkDiagnostics[index].flat();
     recordMissingImports(typeScriptInstance, filePath, diagnostics);
 
-    // A file a loader call compiled stays as its compile reported it:
-    // TypeScript's name for it may be one nobody can open, and its module
-    // is not always found by that name.
-    const compiled = getCompiledFile(instance, filePath);
-    const pending: PendingTypeScriptDiagnostics = {
-      fileName: compiled?.fileName ?? fileName,
-      resource: compiled?.resource,
-      errors: [],
-    };
-    pending.errors = buildTypeScriptErrors(
+    instance.pendingDiagnostics.set(
+      filePath,
+      buildCheckedFileErrors(
+        instance,
+        context,
+        modulesByFile,
+        filePath,
+        fileName,
+        diagnostics,
+      ),
+    );
+  });
+}
+
+/**
+ * The errors of a file that the check at the end of the build found, on the
+ * file's module. A file a loader call compiled stays as its compile reported
+ * it: TypeScript's name for it may be one nobody can open, and its module is
+ * not always found by that name.
+ */
+function buildCheckedFileErrors(
+  instance: TSInstance,
+  context: string,
+  modulesByFile: ModulesByFile,
+  filePath: FilePath,
+  fileName: string,
+  diagnostics: readonly Diagnostic[],
+): PendingTypeScriptDiagnostics {
+  const compiled = getCompiledFile(instance, filePath);
+  const checked = {
+    fileName: compiled?.fileName ?? fileName,
+    resource: compiled?.resource,
+  };
+  return {
+    ...checked,
+    errors: buildTypeScriptErrors(
       instance,
       diagnostics,
       context,
       getErrorModule(
-        modulesByFile.get(getPendingModuleKey(instance, pending)) ?? [],
+        modulesByFile.get(getPendingModuleKey(instance, checked)) ?? [],
         instance.loaderOptions,
       ),
       { displayFileName: compiled?.fileName },
-    );
-    instance.pendingDiagnostics.set(filePath, pending);
-  });
+    ),
+  };
 }
 
 /**
@@ -4171,7 +4174,6 @@ function recordDeclarationFiles(
   fileNames.forEach((fileName, index) => {
     const filePath = instance.resolvedFilePathCache(fileName);
     const { outputFiles, diagnostics } = declarationEmits[index];
-    const compiled = getCompiledFile(instance, filePath);
     instance.pendingDeclarationFiles.set(filePath, {
       files: [...outputFiles].map(
         ([declarationFileName, declarationOutputFile]) => ({
@@ -4179,21 +4181,14 @@ function recordDeclarationFiles(
           text: declarationOutputFile.text,
         }),
       ),
-      errors: buildTypeScriptErrors(
+      errors: buildCheckedFileErrors(
         instance,
-        diagnostics,
         context,
-        getErrorModule(
-          modulesByFile.get(
-            getPendingModuleKey(instance, {
-              fileName: compiled?.fileName ?? fileName,
-              resource: compiled?.resource,
-            }),
-          ) ?? [],
-          instance.loaderOptions,
-        ),
-        { displayFileName: compiled?.fileName },
-      ),
+        modulesByFile,
+        filePath,
+        fileName,
+        diagnostics,
+      ).errors,
     });
   });
 }
