@@ -2,9 +2,10 @@
 
 ## 10.0.0-rc.2
 
-- [Fix a type error missed in a linked package's file that another loader changes, when webpack's persistent cache restores its module](https://github.com/TypeStrong/ts-loader/pull/1786) - thanks @johnnyreilly
+- [Fix a type error missed, and a false one reported, in a file of a linked package](https://github.com/TypeStrong/ts-loader/pull/1786) - thanks @johnnyreilly
 
 - With webpack's persistent cache (`cache: { type: 'filesystem' }`), a new process reports the type error that a change causes in a file of a linked package (`npm link`, a workspace) that another loader changes before ts-loader, when webpack takes that file's module from the cache and doesn't compile it again. Before, the error was only reported once the file itself was compiled again: ts-loader gave TypeScript the file's text back, but left it a file of an external library, which is not checked.
+- No false `TS2304: Cannot find name '...'` in a file of a linked package that uses a global declared by a file `tsconfig.json` doesn't include (another webpack entry with a `declare global` block, say). The file was compiled with that declaration and then checked at the end of the build without it.
 
 - [Fix six more problems found in a review of the rewrite: linked packages, the errors of a broken `tsconfig.json`, renamed files and errors that outlived their fix](https://github.com/TypeStrong/ts-loader/pull/1782) - thanks @johnnyreilly
 

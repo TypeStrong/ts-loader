@@ -1,0 +1,4 @@
+{
+  "linkLibsIntoNodeModules": true,
+  "transpileOnly": false
+}

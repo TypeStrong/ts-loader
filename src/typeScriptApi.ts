@@ -2963,8 +2963,13 @@ interface RecheckPrograms {
    * import graph - see ensureOrphanProgram.
    */
   graphProgram: Program;
-  /** The files compiled in `primaryProgram`. */
+  /** `primaryProgram`'s files. None with config overrides. */
   primaryFilePaths: ReadonlySet<FilePath>;
+  /**
+   * Those of them that are compiled in the synthetic program all the same -
+   * see isLinkedLibraryFile.
+   */
+  primaryLinkedLibraryFilePaths: ReadonlySet<FilePath>;
   /** `graphProgram`'s - see getProjectFiles. */
   projectFileNames: readonly string[];
   sourceFilePaths: ReadonlySet<FilePath>;
@@ -3057,6 +3062,11 @@ function refreshRecheckPrograms(
       overriddenConfig !== undefined
         ? new Set<FilePath>()
         : getSourceFileNames(typeScriptInstance, primaryProgram).filePaths,
+    primaryLinkedLibraryFilePaths: getProjectFiles(
+      typeScriptInstance,
+      configFilePath,
+      primaryProgram,
+    ).linkedLibraryFilePaths,
     projectFileNames: getProjectFiles(
       typeScriptInstance,
       orphanProjectProgram ? orphanProgram!.id : configFilePath,
@@ -3072,10 +3082,18 @@ function refreshRecheckPrograms(
  * prepareSnapshotForFile), so its diagnostics match a direct compile's.
  */
 function getCheckProgram(
-  { primaryFilePaths, primaryProgram, graphProgram }: RecheckPrograms,
+  {
+    primaryFilePaths,
+    primaryLinkedLibraryFilePaths,
+    primaryProgram,
+    graphProgram,
+  }: RecheckPrograms,
   filePath: FilePath,
 ): Program {
-  return primaryFilePaths.has(filePath) ? primaryProgram : graphProgram;
+  return primaryFilePaths.has(filePath) &&
+    !primaryLinkedLibraryFilePaths.has(filePath)
+    ? primaryProgram
+    : graphProgram;
 }
 
 /**
