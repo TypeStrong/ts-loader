@@ -156,7 +156,51 @@ export function getPendingModuleKey(
     fileName,
   }: Pick<PendingTypeScriptDiagnostics, 'fileName' | 'resource'>,
 ): FilePath {
-  return instance.resolvedFilePathCache(resource ?? fileName);
+  return resource === undefined
+    ? instance.resolvedFilePathCache(fileName)
+    : getResourceKey(instance, resource);
+}
+
+interface ResourceParts {
+  /** As a loader has it in `resourcePath`. */
+  path: string;
+  /** With its `?`, or empty. */
+  query: string;
+}
+
+/**
+ * The path and the query of a module's `resource`, which is webpack's
+ * request and not a path: a query and a fragment can follow the path in it,
+ * and webpack 5 writes a `#` of the path or the query as `\0#`. webpack 4
+ * knows no fragment, and escapes nothing.
+ */
+export function parseResource(resource: string): ResourceParts {
+  if (!isWebpack5) {
+    const queryStart = resource.indexOf('?');
+    return queryStart === -1
+      ? { path: resource, query: '' }
+      : {
+          path: resource.slice(0, queryStart),
+          query: resource.slice(queryStart),
+        };
+  }
+  // As webpack's parseResource.
+  const [, escapedPath, escapedQuery = ''] =
+    /^((?:\0.|[^?#\0])*)(\?(?:\0.|[^#\0])*)?/.exec(resource)!;
+  return {
+    path: escapedPath.replace(/\0(.)/g, '$1'),
+    query: escapedQuery.replace(/\0(.)/g, '$1'),
+  };
+}
+
+/**
+ * The key in `ModulesByFile` of the modules of a resource: its path, and its
+ * query if it has one. Not its fragment, so that the module of a file is
+ * found by the file's path whatever fragment it was requested with.
+ */
+function getResourceKey(instance: TSInstance, resource: string): FilePath {
+  const { path: resourcePath, query } = parseResource(resource);
+  return instance.resolvedFilePathCache(resourcePath + query);
 }
 
 /**
@@ -369,7 +413,7 @@ export function determineModulesByFile(
 
     const fileModules = getOrCreate(
       modulesByFile,
-      instance.resolvedFilePathCache(resource),
+      getResourceKey(instance, resource),
       () => [],
     );
     if (!fileModules.includes(module)) {
@@ -401,7 +445,7 @@ function removeCompilationTSLoaderErrors(
     const module = error.module as webpack.NormalModule | undefined;
     return (
       !!module?.resource &&
-      !pendingModuleKeys.has(instance.resolvedFilePathCache(module.resource))
+      !pendingModuleKeys.has(getResourceKey(instance, module.resource))
     );
   });
 }

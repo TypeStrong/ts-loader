@@ -2,6 +2,11 @@
 
 ## 10.0.0-rc.2
 
+- [Put a type error on its module when the request has a fragment or the project's path has a `#` in it, and test the declaration files of a cached file outside `tsconfig.json`](https://github.com/TypeStrong/ts-loader/pull/1788) - thanks @johnnyreilly
+
+- A type error that the check at the end of the build finds in a file webpack didn't compile in that build (its module came from the persistent cache, say) is put on the file's module when the module was requested with a fragment (`./file.ts#fragment`), or when a folder of its path has a `#` in its name. Before, it was reported on no module, so without the line that names the module and the modules that import it. webpack's name for such a module is not the path of its file, and ts-loader looked for the module by that name.
+- With `declaration` and webpack's persistent cache, a new process emits the `.d.ts` file of a file `tsconfig.json` doesn't include whose module comes from the cache. [#1787](https://github.com/TypeStrong/ts-loader/pull/1787) fixed this, and it now has a test.
+
 - [Fix a type error missed, and a false one reported, in a new process that takes a file outside `tsconfig.json` from webpack's persistent cache](https://github.com/TypeStrong/ts-loader/pull/1787) - thanks @johnnyreilly
 
 - With webpack's persistent cache (`cache: { type: 'filesystem' }`), a new process reports the type error that a change causes in a file `tsconfig.json` doesn't include (a file of a linked package, or another webpack entry) when webpack takes that file's module from the cache and doesn't compile it again. Before, the build passed, and the error was only reported once the file itself was compiled again: ts-loader checks such a file in a program of its own, and only compiling the file put it there. A file that is in no program is not checked.
