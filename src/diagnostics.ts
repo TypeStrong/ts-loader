@@ -196,7 +196,7 @@ export function buildTypeScriptErrors(
   // or whole-program error in tsconfig.json, which no pattern is written for.
   const isInSourceFile = names.fallbackFile === undefined;
 
-  return instance.typeScriptApiInstance
+  return instance
     .sortAndDeduplicateDiagnostics(diagnostics)
     .filter(
       diagnostic =>
@@ -294,10 +294,7 @@ function buildTypeScriptError(
     code: diagnostic.code,
     severity: (diagnosticCategoryNames[diagnostic.category] ??
       'error') as Severity,
-    content: instance.typeScriptApiInstance.flattenDiagnosticMessage(
-      diagnostic,
-      EOL,
-    ),
+    content: instance.flattenDiagnosticMessage(diagnostic, EOL),
     file: diagnosticFile,
     line: start === undefined ? 0 : start.line,
     character: start === undefined ? 0 : start.character,

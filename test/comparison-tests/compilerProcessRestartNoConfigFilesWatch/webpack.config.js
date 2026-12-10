@@ -18,7 +18,7 @@ class CloseTypeScriptApiBeforeSecondRecheck {
             const build = ++builds;
             compilation.hooks.finishModules.tap('CloseTypeScriptApiBeforeSecondRecheck', () => {
                 if (build === 2) {
-                    getTSInstanceFromCache(compiler, 'restart').typeScriptApiInstance.api.close();
+                    getTSInstanceFromCache(compiler, 'restart').api.close();
                 }
             });
         });

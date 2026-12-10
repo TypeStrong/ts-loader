@@ -184,8 +184,7 @@ function getTypeScriptInstance(
       loaderOptions.reportFiles,
       compiler.context,
     ),
-    resolvedFilePathCache,
-    typeScriptApiInstance: createTypeScriptInstance(
+    ...createTypeScriptInstance(
       loaderOptions,
       configFilePath,
       useCaseSensitiveFileNames,
@@ -214,7 +213,7 @@ function getTypeScriptInstance(
     // `modifiedFiles`/`removedFiles` are undefined on the first build and on
     // webpack 4.
     recordChangesSinceLastBuild(
-      instance.typeScriptApiInstance,
+      instance,
       loaderUtils.isWebpack5 ? compiler.modifiedFiles : undefined,
       loaderUtils.isWebpack5 ? compiler.removedFiles : undefined,
     );
@@ -224,7 +223,7 @@ function getTypeScriptInstance(
   // leaking one per compiler otherwise. `watchClose` covers watch mode;
   // `shutdown` (webpack 5 only) covers run/close.
   function disposeTypeScriptApiInstance() {
-    if (!closeTypeScriptApiWithCompiler(instance.typeScriptApiInstance)) {
+    if (!closeTypeScriptApiWithCompiler(instance)) {
       log.logInfo(
         'failed to close TypeScript API child process, it may have already been closed',
       );
@@ -266,7 +265,7 @@ function addPostCompileHooks(
   const report = (compilation: webpack.Compilation) => {
     if (!compilation.compiler.isChild()) {
       // The recheck empties this set before it does any work.
-      const changedFiles = instance.typeScriptApiInstance.changedFilesThisBuild;
+      const changedFiles = instance.changedFilesThisBuild;
       let modulesByFile: ModulesByFile | undefined;
       const getModulesByFile = () =>
         (modulesByFile ??= determineModulesByFile(compilation, instance));
@@ -281,7 +280,7 @@ function addPostCompileHooks(
         }
         // Still owed: webpack won't rebuild these files' dependants itself,
         // so the next build's recheck has to cover them.
-        instance.typeScriptApiInstance.changedFilesThisBuild = changedFiles;
+        instance.changedFilesThisBuild = changedFiles;
         // A plain Error: webpack 4 has no WebpackError.
         compilation.errors.push(
           withCause(
