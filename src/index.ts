@@ -15,13 +15,15 @@ import {
   closeTypeScriptApiWithCompiler,
   createTypeScriptInstance,
   getTypeScriptEmit,
-  forgetRemovedBlocks,
-  recheckAllTransitiveDependants,
   recordChangesSinceLastBuild,
-  recordProgramDiagnostics,
   reopenTypeScriptApiClosedWithCompiler,
   restartTypeScriptApiIfDead,
 } from './typeScriptApi';
+import {
+  forgetRemovedBlocks,
+  recheckAllTransitiveDependants,
+  recordProgramDiagnostics,
+} from './recheck';
 import type {
   FilePath,
   InputFiles,
