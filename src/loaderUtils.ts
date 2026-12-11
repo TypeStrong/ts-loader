@@ -1,8 +1,19 @@
 import * as crypto from 'crypto';
+import * as fs from 'fs';
 import * as path from 'path';
 import * as webpack from 'webpack';
+import type {
+  AnyAPIRequestGenerator,
+  API,
+  ExecutedGeneratorsResults,
+} from 'typescript/sync';
 
-import type { FileLocation, LoaderOptions } from './types';
+import type {
+  FileLocation,
+  FilePath,
+  LoaderOptions,
+  TypeScriptInstance,
+} from './types';
 
 export const isWebpack5 = webpack.version.startsWith('5.');
 
@@ -241,4 +252,46 @@ export function getOrCreate<K, V>(
     map.set(key, value);
   }
   return value;
+}
+
+/**
+ * As the TypeScript process would read it, which is from the disk whatever
+ * webpack's input file system holds. `undefined` if it can't be read.
+ */
+export function readDiskFile(fileName: string): string | undefined {
+  try {
+    // webpack strips a byte order mark before a loader sees the file.
+    return fs.readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `api.batch` for any number of requests, a chunk at a time, which bounds
+ * the size of each batched request and of its response. `batch` also takes
+ * its requests as arguments, and Node.js can't pass much over 100,000 of
+ * those.
+ */
+export function batchInChunks<Request extends AnyAPIRequestGenerator>(
+  api: API,
+  requests: readonly Request[],
+  chunkSize = 1000,
+): ExecutedGeneratorsResults<Request[]> {
+  const results: unknown[] = [];
+  for (let start = 0; start < requests.length; start += chunkSize) {
+    results.push(...api.batch(...requests.slice(start, start + chunkSize)));
+  }
+  return results as ExecutedGeneratorsResults<Request[]>;
+}
+
+export function toFilePaths(
+  { resolvedFilePathCache }: TypeScriptInstance,
+  fileNames: Iterable<string>,
+): Set<FilePath> {
+  const filePaths = new Set<FilePath>();
+  for (const fileName of fileNames) {
+    filePaths.add(resolvedFilePathCache(fileName));
+  }
+  return filePaths;
 }
