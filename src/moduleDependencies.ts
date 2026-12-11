@@ -171,6 +171,28 @@ function sameFileNames(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
+ * Whether the program has the file as an external library's though webpack
+ * found it outside node_modules: a linked package's (`npm link`, a
+ * workspace), which webpack names by its real path. The API skips emit for
+ * an external library's file unless it is a root, and classic ts-loader
+ * compiled these.
+ */
+export function isLinkedLibraryFile(
+  typeScriptInstance: TypeScriptInstance,
+  projectKey: string,
+  program: Program,
+  fileName: string,
+): boolean {
+  return getProjectFiles(
+    typeScriptInstance,
+    projectKey,
+    program,
+  ).linkedLibraryFilePaths.has(
+    typeScriptInstance.resolvedFilePathCache(fileName),
+  );
+}
+
+/**
  * Content hashes by source file: the API hands back the same object for as
  * long as a file's text is unchanged.
  */
