@@ -370,6 +370,14 @@ export interface TypeScriptInstance extends TypeScriptProcessState {
   changedFilesThisBuild: Set<string>;
 }
 
+/** What a loader call gets back for a file - see getTypeScriptEmit. */
+export interface TypeScriptEmit {
+  outputText: string | undefined;
+  sourceMapText: string | undefined;
+  /** Set, with nothing emitted, when the tsconfig is broken. */
+  configParseErrorMessage: string | undefined;
+}
+
 export interface PendingTypeScriptDiagnostics {
   /** The name the errors are shown under. */
   fileName: string;
