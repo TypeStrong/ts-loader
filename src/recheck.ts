@@ -19,6 +19,7 @@ import {
   isRestoredModuleOfInstance,
   removeTSLoaderErrorsOfModules,
 } from './diagnostics';
+import { restoreCachedFileLayers, restoreOrphanRoots } from './cacheRestore';
 import type { ModulesByFile } from './diagnostics';
 import type {
   FileLayer,
@@ -52,8 +53,6 @@ import {
   recordMissingImports,
   refreshChangedFileLayers,
   restartTypeScriptApiIfLayeredFileIsGone,
-  restoreCachedFileLayers,
-  restoreOrphanRoots,
   toFilePaths,
   toWatchableFileName,
   updateSnapshot,
