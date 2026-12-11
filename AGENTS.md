@@ -14,7 +14,9 @@ Prefer `interface` over `type` for object shapes when possible, as interfaces ha
 
 ## Comments
 
-Keep comments in `src/` sparse: only the non-obvious _why_ (a Windows-only path quirk, an undocumented API behavior, a deliberate divergence from classic ts-loader's output) earns one, and it should be as short as it can be while still saying that. Don't add a comment that restates what a well-named identifier or the code's own shape already makes clear. Before trimming or removing an existing comment, weigh what it would cost to rediscover - some encode a hard-won finding (a repro script, a real Windows CI failure) that isn't obvious from the code alone; when in doubt, shorten rather than delete. `src/typeScriptApi.ts` is the densest file by necessity (most of ts-loader's TypeScript-API-specific behavior lives there, with the check at the end of the build in `src/recheck.ts`, the restore from webpack's persistent cache in `src/cacheRestore.ts`, the parsing of `tsconfig.json` in `src/projectConfig.ts`, what a module depends on in `src/moduleDependencies.ts`, the `transpileOnly` path in `src/transpileOnly.ts` and the watch for new project files in `src/projectDirectories.ts`); see "Testing on Windows CI" below for its most common recurring gotcha.
+Comment in `src/` only where it is necessary: the non-obvious _why_ that the code can't show (a Windows-only path quirk, an undocumented API behavior, a deliberate divergence from classic ts-loader). Keep it as short as it can be.
+
+Don't delete an existing comment that records a hard-won finding; shorten it instead.
 
 ## Key commands
 
