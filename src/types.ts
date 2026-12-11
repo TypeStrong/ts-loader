@@ -167,6 +167,55 @@ export interface FileLayer {
   keepsStoredErrors?: boolean;
 }
 
+/** The API has the layer for the file, or is owed it. */
+interface LayeredFileRecord {
+  status: 'layered';
+  /** As the file was last compiled. */
+  layer: FileLayer;
+  /** Compiled since the last snapshot update, which is to carry the layer. */
+  unsent: boolean;
+  /**
+   * The file was on disk under the name webpack watches it by when last
+   * compiled, and its watcher hasn't reported it since - see stageFileLayer.
+   */
+  seenOnDisk: boolean;
+}
+
+/**
+ * The file was removed. It was compiled under its own name, so its layer is
+ * kept until it is put back - see refreshChangedFileLayers.
+ */
+interface RemovedFileRecord {
+  status: 'removed';
+  layer: FileLayer;
+  /**
+   * The name to hide from the API in the next snapshot update, as given to
+   * the API - see forgetRemovedFileLayers. `undefined` once hidden.
+   */
+  pathToHide: string | undefined;
+}
+
+/** The file has no layer now. The process was given one, and keeps it. */
+interface ForgottenFileRecord {
+  status: 'forgotten';
+  /** As for a removed file. */
+  pathToHide: string | undefined;
+}
+
+export type FileLayerRecord =
+  LayeredFileRecord | RemovedFileRecord | ForgottenFileRecord;
+
+/** Changed only by the functions of fileLayers.ts. */
+export interface FileLayers {
+  /**
+   * One for every file this process has ever been given a layer for, or is
+   * owed one, by the canonical key of the layer's name.
+   */
+  records: Map<FilePath, FileLayerRecord>;
+  /** The files whose record has something for the next snapshot update. */
+  owed: Set<FilePath>;
+}
+
 /**
  * What a loader call gave TypeScript of a file, as kept with the file's
  * module - see restoreCachedFileLayers.
@@ -239,46 +288,19 @@ export interface TypeScriptProcessState {
    * checks every file of the project.
    */
   recheckEverything: boolean;
+  /** What the process has been given of each file - see FileLayers. */
+  fileLayers: FileLayers;
   /**
-   * The files compiled since the last snapshot update, to layer in the next
-   * one - see layerFileContents.
-   */
-  unsentFileLayers: Map<FilePath, FileLayer>;
-  /**
-   * Names of layers whose file was removed, to hide from the API in the next
-   * snapshot update - see forgetRemovedFileLayers. Canonical key -> the
-   * name as given to the API.
-   */
-  unsentRemovedLayerPaths: Map<FilePath, string>;
-  /**
-   * The layers of removed files that were compiled under their own name,
-   * until their file is put back - see refreshChangedFileLayers.
-   */
-  removedFileLayers: Map<FilePath, FileLayer>;
-  /**
-   * Those of `unsentRemovedLayerPaths` hidden since the last end-of-build
-   * recheck, whose importers it has to check again.
+   * The names hidden from the API (see `pathToHide`) since the last
+   * end-of-build recheck, whose importers it has to check again.
    */
   hiddenLayerPaths: Set<string>;
-  /** Every file this process has ever been given a layer for, or is owed one. */
-  everLayeredFiles: Set<FilePath>;
-  /**
-   * The files that were on disk under the name webpack watches them by when
-   * last compiled, and that its watcher hasn't reported since - see
-   * layerFileContents.
-   */
-  filesSeenOnDisk: Set<FilePath>;
   /**
    * The version tags of the files that compiled files depend on, by the
    * file webpack watches for each, until its watcher reports the file -
    * see getDependencyVersionTag.
    */
   dependencyVersionTags: Map<FilePath, string>;
-  /**
-   * Every file this process has been sent a layer for, or is owed one, as
-   * last compiled - see forgetMissingFileLayers.
-   */
-  layeredFiles: Map<FilePath, FileLayer>;
   primaryProjectOpened: boolean;
   /**
    * Forces a full rescan (`invalidateAll`) on the first updateSnapshot of a
