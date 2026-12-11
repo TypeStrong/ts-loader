@@ -28,21 +28,31 @@ import type {
   TSInstance,
   FilePath,
 } from './types';
-import { getOrCreate, parseResource, wasModuleBuilt } from './loaderUtils';
-import { getOverriddenConfig, parseProjectConfig } from './projectConfig';
 import {
   batchInChunks,
+  getOrCreate,
+  parseResource,
+  toFilePaths,
+  wasModuleBuilt,
+} from './loaderUtils';
+import {
+  getCachedDirectResolvedImports,
+  getProjectFiles,
+  toWatchableFileName,
+} from './moduleDependencies';
+import { getOverriddenConfig, parseProjectConfig } from './projectConfig';
+import {
+  getConfigFileParsingDiagnostics,
+  getSourceFileNames,
+} from './programInfo';
+import {
   cannotBeUsed,
   createOrphanProgram,
-  getCachedDirectResolvedImports,
-  getConfigFileParsingDiagnostics,
   getOrphanProgram,
   getPrimaryConfig,
   getPrimaryConfigErrors,
   getPrimaryProgram,
   getPrimaryProject,
-  getProjectFiles,
-  getSourceFileNames,
   getVueBlockName,
   hasFileNotOnDisk,
   hideFileLayer,
@@ -52,8 +62,6 @@ import {
   recordMissingImports,
   refreshChangedFileLayers,
   restartTypeScriptApiIfLayeredFileIsGone,
-  toFilePaths,
-  toWatchableFileName,
   updateSnapshot,
 } from './typeScriptApi';
 

@@ -7,6 +7,7 @@ import { isModuleOfInstance } from './diagnostics';
 import type { CachedFileLayer, TypeScriptInstance, TSInstance } from './types';
 import { parseResource, wasModuleBuilt } from './loaderUtils';
 import { getOverriddenConfig } from './projectConfig';
+import { getSourceFileNames } from './programInfo';
 import {
   addOrphanRoot,
   cannotBeUsed,
@@ -14,7 +15,6 @@ import {
   getOrphanProgram,
   getPrimaryConfig,
   getPrimaryProject,
-  getSourceFileNames,
   isCompiledInPrimaryProgram,
   isLinkedLibraryFile,
   needsSyntheticRoot,
