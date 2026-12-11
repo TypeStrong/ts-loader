@@ -507,7 +507,10 @@ function cleanHashFromOutput(stats, webpackOutput) {
                 // Ignore complete paths
                 .replaceAll(escapedStagingPath, '')
                 // turn \\ to /
-                .replaceAll('\\\\', '/');
+                .replaceAll('\\\\', '/')
+                // webpack writes a `#` of a path as NUL and `#`. A NUL makes a
+                // file binary to git, which then shows no diff of it.
+                .replaceAll('\0', '\\0');
 
             fs.writeFileSync(path.join(webpackOutput, file), content);
         });

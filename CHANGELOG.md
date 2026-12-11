@@ -2,6 +2,12 @@
 
 ## 10.0.0-rc.2
 
+- [Fix type errors put on no module, reported twice or missed, when a request has a fragment or a path has a `#`](https://github.com/TypeStrong/ts-loader/pull/1788) - thanks @johnnyreilly
+
+- A type error that the check at the end of the build finds in a file webpack didn't compile in that build (its module came from the persistent cache, say) is put on the file's module when the module was requested with a fragment (`./file.ts#fragment`), or when a folder of its path has a `#` in its name. Before, it was reported on no module, so without the line that names the module and the modules that import it. webpack's name for such a module is not the path of its file, and ts-loader looked for the module by that name.
+- For the same reason, under a folder with a `#` in its name, a new process no longer reports twice the error of a module that webpack takes from its persistent cache, nor goes on reporting it once it is fixed.
+- Under a folder with a `#` in its name, a block that a `.vue` file loses in watch mode (its template, say) is taken away from TypeScript, so a file that still imports it gets its `TS2307`. Before, the build passed: ts-loader works out that a block has gone from the requests of the modules, and didn't recognise the file in them.
+
 - [Fix a type error missed, and a false one reported, in a new process that takes a file outside `tsconfig.json` from webpack's persistent cache](https://github.com/TypeStrong/ts-loader/pull/1787) - thanks @johnnyreilly
 
 - With webpack's persistent cache (`cache: { type: 'filesystem' }`), a new process reports the type error that a change causes in a file `tsconfig.json` doesn't include (a file of a linked package, or another webpack entry) when webpack takes that file's module from the cache and doesn't compile it again. Before, the build passed, and the error was only reported once the file itself was compiled again: ts-loader checks such a file in a program of its own, and only compiling the file put it there. A file that is in no program is not checked.

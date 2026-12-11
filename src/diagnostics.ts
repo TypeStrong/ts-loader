@@ -20,6 +20,7 @@ import {
   getModuleErrors,
   getOrCreate,
   makeError,
+  parseResource,
   setModuleErrors,
   toAssetPath,
   toForwardSlashPath,
@@ -178,7 +179,19 @@ export function getPendingModuleKey(
     fileName,
   }: Pick<PendingTypeScriptDiagnostics, 'fileName' | 'resource'>,
 ): FilePath {
-  return instance.resolvedFilePathCache(resource ?? fileName);
+  return resource === undefined
+    ? instance.resolvedFilePathCache(fileName)
+    : getResourceKey(instance, resource);
+}
+
+/**
+ * The key in `ModulesByFile` of the modules of a resource: its path, and its
+ * query if it has one. Not its fragment, so that the module of a file is
+ * found by the file's path whatever fragment it was requested with.
+ */
+function getResourceKey(instance: TSInstance, resource: string): FilePath {
+  const { path: resourcePath, query } = parseResource(resource);
+  return instance.resolvedFilePathCache(resourcePath + query);
 }
 
 /**
@@ -374,7 +387,7 @@ export function determineModulesByFile(
 
     const fileModules = getOrCreate(
       modulesByFile,
-      instance.resolvedFilePathCache(resource),
+      getResourceKey(instance, resource),
       () => [],
     );
     if (!fileModules.includes(module)) {
@@ -406,7 +419,7 @@ function removeCompilationTSLoaderErrors(
     const module = error.module as webpack.NormalModule | undefined;
     return (
       !!module?.resource &&
-      !pendingModuleKeys.has(instance.resolvedFilePathCache(module.resource))
+      !pendingModuleKeys.has(getResourceKey(instance, module.resource))
     );
   });
 }

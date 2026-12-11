@@ -70,6 +70,7 @@ import {
   addConfigDependency,
   getOrCreate,
   isInNodeModules,
+  parseResource,
   toContentVersionTag,
   toForwardSlashPath,
   wasModuleBuilt,
@@ -3278,10 +3279,7 @@ function getModuleResourcePath(module: webpack.Module): string | undefined {
   if (typeof resolvedPath === 'string' && resolvedPath !== '') {
     return resolvedPath;
   }
-  // As webpack's parseResource: up to the first `?` or `#` that no `\0`
-  // escapes.
-  const escapedPath = /^(?:\0.|[^?#\0])*/.exec(resource)![0];
-  return escapedPath.replace(/\0(.)/g, '$1');
+  return parseResource(resource).path;
 }
 
 /**
@@ -3397,16 +3395,16 @@ export function forgetRemovedBlocks(
     if (resource === undefined) {
       return;
     }
-    const queryStart = resource.indexOf('?');
-    if (queryStart === -1) {
+    const { path: resourcePath, query } = parseResource(resource);
+    if (query === '') {
       if (wasModuleBuilt(compilation, module)) {
-        builtFiles.add(instance.resolvedFilePathCache(resource));
+        builtFiles.add(instance.resolvedFilePathCache(resourcePath));
       }
       return;
     }
-    const blockName = getVueBlockName(resource.slice(queryStart));
+    const blockName = getVueBlockName(query);
     if (blockName !== undefined) {
-      requestedBlocks.add(toBlockKey(resource.slice(0, queryStart), blockName));
+      requestedBlocks.add(toBlockKey(resourcePath, blockName));
     }
   });
   for (const [layerKey, blockLayer] of blockLayers) {
