@@ -45,7 +45,6 @@ import {
   hasModuleErrorNaming,
   isModuleOfInstance,
   isRestoredModuleOfInstance,
-  parseResource,
   removeTSLoaderErrorsOfModules,
   reportLoaderErrors,
 } from './diagnostics';
@@ -71,6 +70,7 @@ import {
   addConfigDependency,
   getOrCreate,
   isInNodeModules,
+  parseResource,
   toContentVersionTag,
   toForwardSlashPath,
   wasModuleBuilt,

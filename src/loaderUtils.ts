@@ -83,6 +83,38 @@ export function wasModuleBuilt(
   return !isWebpack5 || compilation.builtModules.has(module);
 }
 
+interface ResourceParts {
+  /** As a loader has it in `resourcePath`. */
+  path: string;
+  /** With its `?`, or empty. */
+  query: string;
+}
+
+/**
+ * The path and the query of a module's `resource`, which is webpack's
+ * request and not a path: a query and a fragment can follow the path in it,
+ * and webpack 5 writes a `#` of the path or the query as `\0#`. webpack 4
+ * knows no fragment, and escapes nothing.
+ */
+export function parseResource(resource: string): ResourceParts {
+  if (!isWebpack5) {
+    const queryStart = resource.indexOf('?');
+    return queryStart === -1
+      ? { path: resource, query: '' }
+      : {
+          path: resource.slice(0, queryStart),
+          query: resource.slice(queryStart),
+        };
+  }
+  // As webpack's parseResource.
+  const [, escapedPath, escapedQuery = ''] =
+    /^((?:\0.|[^?#\0])*)(\?(?:\0.|[^#\0])*)?/.exec(resource)!;
+  return {
+    path: escapedPath.replace(/\0(.)/g, '$1'),
+    query: escapedQuery.replace(/\0(.)/g, '$1'),
+  };
+}
+
 interface Webpack4Asset {
   source(): string;
   size(): number;
