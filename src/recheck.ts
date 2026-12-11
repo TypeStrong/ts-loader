@@ -19,8 +19,8 @@ import {
   isRestoredModuleOfInstance,
   removeTSLoaderErrorsOfModules,
 } from './diagnostics';
-import { restoreCachedFileLayers, restoreOrphanRoots } from './cacheRestore';
 import type { ModulesByFile } from './diagnostics';
+import { restoreCachedFileLayers, restoreOrphanRoots } from './cacheRestore';
 import type {
   FileLayer,
   PendingTypeScriptDiagnostics,
@@ -29,6 +29,7 @@ import type {
   FilePath,
 } from './types';
 import { getOrCreate, parseResource, wasModuleBuilt } from './loaderUtils';
+import { getOverriddenConfig, parseProjectConfig } from './projectConfig';
 import {
   batchInChunks,
   cannotBeUsed,
@@ -36,7 +37,6 @@ import {
   getCachedDirectResolvedImports,
   getConfigFileParsingDiagnostics,
   getOrphanProgram,
-  getOverriddenConfig,
   getPrimaryConfig,
   getPrimaryConfigErrors,
   getPrimaryProgram,
@@ -47,7 +47,6 @@ import {
   hasFileNotOnDisk,
   hideFileLayer,
   openPrimaryProject,
-  parseProjectConfig,
   reclassifyLinkedLibraryFiles,
   reconfigureOrphanProgram,
   recordMissingImports,

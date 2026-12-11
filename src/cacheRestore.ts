@@ -6,12 +6,12 @@ import { hasFileLayer } from './fileLayers';
 import { isModuleOfInstance } from './diagnostics';
 import type { CachedFileLayer, TypeScriptInstance, TSInstance } from './types';
 import { parseResource, wasModuleBuilt } from './loaderUtils';
+import { getOverriddenConfig } from './projectConfig';
 import {
   addOrphanRoot,
   cannotBeUsed,
   getModuleFile,
   getOrphanProgram,
-  getOverriddenConfig,
   getPrimaryConfig,
   getPrimaryProject,
   getSourceFileNames,
