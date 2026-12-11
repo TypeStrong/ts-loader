@@ -41,6 +41,7 @@ import type {
   ProjectFiles,
   SourceFileNames,
   SyntheticProgram,
+  TypeScriptEmit,
   TypeScriptInstance,
   TypeScriptProcessState,
   TSInstance,
@@ -352,13 +353,6 @@ function replaceTypeScriptApi(instance: TSInstance, afterDeath: boolean) {
     everLayeredFiles: new Set(unsentFileLayers.keys()),
   };
   Object.assign(instance, processState);
-}
-
-export interface TypeScriptEmit {
-  outputText: string | undefined;
-  sourceMapText: string | undefined;
-  /** Set, with nothing emitted, when the tsconfig is broken. */
-  configParseErrorMessage: string | undefined;
 }
 
 export function getTypeScriptEmit(

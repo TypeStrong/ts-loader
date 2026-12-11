@@ -6,8 +6,7 @@ import { commonSourceDirectoryDiagnosticCode } from './constants';
 import { reportLoaderErrors } from './diagnostics';
 import { toAssetPath, toForwardSlashPath } from './loaderUtils';
 import { isInDirectory } from './projectDirectories';
-import type { TypeScriptEmit } from './typeScriptApi';
-import type { LoaderOptions, TSInstance } from './types';
+import type { LoaderOptions, TSInstance, TypeScriptEmit } from './types';
 
 interface FileToTranspile {
   fileName: string;
