@@ -35,7 +35,7 @@ const diagnosticCategoryNames = [
   'message',
 ] as const;
 
-export function reportTypeScriptErrors(
+function reportTypeScriptErrors(
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   errors: readonly webpack.WebpackError[],
 ) {
@@ -48,6 +48,25 @@ export function reportTypeScriptErrors(
       loaderContext.emitError(error);
     }
   });
+}
+
+/** Puts the errors of a loader call on its module at once. */
+export function reportLoaderErrors(
+  instance: TSInstance,
+  loaderContext: webpack.LoaderContext<LoaderOptions>,
+  diagnostics: readonly Diagnostic[],
+  names: ErrorFileNames,
+) {
+  reportTypeScriptErrors(
+    loaderContext,
+    buildTypeScriptErrors(
+      instance,
+      diagnostics,
+      loaderContext.context,
+      loaderContext._module,
+      names,
+    ),
+  );
 }
 
 /**

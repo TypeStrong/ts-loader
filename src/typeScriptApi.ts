@@ -1,11 +1,9 @@
 import * as fs from 'fs';
-import { EOL } from 'os';
 import * as path from 'path';
 import type * as webpack from 'webpack';
 import type {
   AnyAPIRequestGenerator,
   API,
-  APIOptions,
   APIRequestGenerator,
   CompilerOptions,
   CreateSnapshotParams,
@@ -30,13 +28,12 @@ import {
   isModuleOfInstance,
   isRestoredModuleOfInstance,
   removeTSLoaderErrorsOfModules,
-  reportTypeScriptErrors,
+  reportLoaderErrors,
 } from './diagnostics';
-import type { ErrorFileNames, ModulesByFile } from './diagnostics';
+import type { ModulesByFile } from './diagnostics';
 import type {
   CachedFileLayer,
   ConfigOverrides,
-  CreateFileSystemLayer,
   FileLayer,
   InputFiles,
   LoaderOptions,
@@ -54,25 +51,16 @@ import {
   addConfigDependency,
   getOrCreate,
   isInNodeModules,
-  toAssetPath,
   toContentVersionTag,
   toForwardSlashPath,
   wasModuleBuilt,
 } from './loaderUtils';
-
-/**
- * TS5011: the files `tsc` would write share a folder below tsconfig.json's,
- * and `rootDir` is not set. Only a program of the whole project can say.
- */
-const commonSourceDirectoryDiagnosticCode = 5011;
-
-interface TypeScriptApiModule {
-  API: new (options?: APIOptions) => API;
-  all: TypeScriptInstance['all'];
-  flattenDiagnosticMessage: TypeScriptInstance['flattenDiagnosticMessage'];
-  sortAndDeduplicateDiagnostics: TypeScriptInstance['sortAndDeduplicateDiagnostics'];
-  createFileSystemLayer: CreateFileSystemLayer;
-}
+import {
+  haveProjectDirectoriesChanged,
+  isInDirectory,
+} from './projectDirectories';
+import { getTranspileOnlyEmit } from './transpileOnly';
+import { loadTypeScriptApiModule } from './typeScriptApiModule';
 
 export function createTypeScriptInstance(
   loaderOptions: LoaderOptions,
@@ -366,7 +354,7 @@ function replaceTypeScriptApi(instance: TSInstance, afterDeath: boolean) {
   Object.assign(instance, processState);
 }
 
-interface TypeScriptEmit {
+export interface TypeScriptEmit {
   outputText: string | undefined;
   sourceMapText: string | undefined;
   /** Set, with nothing emitted, when the tsconfig is broken. */
@@ -384,14 +372,17 @@ export function getTypeScriptEmit(
   const defaultApiFileName = toApiFacingFileName(fileName, blockName);
 
   if (instance.loaderOptions.transpileOnly) {
-    return getTranspileOnlyEmit(
+    const config = getTranspileConfig(instance);
+    if (config.errors.length > 0) {
+      return failWithConfigErrors(instance, loaderContext, config.errors);
+    }
+    return getTranspileOnlyEmit(instance, loaderContext, {
       fileName,
-      defaultApiFileName,
-      blockName !== undefined,
+      apiFileName: defaultApiFileName,
+      isBlock: blockName !== undefined,
       contents,
-      instance,
-      loaderContext,
-    );
+      compilerOptions: config.options,
+    });
   }
 
   restartTypeScriptApiIfLayeredFileIsGone(instance);
@@ -522,104 +513,6 @@ export function getTypeScriptEmit(
   };
 }
 
-/**
- * Program-less single-file transforms, which need only the project's
- * compiler options.
- */
-function getTranspileOnlyEmit(
-  fileName: string,
-  apiFileName: string,
-  isBlock: boolean,
-  contents: string,
-  instance: TSInstance,
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-): TypeScriptEmit {
-  const config = getTranspileConfig(instance);
-
-  if (config.errors.length > 0) {
-    return failWithConfigErrors(instance, loaderContext, config.errors);
-  }
-
-  const transpileOptions = {
-    compilerOptions: config.options,
-    // Used verbatim in the transpile calls' own virtual filesystem; an
-    // OS-native path panics there on Windows ("mixed posix and windows paths").
-    fileName: toForwardSlashPath(apiFileName),
-    reportDiagnostics: true,
-  };
-  const { outputText, sourceMapText, diagnostics } =
-    instance.api.transpileModule(contents, transpileOptions);
-
-  reportTranspileDiagnostics(instance, loaderContext, fileName, diagnostics);
-
-  // A block is a part of a file whose script has the declarations, and
-  // would be emitted to the same path as them.
-  if (
-    !isBlock &&
-    (config.options.declaration || config.options.composite) &&
-    config.options.isolatedDeclarations
-  ) {
-    emitTranspileOnlyDeclarationFile(
-      instance,
-      loaderContext,
-      fileName,
-      contents,
-      transpileOptions,
-    );
-  }
-
-  return { outputText, sourceMapText, configParseErrorMessage: undefined };
-}
-
-/**
- * Reports a single-file transform's diagnostics, without those it gives for
- * the project. It repeats the project's option errors for every file;
- * they're reported once per build, by recordProgramDiagnostics. And its
- * TS5011 is worked out from the one file it was given.
- *
- * No type-check to wait for, so reported immediately, matching classic.
- */
-function reportTranspileDiagnostics(
-  instance: TSInstance,
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-  fileName: string,
-  diagnostics: readonly Diagnostic[] = [],
-) {
-  const configDiagnostics = instance.transpileConfigDiagnostics ?? [];
-  const fileDiagnostics = diagnostics.filter(
-    diagnostic =>
-      diagnostic.fileName !== undefined ||
-      (diagnostic.code !== commonSourceDirectoryDiagnosticCode &&
-        !configDiagnostics.some(
-          configDiagnostic =>
-            configDiagnostic.code === diagnostic.code &&
-            configDiagnostic.text === diagnostic.text,
-        )),
-  );
-  reportLoaderErrors(instance, loaderContext, fileDiagnostics, {
-    displayFileName: fileName,
-  });
-}
-
-/** Puts the errors of a loader call on its module at once. */
-function reportLoaderErrors(
-  instance: TSInstance,
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-  diagnostics: readonly Diagnostic[],
-  names: ErrorFileNames,
-) {
-  reportTypeScriptErrors(
-    loaderContext,
-    buildTypeScriptErrors(
-      instance,
-      diagnostics,
-      loaderContext.context,
-      loaderContext._module,
-      names,
-    ),
-  );
-}
-
 function getTranspileConfig(
   typeScriptInstance: TypeScriptInstance,
 ): ParsedCommandLine {
@@ -647,7 +540,8 @@ function getTranspileConfig(
       typeScriptInstance.transpileConfigDiagnostics = program
         .getProgramDiagnostics()
         .filter(
-          diagnostic => diagnostic.code !== commonSourceDirectoryDiagnosticCode,
+          diagnostic =>
+            diagnostic.code !== constants.commonSourceDirectoryDiagnosticCode,
         );
       program.dispose();
     } else {
@@ -804,157 +698,6 @@ function failWithConfigErrors(
       'error while parsing tsconfig.json',
     ),
   };
-}
-
-/**
- * transpileDeclaration returns raw text, not a named output file, so the
- * output path is computed here, and the file is emitted directly.
- */
-function emitTranspileOnlyDeclarationFile(
-  instance: TSInstance,
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-  fileName: string,
-  contents: string,
-  transpileOptions: {
-    compilerOptions: CompilerOptions;
-    fileName: string;
-    reportDiagnostics: boolean;
-  },
-) {
-  const { outputText, sourceMapText, diagnostics } =
-    instance.api.transpileDeclaration(contents, transpileOptions);
-
-  reportTranspileDiagnostics(instance, loaderContext, fileName, diagnostics);
-
-  const outputPath = loaderContext._compilation?.compiler.outputPath;
-  if (outputPath === undefined) {
-    return;
-  }
-
-  const assetPath = toAssetPath(
-    outputPath,
-    computeDeclarationFilePath(fileName, transpileOptions.compilerOptions),
-  );
-
-  loaderContext.emitFile(assetPath, outputText);
-
-  if (sourceMapText !== undefined) {
-    loaderContext.emitFile(`${assetPath}.map`, sourceMapText);
-  }
-}
-
-/** `.ts`/`.tsx` -> `.d.ts`, `.mts`/`.cts` -> `.d.mts`/`.d.cts`, as TypeScript does. */
-function toDeclarationFileName(fileName: string): string {
-  const match = /\.(?:([mc])ts|tsx?)$/i.exec(fileName);
-
-  return match
-    ? `${fileName.slice(0, match.index)}.d.${(match[1] ?? '').toLowerCase()}ts`
-    : `${fileName}.d.ts`;
-}
-
-/**
- * Remaps a declaration file into `declarationDir`/`outDir`, as
- * `program.getDeclarationEmit` does. With no `rootDir`, TypeScript takes the
- * folder of tsconfig.json as the root, and leaves a file outside the root
- * beside its source.
- *
- * Options parsed against the `context` loader option name no tsconfig.json.
- * The root is then the folder the project's files share, which a single-file
- * transform can't know, so the file stays beside its source there too.
- */
-function computeDeclarationFilePath(
-  fileName: string,
-  compilerOptions: CompilerOptions,
-): string {
-  const declarationFileName = toDeclarationFileName(fileName);
-  const outDirLikeOption =
-    compilerOptions.declarationDir ?? compilerOptions.outDir;
-  const { configFilePath } = compilerOptions as { configFilePath?: string };
-  const rootDir =
-    compilerOptions.rootDir ??
-    (configFilePath === undefined ? undefined : path.dirname(configFilePath));
-
-  if (!outDirLikeOption || !rootDir || !isInDirectory(rootDir, fileName)) {
-    return declarationFileName;
-  }
-
-  return path.join(
-    outDirLikeOption,
-    path.relative(rootDir, declarationFileName),
-  );
-}
-
-function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
-  let specifier = `${compilerPackage}/sync`;
-
-  // Loaded here, not by a top-level import: on a Node.js or TypeScript that
-  // can't load them, that would fail before the errors below could explain.
-  try {
-    const {
-      API,
-      all,
-      flattenDiagnosticMessage,
-      sortAndDeduplicateDiagnostics,
-    } = require(specifier) as TypeScriptApiModule;
-    specifier = `${compilerPackage}/fs`;
-    const { createFileSystemLayer } = require(specifier) as TypeScriptApiModule;
-    return {
-      API,
-      all,
-      flattenDiagnosticMessage,
-      sortAndDeduplicateDiagnostics,
-      createFileSystemLayer,
-    };
-  } catch (error) {
-    const loadError = `Could not load the TypeScript API from "${specifier}": ${
-      error instanceof Error ? error.message : String(error)
-    }`;
-    // `typescript/sync` is an ES module, which Node.js before 22.12 can't
-    // `require`. Whatever the error there, the fix is a newer Node.js.
-    const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
-    const version = getCompilerVersion(compilerPackage);
-    if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 12)) {
-      // Said together, or the second is only learnt after fixing the first.
-      const typeScriptHint =
-        version === undefined
-          ? ` It also needs TypeScript 7.1 or later, and "${compilerPackage}" could not be found.`
-          : isTypeScript71OrLater(version)
-            ? ''
-            : ` It also needs TypeScript 7.1 or later; "${compilerPackage}" is version ${version}. For earlier versions of TypeScript, use ts-loader 9.`;
-      throw new Error(
-        `ts-loader needs Node.js 22.12 or later; this is Node.js ${
-          process.versions.node
-        }.${typeScriptHint}${EOL}${loadError}`,
-      );
-    }
-    // A new enough compiler failed to load for some other reason.
-    throw new Error(
-      version !== undefined && isTypeScript71OrLater(version)
-        ? loadError
-        : `ts-loader needs TypeScript 7.1 or later; "${compilerPackage}" ${
-            version === undefined
-              ? 'could not be loaded'
-              : `is version ${version}`
-          }. For earlier versions of TypeScript, use ts-loader 9.${
-            EOL
-          }${loadError}`,
-    );
-  }
-}
-
-/** `undefined` if it isn't installed, or its `exports` hide package.json. */
-function getCompilerVersion(compilerPackage: string): string | undefined {
-  try {
-    return (require(`${compilerPackage}/package.json`) as { version?: string })
-      .version;
-  } catch {
-    return undefined;
-  }
-}
-
-function isTypeScript71OrLater(version: string): boolean {
-  const [major, minor] = version.split('.').map(Number);
-  return major > 7 || (major === 7 && minor >= 1);
 }
 
 type SnapshotChanges = Pick<
@@ -1173,7 +916,10 @@ function findNewlyIncludedFileNames(
   // With config overrides the config has been parsed for this build anyway.
   if (
     typeScriptInstance.configOverrides === undefined &&
-    !haveProjectDirectoriesChanged(typeScriptInstance)
+    !haveProjectDirectoriesChanged(
+      typeScriptInstance,
+      getLastKnownProjectFiles(typeScriptInstance)?.fileNames,
+    )
   ) {
     return [];
   }
@@ -1184,184 +930,6 @@ function findNewlyIncludedFileNames(
       // would otherwise force the rescan on every rebuild.
       fs.existsSync(fileName),
   );
-}
-
-/**
- * Whether a file may have been created since the last call: creating one
- * changes its directory's modified time, and a stat per directory is cheaper
- * than parsing the config to look for new files.
- *
- * Every directory under the config file's is watched, since `include` can
- * match one that holds no project file yet. Where that can't cover every
- * place a file could appear, this always answers yes.
- */
-function haveProjectDirectoriesChanged(
-  typeScriptInstance: TypeScriptInstance,
-): boolean {
-  const projectFileNames =
-    getLastKnownProjectFiles(typeScriptInstance)?.fileNames;
-  if (!projectFileNames) {
-    return true;
-  }
-  const configDirectory = path.dirname(typeScriptInstance.configFilePath);
-  let directories = typeScriptInstance.projectDirectories;
-  if (directories?.fileNames !== projectFileNames) {
-    // The first check, or files came or went: decide again whether the
-    // config's directory covers the project.
-    const covered = isCoveredByDirectory(configDirectory, projectFileNames);
-    // webpack's output directory gains files on rebuilds, which would mean a
-    // parse each time; it's left out unless the project has files in it.
-    const { outputPath } = typeScriptInstance;
-    const skippedDirectory =
-      outputPath !== undefined &&
-      !projectFileNames.some(fileName => isInDirectory(outputPath, fileName))
-        ? outputPath
-        : undefined;
-    const unwatchable = directories?.unwatchable ?? false;
-    const keptTimes =
-      covered &&
-      !unwatchable &&
-      directories?.skippedDirectory === skippedDirectory
-        ? directories?.modifiedTimes
-        : undefined;
-    directories = {
-      fileNames: projectFileNames,
-      modifiedTimes: keptTimes,
-      skippedDirectory,
-      unwatchable,
-    };
-    typeScriptInstance.projectDirectories = directories;
-    if (keptTimes === undefined) {
-      if (covered && !unwatchable) {
-        const walkedTimes = new Map<string, number>();
-        if (addDirectoryTree(configDirectory, walkedTimes, skippedDirectory)) {
-          directories.modifiedTimes = walkedTimes;
-        } else {
-          directories.unwatchable = true;
-        }
-      }
-      return true;
-    }
-  }
-  const { modifiedTimes } = directories;
-  if (modifiedTimes === undefined) {
-    return true;
-  }
-  let changed = false;
-  // Directories added along the way are visited too, and are up to date.
-  for (const [directory, previousModifiedTime] of modifiedTimes) {
-    const modifiedTime = getModifiedTime(directory);
-    if (modifiedTime === previousModifiedTime) {
-      continue;
-    }
-    changed = true;
-    // A new directory always changes its parent's time, so listing the
-    // changed ones again keeps the tree complete.
-    if (modifiedTime === -1) {
-      modifiedTimes.delete(directory);
-    } else if (
-      !addDirectoryTree(directory, modifiedTimes, directories.skippedDirectory)
-    ) {
-      directories.modifiedTimes = undefined;
-      directories.unwatchable = true;
-      return true;
-    }
-  }
-  return changed;
-}
-
-/** Beyond this many directories a stat of each is no longer a clear win. */
-const maxWatchedDirectories = 5000;
-
-/**
- * Whether every place a new project file could appear is in the tree that
- * addDirectoryTree walks from `directory`.
- */
-function isCoveredByDirectory(
-  directory: string,
-  projectFileNames: readonly string[],
-): boolean {
-  return projectFileNames.every(
-    fileName =>
-      isInDirectory(directory, fileName) &&
-      !path
-        .relative(directory, path.resolve(fileName))
-        .split(path.sep)
-        .some(isSkippedDirectoryName),
-  );
-}
-
-function isInDirectory(directory: string, fileName: string): boolean {
-  const relativePath = path.relative(directory, path.resolve(fileName));
-  return (
-    relativePath !== '..' &&
-    !relativePath.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(relativePath)
-  );
-}
-
-function isSkippedDirectoryName(name: string): boolean {
-  return name === 'node_modules' || name === '.git';
-}
-
-/**
- * Records the modified time of `directory` and of every directory under it
- * that isn't recorded yet, leaving out `skippedDirectory`. Returns false if
- * the tree can't be watched: it is too large, or holds a link to a directory,
- * whose contents this won't see. The caller doesn't try again after that: a
- * walk that fails is a walk of most of the tree.
- */
-function addDirectoryTree(
-  directory: string,
-  modifiedTimes: Map<string, number>,
-  skippedDirectory: string | undefined,
-): boolean {
-  modifiedTimes.set(directory, getModifiedTime(directory));
-  if (modifiedTimes.size > maxWatchedDirectories) {
-    return false;
-  }
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(directory, { withFileTypes: true });
-  } catch {
-    // gone since it was listed; its parent's time has changed too
-    return true;
-  }
-  for (const entry of entries) {
-    const child = path.join(directory, entry.name);
-    if (entry.isSymbolicLink()) {
-      if (isDirectory(child)) {
-        return false;
-      }
-    } else if (
-      entry.isDirectory() &&
-      !isSkippedDirectoryName(entry.name) &&
-      !modifiedTimes.has(child) &&
-      (skippedDirectory === undefined ||
-        path.relative(skippedDirectory, child) !== '') &&
-      !addDirectoryTree(child, modifiedTimes, skippedDirectory)
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function isDirectory(fileName: string): boolean {
-  try {
-    return fs.statSync(fileName).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-/** -1 for a directory that is gone. */
-function getModifiedTime(directory: string): number {
-  try {
-    return fs.statSync(directory).mtimeMs;
-  } catch {
-    return -1;
-  }
 }
 
 /**
@@ -3906,7 +3474,7 @@ function recordMissingImports(
  * all but TS5011.)
  */
 const emitLayoutDiagnosticCodes = [
-  commonSourceDirectoryDiagnosticCode,
+  constants.commonSourceDirectoryDiagnosticCode,
   5055,
   5056,
   6059,
