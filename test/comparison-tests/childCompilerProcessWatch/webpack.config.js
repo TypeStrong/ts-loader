@@ -25,7 +25,7 @@ class CompileWorkerInChildCompiler {
                 const instance = getTSInstanceFromCache(childCompiler, 'child-compiler');
                 compilation.emitAsset(
                     'worker-typescript-process.txt',
-                    new webpack.sources.RawSource(isRunning(instance.typeScriptApiInstance.api) ? 'still running' : 'closed')
+                    new webpack.sources.RawSource(isRunning(instance.api) ? 'still running' : 'closed')
                 );
                 callback();
             });
