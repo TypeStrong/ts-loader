@@ -35,7 +35,7 @@ import {
   setFileLayer,
   wasEverLayered,
 } from './fileLayers';
-import { buildTypeScriptErrors, reportLoaderErrors } from './diagnostics';
+import { buildTypeScriptErrors } from './diagnostics';
 import type {
   CachedFileLayer,
   FileLayer,
@@ -63,6 +63,7 @@ import {
   isInDirectory,
 } from './projectDirectories';
 import {
+  failWithConfigErrors,
   getConfigOverrides,
   getOverriddenConfig,
   parseProjectConfig,
@@ -542,40 +543,6 @@ function requiresRootFileDiagnostics(config: ParsedCommandLine): boolean {
     !!rootDir &&
     config.fileNames.some(fileName => !isInDirectory(rootDir, fileName))
   );
-}
-
-/**
- * Reports a broken tsconfig's diagnostics - a hard failure, as in classic
- * ts-loader. The "Module build failed" message is returned, not thrown - see
- * `loader` in index.ts.
- *
- * They go on the module at once, and the errors stored for the file
- * (`apiFileName`, when type checking) go: they are of an earlier build, and
- * reporting them would take these off the compilation (see
- * removeCompilationTSLoaderErrors).
- */
-function failWithConfigErrors(
-  instance: TSInstance,
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-  configFileParsingDiagnostics: readonly Diagnostic[],
-  apiFileName?: string,
-): TypeScriptEmit {
-  if (apiFileName !== undefined) {
-    instance.pendingDiagnostics.delete(
-      instance.resolvedFilePathCache(apiFileName),
-    );
-  }
-  reportLoaderErrors(instance, loaderContext, configFileParsingDiagnostics, {
-    fallbackFile: instance.configFilePath,
-  });
-
-  return {
-    outputText: undefined,
-    sourceMapText: undefined,
-    configParseErrorMessage: instance.colors.red(
-      'error while parsing tsconfig.json',
-    ),
-  };
 }
 
 type SnapshotChanges = Pick<

@@ -1,9 +1,17 @@
 import * as path from 'path';
-import type { CompilerOptions, ParsedCommandLine } from 'typescript/sync';
+import type * as webpack from 'webpack';
+import type {
+  CompilerOptions,
+  Diagnostic,
+  ParsedCommandLine,
+} from 'typescript/sync';
 
+import { reportLoaderErrors } from './diagnostics';
 import type {
   ConfigOverrides,
   LoaderOptions,
+  TSInstance,
+  TypeScriptEmit,
   TypeScriptInstance,
 } from './types';
 
@@ -114,4 +122,38 @@ export function getOverriddenConfig(
     typeScriptInstance.configOverrides,
   );
   return typeScriptInstance.overriddenConfig;
+}
+
+/**
+ * Reports a broken tsconfig's diagnostics - a hard failure, as in classic
+ * ts-loader. The "Module build failed" message is returned, not thrown - see
+ * `loader` in index.ts.
+ *
+ * They go on the module at once, and the errors stored for the file
+ * (`apiFileName`, when type checking) go: they are of an earlier build, and
+ * reporting them would take these off the compilation (see
+ * removeCompilationTSLoaderErrors).
+ */
+export function failWithConfigErrors(
+  instance: TSInstance,
+  loaderContext: webpack.LoaderContext<LoaderOptions>,
+  configFileParsingDiagnostics: readonly Diagnostic[],
+  apiFileName?: string,
+): TypeScriptEmit {
+  if (apiFileName !== undefined) {
+    instance.pendingDiagnostics.delete(
+      instance.resolvedFilePathCache(apiFileName),
+    );
+  }
+  reportLoaderErrors(instance, loaderContext, configFileParsingDiagnostics, {
+    fallbackFile: instance.configFilePath,
+  });
+
+  return {
+    outputText: undefined,
+    sourceMapText: undefined,
+    configParseErrorMessage: instance.colors.red(
+      'error while parsing tsconfig.json',
+    ),
+  };
 }
