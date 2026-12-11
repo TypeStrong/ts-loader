@@ -1109,7 +1109,7 @@ function stageFileLayer(
     // Text the API holds without ever having been given it, it read from
     // disk: reading every compiled file again here would only repeat that.
     // Not only a file that has a layer now: the API keeps the layer of a
-    // file whose layer is taken away here.
+    // file that ts-loader has forgotten the layer of.
     const diskContents =
       snapshotIsCurrent && !wasEverLayered(fileLayers, layerKey)
         ? contents
