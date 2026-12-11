@@ -16,8 +16,8 @@ import {
   createTypeScriptInstance,
   getTypeScriptEmit,
   forgetRemovedBlocks,
-  isKnownProjectFile,
   recheckAllTransitiveDependants,
+  recordChangesSinceLastBuild,
   recordProgramDiagnostics,
   reopenTypeScriptApiClosedWithCompiler,
   restartTypeScriptApiIfDead,
@@ -86,16 +86,14 @@ function successLoader(
       return configParseErrorMessage;
     }
 
-    makeSourceMapAndFinish(
+    makeSourceMapAndFinish(loaderContext, callback, {
       sourceMapText,
       outputText,
       filePath,
       contents,
-      loaderContext,
-      callback,
-      options.allowTsInNodeModules,
+      allowTsInNodeModules: options.allowTsInNodeModules,
       inputSourceMap,
-    );
+    });
   } catch (error) {
     callback(error instanceof Error ? error : new Error(String(error)));
   }
@@ -186,8 +184,7 @@ function getTypeScriptInstance(
       loaderOptions.reportFiles,
       compiler.context,
     ),
-    resolvedFilePathCache,
-    typeScriptApiInstance: createTypeScriptInstance(
+    ...createTypeScriptInstance(
       loaderOptions,
       configFilePath,
       useCaseSensitiveFileNames,
@@ -213,86 +210,20 @@ function getTypeScriptInstance(
   // may be stale (see `pendingInvalidation`/`pendingChangedFiles` in types.ts).
   compiler.hooks.compile.tap('ts-loader', () => {
     reopenTypeScriptApiClosedWithCompiler(instance);
-    instance.typeScriptApiInstance.overriddenConfig = undefined;
     // `modifiedFiles`/`removedFiles` are undefined on the first build and on
-    // webpack 4 - only then is a full rescan needed.
-    if (
-      loaderUtils.isWebpack5 &&
-      (compiler.modifiedFiles !== undefined ||
-        compiler.removedFiles !== undefined)
-    ) {
-      // Merged into, not replacing, anything still unconsumed: a rebuild
-      // that compiles nothing through ts-loader (e.g. one that only deletes
-      // a file) never reaches updateSnapshot, and its changes would
-      // otherwise never reach the API. A file's latest change wins.
-      const typeScriptInstance = instance.typeScriptApiInstance;
-      const modifiedFileNames = [...(compiler.modifiedFiles ?? [])];
-      for (const fileName of [
-        ...modifiedFileNames,
-        ...(compiler.removedFiles ?? []),
-      ]) {
-        const filePath = instance.resolvedFilePathCache(fileName);
-        typeScriptInstance.filesSeenOnDisk.delete(filePath);
-        typeScriptInstance.dependencyVersionTags.delete(filePath);
-      }
-      // The watcher looks at the disk, so it reports a file that only
-      // webpack's input file system holds (a virtual module) as removed. It
-      // isn't, and it hasn't changed either: webpack rebuilds it if it has.
-      // Only files known to be virtual from their compile are asked about.
-      const removedFileNames = [...(compiler.removedFiles ?? [])].filter(
-        fileName => {
-          const { virtualResourcePaths, inputFiles } = typeScriptInstance;
-          const resourceKey = instance.resolvedFilePathCache(fileName);
-          if (!virtualResourcePaths.has(resourceKey)) {
-            return true;
-          }
-          if (inputFiles.isFileNow(fileName) !== false) {
-            return false;
-          }
-          virtualResourcePaths.delete(resourceKey);
-          return true;
-        },
-      );
-      const changedFiles = new Set([
-        ...(typeScriptInstance.pendingChangedFiles ?? []),
-        ...modifiedFileNames,
-      ]);
-      const removedFiles = new Set([
-        ...(typeScriptInstance.pendingRemovedFiles ?? []),
-        ...removedFileNames,
-      ]);
-      modifiedFileNames.forEach(fileName => removedFiles.delete(fileName));
-      removedFileNames.forEach(fileName => changedFiles.delete(fileName));
-      const { removedWatchedFiles } = typeScriptInstance;
-      removedFileNames.forEach(fileName => {
-        if (isKnownProjectFile(typeScriptInstance, fileName)) {
-          removedWatchedFiles.add(fileName);
-        }
-      });
-      modifiedFileNames.forEach(fileName =>
-        removedWatchedFiles.delete(fileName),
-      );
-      typeScriptInstance.pendingChangedFiles = changedFiles;
-      typeScriptInstance.pendingRemovedFiles = removedFiles;
-      // Left `undefined` if a full recheck is still owed from an earlier build.
-      if (typeScriptInstance.watcherChangedFiles) {
-        for (const fileName of [...modifiedFileNames, ...removedFileNames]) {
-          typeScriptInstance.watcherChangedFiles.add(fileName);
-        }
-      }
-    } else {
-      instance.typeScriptApiInstance.pendingInvalidation = true;
-      instance.typeScriptApiInstance.watcherChangedFiles = undefined;
-      instance.typeScriptApiInstance.filesSeenOnDisk.clear();
-      instance.typeScriptApiInstance.dependencyVersionTags.clear();
-    }
+    // webpack 4.
+    recordChangesSinceLastBuild(
+      instance,
+      loaderUtils.isWebpack5 ? compiler.modifiedFiles : undefined,
+      loaderUtils.isWebpack5 ? compiler.removedFiles : undefined,
+    );
   });
 
   // Each instance holds a live `tsgo` child process that nothing else kills,
   // leaking one per compiler otherwise. `watchClose` covers watch mode;
   // `shutdown` (webpack 5 only) covers run/close.
   function disposeTypeScriptApiInstance() {
-    if (!closeTypeScriptApiWithCompiler(instance.typeScriptApiInstance)) {
+    if (!closeTypeScriptApiWithCompiler(instance)) {
       log.logInfo(
         'failed to close TypeScript API child process, it may have already been closed',
       );
@@ -334,7 +265,7 @@ function addPostCompileHooks(
   const report = (compilation: webpack.Compilation) => {
     if (!compilation.compiler.isChild()) {
       // The recheck empties this set before it does any work.
-      const changedFiles = instance.typeScriptApiInstance.changedFilesThisBuild;
+      const changedFiles = instance.changedFilesThisBuild;
       let modulesByFile: ModulesByFile | undefined;
       const getModulesByFile = () =>
         (modulesByFile ??= determineModulesByFile(compilation, instance));
@@ -349,7 +280,7 @@ function addPostCompileHooks(
         }
         // Still owed: webpack won't rebuild these files' dependants itself,
         // so the next build's recheck has to cover them.
-        instance.typeScriptApiInstance.changedFilesThisBuild = changedFiles;
+        instance.changedFilesThisBuild = changedFiles;
         // A plain Error: webpack 4 has no WebpackError.
         compilation.errors.push(
           withCause(
@@ -632,20 +563,31 @@ function arrify<T>(value: T | T[] | undefined) {
   return value === undefined ? [] : Array.isArray(value) ? value : [value];
 }
 
+interface CompiledModule {
+  sourceMapText: string | undefined;
+  outputText: string | undefined;
+  filePath: string;
+  contents: string;
+  allowTsInNodeModules: boolean;
+  inputSourceMap: Record<string, unknown> | undefined;
+}
+
 /**
  * A function of its own, under this name, because the name is a frame of
  * the stack trace users see for the error below, as it was in classic
  * ts-loader (see the nodeModulesMeaningfulErrorWhenImportingTs test).
  */
 function makeSourceMapAndFinish(
-  sourceMapText: string | undefined,
-  outputText: string | undefined,
-  filePath: string,
-  contents: string,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   callback: ReturnType<webpack.LoaderContext<LoaderOptions>['async']>,
-  allowTsInNodeModules: boolean,
-  inputSourceMap?: Record<string, unknown>,
+  {
+    sourceMapText,
+    outputText,
+    filePath,
+    contents,
+    allowTsInNodeModules,
+    inputSourceMap,
+  }: CompiledModule,
 ) {
   setModuleMeta(loaderContext, contents);
 

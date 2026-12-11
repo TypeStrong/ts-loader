@@ -1,7 +1,7 @@
 import { EOL } from 'os';
 import * as path from 'path';
 import picomatch from 'picomatch';
-import * as webpack from 'webpack';
+import type * as webpack from 'webpack';
 import type { Diagnostic } from 'typescript/sync';
 
 import type { Colors } from './colors';
@@ -16,12 +16,15 @@ import type {
 } from './types';
 import {
   addErrorToModule,
+  emitAsset,
+  getModuleErrors,
   getOrCreate,
-  isWebpack5,
   makeError,
+  setModuleErrors,
   toAssetPath,
   toForwardSlashPath,
   tsLoaderSource,
+  wasModuleBuilt,
 } from './loaderUtils';
 
 /** Indexed by TypeScript's DiagnosticCategory: Warning, Error, Suggestion, Message */
@@ -32,7 +35,7 @@ const diagnosticCategoryNames = [
   'message',
 ] as const;
 
-export function reportTypeScriptErrors(
+function reportTypeScriptErrors(
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   errors: readonly webpack.WebpackError[],
 ) {
@@ -45,6 +48,25 @@ export function reportTypeScriptErrors(
       loaderContext.emitError(error);
     }
   });
+}
+
+/** Puts the errors of a loader call on its module at once. */
+export function reportLoaderErrors(
+  instance: TSInstance,
+  loaderContext: webpack.LoaderContext<LoaderOptions>,
+  diagnostics: readonly Diagnostic[],
+  names: ErrorFileNames,
+) {
+  reportTypeScriptErrors(
+    loaderContext,
+    buildTypeScriptErrors(
+      instance,
+      diagnostics,
+      loaderContext.context,
+      loaderContext._module,
+      names,
+    ),
+  );
 }
 
 /**
@@ -215,21 +237,7 @@ export function emitPendingDeclarationFiles(
     for (const { fileName, text } of files) {
       const assetPath = toAssetPath(compilation.compiler.outputPath, fileName);
 
-      if (isWebpack5) {
-        compilation.emitAsset(assetPath, new webpack.sources.RawSource(text));
-      } else {
-        (
-          compilation as unknown as {
-            assets: Record<
-              string,
-              { source: () => string; size: () => number }
-            >;
-          }
-        ).assets[assetPath] = {
-          source: () => text,
-          size: () => Buffer.byteLength(text, 'utf8'),
-        };
-      }
+      emitAsset(compilation, assetPath, text);
     }
   }
 }
@@ -251,7 +259,7 @@ export function buildTypeScriptErrors(
   // or whole-program error in tsconfig.json, which no pattern is written for.
   const isInSourceFile = names.fallbackFile === undefined;
 
-  return instance.typeScriptApiInstance
+  return instance
     .sortAndDeduplicateDiagnostics(diagnostics)
     .filter(
       diagnostic =>
@@ -349,10 +357,7 @@ function buildTypeScriptError(
     code: diagnostic.code,
     severity: (diagnosticCategoryNames[diagnostic.category] ??
       'error') as Severity,
-    content: instance.typeScriptApiInstance.flattenDiagnosticMessage(
-      diagnostic,
-      EOL,
-    ),
+    content: instance.flattenDiagnosticMessage(diagnostic, EOL),
     file: diagnosticFile,
     line: start === undefined ? 0 : start.line,
     character: start === undefined ? 0 : start.character,
@@ -484,29 +489,6 @@ export function isRestoredModuleOfInstance(
   );
 }
 
-/** Always true on webpack 4, which has no persistent cache to restore from. */
-export function wasModuleBuilt(
-  compilation: webpack.Compilation,
-  module: webpack.Module,
-) {
-  return !isWebpack5 || compilation.builtModules.has(module);
-}
-
-/** webpack 4 keeps a module's errors in a plain array. */
-interface Webpack4Module {
-  errors?: webpack.WebpackError[];
-}
-
-function getModuleErrors(
-  module: webpack.Module,
-): Iterable<webpack.WebpackError> {
-  return (
-    (isWebpack5
-      ? module.getErrors()
-      : (module as unknown as Webpack4Module).errors) ?? []
-  );
-}
-
 function moduleHasTSLoaderErrors(
   module: webpack.Module,
   loaderOptions: LoaderOptions,
@@ -530,15 +512,7 @@ function removeModuleTSLoaderErrors(
   const errors = Array.from(getModuleErrors(module)).filter(
     error => !isTSLoaderModuleError(error, loaderOptions),
   );
-  if (isWebpack5) {
-    // webpack 5 can only clear a module's warnings along with its errors.
-    const warnings = Array.from(module.getWarnings() ?? []);
-    module.clearWarningsAndErrors();
-    warnings.forEach(warning => module.addWarning(warning));
-    errors.forEach(error => module.addError(error));
-  } else {
-    (module as unknown as Webpack4Module).errors = errors;
-  }
+  setModuleErrors(module, errors);
   return true;
 }
 
