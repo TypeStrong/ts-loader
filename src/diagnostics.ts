@@ -19,6 +19,7 @@ import {
   emitAsset,
   getModuleErrors,
   getOrCreate,
+  isWebpack5,
   makeError,
   setModuleErrors,
   toAssetPath,
