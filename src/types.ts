@@ -29,11 +29,9 @@ export interface FileLocation {
 
 /**
  * A canonical map key from `resolvedFilePathCache`: resolved, and lowercased
- * on case-insensitive filesystems. Not for passing to the API (see
- * `TypeScriptInstance.configFilePath`).
- *
- * The form to compare names in: the API's name for a file and webpack's can
- * differ in slashes and in case on Windows, and have the same key.
+ * on case-insensitive filesystems. The form to compare the API's and
+ * webpack's names in: they can differ in slashes and case on Windows. Not for
+ * passing to the API.
  */
 export type FilePath = string & { __filePathBrandedType: unknown };
 
@@ -68,31 +66,22 @@ export interface LoaderOptions {
 
 export interface SyntheticProgram {
   id: SyntheticProjectId;
-  /**
-   * The root files/options it was last (re)configured with, serialized - a
-   * mismatch against the current ones means it needs reconfiguring.
-   */
+  /** The root files/options it was last configured with, serialized. */
   configuration: string;
 }
 
 export interface SourceFileNames {
   fileNames: readonly string[];
-  /** The same files, by canonical key. */
   filePaths: ReadonlySet<FilePath>;
 }
 
-/** A project's files as last classified - see getProjectFiles. */
 export interface ProjectFiles {
   /** The program's file list this was worked out from. */
   sourceFileNames: SourceFileNames;
   /** Without default-lib and external-library files. */
   fileNames: readonly string[];
-  /** The declaration files among `fileNames`. */
   dtsFileNames: readonly string[];
-  /**
-   * The external-library files outside node_modules, by canonical key - see
-   * isLinkedLibraryFile.
-   */
+  /** The external-library files outside node_modules. */
   linkedLibraryFilePaths: ReadonlySet<FilePath>;
 }
 
@@ -110,7 +99,7 @@ export interface ConfigOverrides {
 interface ProjectDirectories {
   /** The file list the check was last set up for. */
   fileNames: readonly string[];
-  /** `undefined` where the directories can't be watched - see addDirectoryTree. */
+  /** `undefined` where the directories can't be watched. */
   modifiedTimes: Map<string, number> | undefined;
   /** webpack's output directory, when it's left out of the walk. */
   skippedDirectory: string | undefined;
@@ -120,12 +109,9 @@ interface ProjectDirectories {
 
 export type CreateFileSystemLayer = typeof createFileSystemLayer;
 
-/**
- * webpack's input file system, which can hold files that aren't on disk
- * (virtual modules, an in-memory file system).
- */
+/** webpack's input file system, which can hold files that aren't on disk. */
 export interface InputFiles {
-  /** `undefined` if it can't be told: asking failed with an error code that isn't "no such file". */
+  /** `undefined` if asking failed with an error code that isn't "no such file". */
   isFile: (fileName: string) => boolean | undefined;
   /**
    * The same, leaving no trace of "no such file": webpack's file system
@@ -143,26 +129,21 @@ export interface FileLayer {
   /** Whether webpack's file system had `resourcePath` as a file when it was compiled. */
   wasFile: boolean;
   /**
-   * The contents aren't what is on disk (another loader ran first, or the
-   * file only exists as a layer), so a restarted process has to be sent them.
+   * The contents aren't what is on disk, so a restarted process has to be sent
+   * them.
    */
   differsFromDisk: boolean;
-  /**
-   * Set for a part of `resourcePath` other than its script - see
-   * getVueBlockName.
-   */
+  /** Set for a part of `resourcePath` other than its script. */
   blockName: string | undefined;
-  /** The name the file's errors are shown under. */
   displayFileName: string;
   /**
-   * The resource of the webpack module the file was compiled as: its path,
-   * and the query if it has one, as a Vue block does.
+   * Of the webpack module the file was compiled as: its path, and the query if
+   * it has one.
    */
   resource: string;
   /**
    * Set until the file is next compiled, if no loader call gave it and its
-   * name is one ts-loader made up: its errors are those stored with its
-   * module, unless a change reaches it - see restoreCachedFileLayers.
+   * name is one ts-loader made up: its errors are those stored with its module.
    */
   keepsStoredErrors?: boolean;
 }
@@ -170,27 +151,26 @@ export interface FileLayer {
 /** The API has the layer for the file, or is owed it. */
 interface LayeredFileRecord {
   status: 'layered';
-  /** As the file was last compiled. */
   layer: FileLayer;
   /** Compiled since the last snapshot update, which is to carry the layer. */
   unsent: boolean;
   /**
    * The file was on disk under the name webpack watches it by when last
-   * compiled, and its watcher hasn't reported it since - see stageFileLayer.
+   * compiled, and its watcher hasn't reported it since.
    */
   seenOnDisk: boolean;
 }
 
 /**
- * The file was removed. It was compiled under its own name, so its layer is
- * kept until it is put back - see refreshChangedFileLayers.
+ * It was compiled under its own name, so its layer is kept until it is put
+ * back.
  */
 interface RemovedFileRecord {
   status: 'removed';
   layer: FileLayer;
   /**
-   * The name to hide from the API in the next snapshot update, as given to
-   * the API - see forgetRemovedFileLayers. `undefined` once hidden.
+   * The name to hide from the API in the next snapshot update. `undefined` once
+   * hidden.
    */
   pathToHide: string | undefined;
 }
@@ -198,7 +178,6 @@ interface RemovedFileRecord {
 /** The file has no layer now. The process was given one, and keeps it. */
 interface ForgottenFileRecord {
   status: 'forgotten';
-  /** As for a removed file. */
   pathToHide: string | undefined;
 }
 
@@ -208,8 +187,8 @@ export type FileLayerRecord =
 /** Changed only by the functions of fileLayers.ts. */
 export interface FileLayers {
   /**
-   * One for every file this process has ever been given a layer for, or is
-   * owed one, by the canonical key of the layer's name.
+   * One for every file this process has ever been given a layer for, or is owed
+   * one.
    */
   records: Map<FilePath, FileLayerRecord>;
   /** The files whose record has something for the next snapshot update. */
@@ -217,37 +196,27 @@ export interface FileLayers {
 }
 
 /**
- * What a loader call gave TypeScript of a file, as kept with the file's
- * module - see restoreCachedFileLayers.
+ * What a loader call gave TypeScript of a file, as kept with the file's module.
  */
 export interface CachedFileLayer {
   /** webpack's name for the file, with any suffix ts-loader added. */
   fileName: string;
   resourcePath: string;
-  /** See getVueBlockName. */
   blockName: string | undefined;
   contents: string;
-  /**
-   * The project files it imported when it was compiled. `undefined` if an
-   * import was not found: the recheck then looks again - see
-   * forgetImportsNewFilesMaySatisfy.
-   */
+  /** `undefined` if an import was not found: the recheck then looks again. */
   directImports: readonly string[] | undefined;
 }
 
 /**
- * What belongs to one `tsgo` process, and is made again when the process
- * is replaced - see replaceTypeScriptApi. No field is optional, so that a
- * new process leaves none of the last one's behind.
+ * What belongs to one `tsgo` process. No field is optional, so that a new
+ * process leaves none of the last one's behind.
  */
 export interface TypeScriptProcessState {
   api: API;
-  /**
-   * The process was ended on purpose, when its compiler was done with it -
-   * see closeTypeScriptApiWithCompiler.
-   */
+  /** The process was ended on purpose, when its compiler was done with it. */
   closedWithCompiler: boolean | undefined;
-  /** The API's own: makes one request of several, for `api.batch`. */
+  /** Makes one request of several, for `api.batch`. */
   all: typeof all;
   flattenDiagnosticMessage: typeof flattenDiagnosticMessage;
   sortAndDeduplicateDiagnostics: typeof sortAndDeduplicateDiagnostics;
@@ -256,19 +225,11 @@ export interface TypeScriptProcessState {
   overriddenConfig: ParsedCommandLine | undefined;
   transpileConfig: ParsedCommandLine | undefined;
   transpileConfigDiagnostics: readonly Diagnostic[] | undefined;
-  /** The primary project's config files, as last read - see updateSnapshot. */
+  /** The primary project's config files, as last read. */
   configFileNames: readonly string[] | undefined;
-  /**
-   * The current snapshot, refreshed by updateSnapshot and layered onto per
-   * file by layerFileContents.
-   */
   snapshot: Snapshot | undefined;
-  /** See ensureOrphanProgram. */
   orphanProgram: SyntheticProgram | undefined;
-  /**
-   * What the orphan program was last asked to be, for the config it was
-   * worked out from. Cleared whenever `orphanRootFileNames` changes.
-   */
+  /** Cleared whenever `orphanRootFileNames` changes. */
   orphanProgramParams:
     | {
         primaryConfig: ParsedCommandLine;
@@ -283,71 +244,53 @@ export interface TypeScriptProcessState {
   recheckWithoutSnapshot: boolean;
   /**
    * This process replaced one that died, and what ts-loader had worked out
-   * with that one went with it: which files import which, and what a
-   * recheck that failed had left to check. So the next end-of-build recheck
-   * checks every file of the project.
+   * with that one went with it. So the next end-of-build recheck checks
+   * every file of the project.
    */
   recheckEverything: boolean;
-  /** What the process has been given of each file - see FileLayers. */
   fileLayers: FileLayers;
   /**
-   * The names hidden from the API (see `pathToHide`) since the last
-   * end-of-build recheck, whose importers it has to check again.
+   * The names hidden from the API since the last end-of-build recheck, whose
+   * importers it has to check again.
    */
   hiddenLayerPaths: Set<string>;
   /**
-   * The version tags of the files that compiled files depend on, by the
-   * file webpack watches for each, until its watcher reports the file -
-   * see getDependencyVersionTag.
+   * By the file webpack watches for each dependency, until its watcher reports
+   * the file.
    */
   dependencyVersionTags: Map<FilePath, string>;
   primaryProjectOpened: boolean;
   /**
    * Forces a full rescan (`invalidateAll`) on the first updateSnapshot of a
-   * build. Set on creation and by the `compile` hook when webpack can't say
-   * what changed (first build, webpack 4).
+   * build. Set when webpack can't say what changed (first build, webpack 4).
    */
   pendingInvalidation: boolean;
   /**
-   * Webpack 5 watcher's changed files since the last build, set by the
-   * `compile` hook - a cheaper, targeted alternative to `pendingInvalidation`
-   * that lets `directImportsCache` survive. Consumed by the first
-   * updateSnapshot of a build.
+   * Webpack 5 watcher's changed files since the last build - a cheaper
+   * alternative to `pendingInvalidation` that lets `directImportsCache`
+   * survive. Consumed by the first updateSnapshot of a build.
    */
   pendingChangedFiles: ReadonlySet<string> | undefined;
   pendingRemovedFiles: ReadonlySet<string> | undefined;
-  /**
-   * Each project file's direct resolved imports (see getDirectResolvedImports),
-   * kept across builds and pruned by updateSnapshot.
-   */
+  /** Kept across builds and pruned by updateSnapshot. */
   directImportsCache: Map<FilePath, readonly string[]>;
   /**
    * The files last checked with a "Cannot find module" error, whose
-   * `directImportsCache` entry so lacks that import - see
-   * forgetImportsNewFilesMaySatisfy.
+   * `directImportsCache` entry so lacks that import.
    */
   filesWithMissingImports: Set<FilePath>;
-  /**
-   * A file that isn't on disk has been layered for the first time since the
-   * last end-of-build recheck.
-   */
+  /** Since the last end-of-build recheck. */
   layerOnlyFileAdded: boolean;
-  /**
-   * The directories new project files could appear in, with their modified
-   * times as last seen - see haveProjectDirectoriesChanged.
-   */
   projectDirectories: ProjectDirectories | undefined;
-  /** Keyed by project (primary or orphan program) - see getProjectFiles. */
+  /** Keyed by project (primary or orphan program). */
   projectFilesCache: Map<FilePath, ProjectFiles>;
   /**
-   * Every file webpack's watcher reported changed or removed since the last
-   * recheckAllTransitiveDependants - unlike `pendingChangedFiles`/
-   * `pendingRemovedFiles`, not consumed by the first compile of a build, so
-   * the end-of-build recheck can see files no loader call ever touches.
-   * `undefined` when webpack can't say (the first build, or webpack 4).
+   * Unlike `pendingChangedFiles`, not consumed by the first compile of a
+   * build, so the end-of-build recheck can see files no loader call ever
+   * touches. `undefined` when webpack can't say (the first build, or webpack 4).
    */
   watcherChangedFiles: Set<string> | undefined;
-  /** What `programErrors` was read from - see recordProgramDiagnostics. */
+  /** What `programErrors` was read from. */
   programErrorsSource: Snapshot | ParsedCommandLine | undefined;
   programErrors: webpack.WebpackError[] | undefined;
 }
@@ -355,44 +298,40 @@ export interface TypeScriptProcessState {
 /** The rest is kept when the process is replaced. */
 export interface TypeScriptInstance extends TypeScriptProcessState {
   resolvedFilePathCache: ResolvedFilePathCache;
-  /** Real-cased, as given to the API - not a canonical key (see FilePath). */
+  /** Real-cased, as given to the API - not a canonical key. */
   configFilePath: string;
   /**
    * The `compilerOptions`/`context` loader options, when either is set. The
    * project the API opens from tsconfig.json can't take them, so every file
-   * is then compiled in the synthetic program - see getOverriddenConfig.
+   * is then compiled in the synthetic program.
    */
   configOverrides?: ConfigOverrides;
   useCaseSensitiveFileNames: boolean;
-  /** webpack's `output.path` - see haveProjectDirectoriesChanged. */
   outputPath: string | undefined;
   inputFiles: InputFiles;
   /**
-   * Orphan files that had to be added to `orphanProgram` as extra roots,
-   * canonical key -> api-facing name.
+   * Orphan files added to `orphanProgram` as extra roots, canonical key ->
+   * api-facing name.
    */
   orphanRootFileNames: Map<FilePath, string>;
   /**
-   * The project's files that webpack's watcher reported as removed, by its
-   * name for each, until it reports them back: it stops watching a removed
-   * file, and one that no module imports has nothing else to say that it has
-   * returned.
+   * By webpack's name for each, until its watcher reports them back: it stops
+   * watching a removed file, and one that no module imports has nothing else
+   * to say that it has returned.
    */
   removedWatchedFiles: Set<string>;
   /**
-   * webpack's names of the compiled files that its input file system holds
-   * and the disk doesn't (virtual modules).
+   * webpack's names of the compiled files that its input file system holds and
+   * the disk doesn't.
    */
   virtualResourcePaths: Set<FilePath>;
   /**
-   * Api-facing names of files compiled this build, consumed by
-   * recheckAllTransitiveDependants at the end of the build. Kept when the
-   * process is replaced: their dependants still need that recheck.
+   * Api-facing names, consumed by recheckAllTransitiveDependants. Kept when
+   * the process is replaced: their dependants still need that recheck.
    */
   changedFilesThisBuild: Set<string>;
 }
 
-/** What a loader call gets back for a file - see getTypeScriptEmit. */
 export interface TypeScriptEmit {
   outputText: string | undefined;
   sourceMapText: string | undefined;
@@ -404,9 +343,8 @@ export interface PendingTypeScriptDiagnostics {
   /** The name the errors are shown under. */
   fileName: string;
   /**
-   * The resource of the webpack module the file was compiled as - see
-   * `FileLayer.resource`. `undefined` for a file no loader call has
-   * compiled, whose module, if it has one, is the one of the file itself.
+   * `undefined` for a file no loader call has compiled, whose module, if it
+   * has one, is the one of the file itself.
    */
   resource?: string;
   errors: webpack.WebpackError[];
@@ -420,9 +358,8 @@ interface PendingDeclarationFile {
 interface PendingDeclarationEmit {
   files: PendingDeclarationFile[];
   /**
-   * What emitting them reported, such as an exported type that can't be
-   * written out (TS4094). Reported with the file's other errors - see
-   * reportPendingTypeScriptDiagnostics.
+   * What emitting them reported, such as an exported type that can't be written
+   * out (TS4094).
    */
   errors: webpack.WebpackError[];
 }
@@ -437,8 +374,8 @@ export interface TSInstance extends TypeScriptInstance {
   /** The `reportFiles` option, compiled; `undefined` if it filters nothing. */
   matchesReportFiles: ((fileName: string) => boolean) | undefined;
   /**
-   * By the name TypeScript knows the file under, which is not always the
-   * one webpack does - see toApiFacingFileName.
+   * By the name TypeScript knows the file under, which is not always the one
+   * webpack does.
    */
   pendingDiagnostics: Map<FilePath, PendingTypeScriptDiagnostics>;
   pendingDeclarationFiles: Map<FilePath, PendingDeclarationEmit>;

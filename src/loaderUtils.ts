@@ -56,7 +56,6 @@ export function addErrorToModule(
   }
 }
 
-/** webpack 4 keeps a module's errors in a plain array. */
 interface Webpack4Module {
   errors?: webpack.WebpackError[];
 }
@@ -95,17 +94,15 @@ export function wasModuleBuilt(
 }
 
 interface ResourceParts {
-  /** As a loader has it in `resourcePath`. */
   path: string;
   /** With its `?`, or empty. */
   query: string;
 }
 
 /**
- * The path and the query of a module's `resource`, which is webpack's
- * request and not a path: a query and a fragment can follow the path in it,
- * and webpack 5 writes a `#` of the path or the query as `\0#`. webpack 4
- * knows no fragment, and escapes nothing.
+ * A module's `resource` is webpack's request and not a path: a query and a
+ * fragment can follow the path in it, and webpack 5 writes a `#` of the path
+ * or the query as `\0#`. webpack 4 knows no fragment, and escapes nothing.
  */
 export function parseResource(resource: string): ResourceParts {
   if (!isWebpack5) {
@@ -215,10 +212,7 @@ export function tsLoaderSource(loaderOptions: LoaderOptions) {
   return `ts-loader-${loaderOptions.instance}`;
 }
 
-/**
- * Stands for a file's text in what webpack hashes with a module
- * (`buildMeta`): the same for the same text, in any process.
- */
+/** The same for the same text, in any process. */
 export function toContentVersionTag(text: string): string {
   return crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);
 }
@@ -231,7 +225,6 @@ export function toForwardSlashPath(fileName: string): string {
   return fileName.replace(/\\/g, '/');
 }
 
-/** The name webpack emits `fileName` under: relative to its output path. */
 export function toAssetPath(outputPath: string, fileName: string): string {
   return toForwardSlashPath(path.relative(outputPath, fileName));
 }
@@ -256,7 +249,7 @@ export function getOrCreate<K, V>(
 
 /**
  * As the TypeScript process would read it, which is from the disk whatever
- * webpack's input file system holds. `undefined` if it can't be read.
+ * webpack's input file system holds.
  */
 export function readDiskFile(fileName: string): string | undefined {
   try {
@@ -268,10 +261,9 @@ export function readDiskFile(fileName: string): string | undefined {
 }
 
 /**
- * `api.batch` for any number of requests, a chunk at a time, which bounds
- * the size of each batched request and of its response. `batch` also takes
- * its requests as arguments, and Node.js can't pass much over 100,000 of
- * those.
+ * A chunk at a time bounds the size of each batched request and of its
+ * response. `batch` also takes its requests as arguments, and Node.js can't
+ * pass much over 100,000 of those.
  */
 export function batchInChunks<Request extends AnyAPIRequestGenerator>(
   api: API,

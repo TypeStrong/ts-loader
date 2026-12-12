@@ -20,7 +20,7 @@ export function hasFileLayer(
   return getFileLayer(fileLayers, layerKey) !== undefined;
 }
 
-/** Those of getFileLayer, in the order the files were layered. */
+/** In the order the files were layered. */
 export function* getFileLayers({
   records,
 }: FileLayers): IterableIterator<[FilePath, FileLayer]> {
@@ -31,7 +31,6 @@ export function* getFileLayers({
   }
 }
 
-/** The layer of a removed file that is kept for its return. */
 export function getRemovedFileLayer(
   { records }: FileLayers,
   layerKey: FilePath,
@@ -50,7 +49,6 @@ export function* getRemovedFileLayers({
   }
 }
 
-/** Whether this process has ever been given a layer for the file, or is owed one. */
 export function wasEverLayered(
   { records }: FileLayers,
   layerKey: FilePath,
@@ -58,7 +56,6 @@ export function wasEverLayered(
   return records.has(layerKey);
 }
 
-/** See `seenOnDisk` of LayeredFileRecord. */
 export function isSeenOnDisk(
   { records }: FileLayers,
   layerKey: FilePath,
@@ -67,7 +64,6 @@ export function isSeenOnDisk(
   return record?.status === 'layered' && record.seenOnDisk;
 }
 
-/** For a file webpack's watcher reports; every file, with no `layerKey`. */
 export function forgetSeenOnDisk({ records }: FileLayers, layerKey?: FilePath) {
   for (const record of layerKey === undefined
     ? records.values()
@@ -78,7 +74,6 @@ export function forgetSeenOnDisk({ records }: FileLayers, layerKey?: FilePath) {
   }
 }
 
-/** Whether the file's name is still to be hidden from the API. */
 export function isOwedHiding(
   { records }: FileLayers,
   layerKey: FilePath,
@@ -101,9 +96,8 @@ export function hasNamesOwedHiding({ records, owed }: FileLayers): boolean {
 }
 
 /**
- * Gives the file a layer, in place of whatever was known of it. `send` is
- * false where the API already has the layer's text for the file; a layer
- * that was owed stays owed.
+ * `send` is false where the API already has the layer's text for the file; a
+ * layer that was owed stays owed.
  */
 export function setFileLayer(
   fileLayers: FileLayers,
@@ -122,10 +116,8 @@ export function setFileLayer(
 }
 
 /**
- * Takes the file's layer away, if it has one. `pathToHide` is the name to
- * hide from the API, which keeps a layer whatever it is told of the file.
- * With `keepForReturn` the layer is kept for the file's return - see
- * getRemovedFileLayer.
+ * `pathToHide` is the name to hide from the API, which keeps a layer whatever
+ * it is told of the file.
  */
 export function removeFileLayer(
   fileLayers: FileLayers,
@@ -148,11 +140,10 @@ export function removeFileLayer(
 
 interface OwedToSnapshot {
   layers: FileLayer[];
-  /** Empty unless asked for. */
   pathsToHide: string[];
 }
 
-/** What the next snapshot update has to carry. Nothing is marked as sent. */
+/** Nothing is marked as sent. */
 export function getOwedToSnapshot(
   { records, owed }: FileLayers,
   withPathsToHide: boolean,
@@ -170,7 +161,6 @@ export function getOwedToSnapshot(
   return { layers, pathsToHide };
 }
 
-/** For an update that carried what getOwedToSnapshot gave. */
 export function markSentToSnapshot(
   { records, owed }: FileLayers,
   withPathsToHide: boolean,
@@ -189,9 +179,8 @@ export function markSentToSnapshot(
 }
 
 /**
- * For a process that replaces this one, which has none of the layers this
- * one was sent and reads every other file from disk: the layers it has to
- * be sent, all of them owed.
+ * For a process that replaces this one, which has none of the layers this one
+ * was sent and reads every other file from disk.
  */
 export function carryToNewProcess(fileLayers: FileLayers): FileLayers {
   const carried = createFileLayers();
@@ -220,8 +209,8 @@ function owedKind(
 
 /**
  * The one place a record is replaced, so that `owed` and the order of the
- * records follow: a file that gets a layer where it had none goes last, and
- * so does one that comes to owe something else than before.
+ * records follow: a file that gets a layer where it had none goes last, and so
+ * does one that comes to owe something else than before.
  */
 function setRecord(
   { records, owed }: FileLayers,

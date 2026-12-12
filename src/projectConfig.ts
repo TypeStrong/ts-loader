@@ -25,10 +25,6 @@ export function getConfigOverrides(
     : { compilerOptions, context: loaderOptions.context };
 }
 
-/**
- * The project's config with the `compilerOptions` loader option merged over
- * tsconfig.json's own, and relative paths resolved against `context`.
- */
 function parseConfigWithOverrides(
   typeScriptInstance: TypeScriptInstance,
   { compilerOptions, context }: ConfigOverrides,
@@ -71,18 +67,16 @@ const dependentOptions: readonly (readonly [string, ...string[]])[] = [
 ];
 
 /**
- * When the `compilerOptions` loader option names an option and leaves it
- * off, the options that then have nothing they need are dropped with it, so
- * one override is enough. An option the override sets itself is kept, and
- * so errors if it lacks what it needs.
+ * When the `compilerOptions` loader option leaves an option off, the options
+ * that then have nothing they need are dropped with it, so one override is
+ * enough. An option the override sets itself is kept, and so errors.
  */
 function removeOrphanedOptions(
   options: CompilerOptions,
   overrides: Record<string, unknown>,
 ): CompilerOptions {
   const remaining: Record<string, unknown> = { ...options };
-  // The options the override is responsible for being off: the ones it
-  // names, and each one dropped here because of them.
+  // The ones the override names, and each one dropped here because of them.
   const turnedOff = new Set(Object.keys(overrides));
   for (const [dependentOption, ...neededOptions] of dependentOptions) {
     if (
@@ -90,8 +84,7 @@ function removeOrphanedOptions(
       neededOptions.some(option => turnedOff.has(option)) &&
       !neededOptions.some(option => remaining[option])
     ) {
-      // Only an option that was set carries the chain on: an unset one
-      // wasn't turned off by anything.
+      // Only an option that was set carries the chain on.
       if (dependentOption in remaining) {
         turnedOff.add(dependentOption);
       }
@@ -110,7 +103,6 @@ export function parseProjectConfig(
   );
 }
 
-/** `undefined` unless `compilerOptions` or `context` is set. */
 export function getOverriddenConfig(
   typeScriptInstance: TypeScriptInstance,
 ): ParsedCommandLine | undefined {
@@ -125,14 +117,10 @@ export function getOverriddenConfig(
 }
 
 /**
- * Reports a broken tsconfig's diagnostics - a hard failure, as in classic
- * ts-loader. The "Module build failed" message is returned, not thrown - see
- * `loader` in index.ts.
- *
- * They go on the module at once, and the errors stored for the file
- * (`apiFileName`, when type checking) go: they are of an earlier build, and
- * reporting them would take these off the compilation (see
- * removeCompilationTSLoaderErrors).
+ * A hard failure, as in classic ts-loader. The message is returned, not
+ * thrown: see `loader` in index.ts. The errors stored for the file go: they
+ * are of an earlier build, and reporting them would take these off the
+ * compilation.
  */
 export function failWithConfigErrors(
   instance: TSInstance,

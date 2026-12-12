@@ -10,19 +10,14 @@ import type { LoaderOptions, TSInstance, TypeScriptEmit } from './types';
 
 interface FileToTranspile {
   fileName: string;
-  /** See toApiFacingFileName. */
   apiFileName: string;
   /** Whether it is a block of a file, as a Vue SFC's `<script>` is. */
   isBlock: boolean;
   contents: string;
-  /** The project's, parsed without errors - see getTranspileConfig. */
+  /** The project's, parsed without errors. */
   compilerOptions: CompilerOptions;
 }
 
-/**
- * Program-less single-file transforms, which need only the project's
- * compiler options.
- */
 export function getTranspileOnlyEmit(
   instance: TSInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
@@ -66,12 +61,10 @@ export function getTranspileOnlyEmit(
 }
 
 /**
- * Reports a single-file transform's diagnostics, without those it gives for
- * the project. It repeats the project's option errors for every file;
- * they're reported once per build, by recordProgramDiagnostics. And its
- * TS5011 is worked out from the one file it was given.
- *
- * No type-check to wait for, so reported immediately, matching classic.
+ * A single-file transform repeats the project's option errors for every file;
+ * they're reported once per build, by recordProgramDiagnostics. And its TS5011
+ * is worked out from the one file it was given. No type-check to wait for, so
+ * reported immediately, matching classic.
  */
 function reportTranspileDiagnostics(
   instance: TSInstance,
@@ -95,10 +88,7 @@ function reportTranspileDiagnostics(
   });
 }
 
-/**
- * transpileDeclaration returns raw text, not a named output file, so the
- * output path is computed here, and the file is emitted directly.
- */
+/** transpileDeclaration returns raw text, not a named output file. */
 function emitTranspileOnlyDeclarationFile(
   instance: TSInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
@@ -132,7 +122,6 @@ function emitTranspileOnlyDeclarationFile(
   }
 }
 
-/** `.ts`/`.tsx` -> `.d.ts`, `.mts`/`.cts` -> `.d.mts`/`.d.cts`, as TypeScript does. */
 function toDeclarationFileName(fileName: string): string {
   const match = /\.(?:([mc])ts|tsx?)$/i.exec(fileName);
 
@@ -142,14 +131,12 @@ function toDeclarationFileName(fileName: string): string {
 }
 
 /**
- * Remaps a declaration file into `declarationDir`/`outDir`, as
- * `program.getDeclarationEmit` does. With no `rootDir`, TypeScript takes the
- * folder of tsconfig.json as the root, and leaves a file outside the root
- * beside its source.
- *
- * Options parsed against the `context` loader option name no tsconfig.json.
- * The root is then the folder the project's files share, which a single-file
- * transform can't know, so the file stays beside its source there too.
+ * As `program.getDeclarationEmit` does. With no `rootDir`, TypeScript takes
+ * the folder of tsconfig.json as the root, and leaves a file outside the root
+ * beside its source. Options parsed against the `context` loader option name
+ * no tsconfig.json. The root is then the folder the project's files share,
+ * which a single-file transform can't know, so the file stays beside its
+ * source too.
  */
 function computeDeclarationFilePath(
   fileName: string,
