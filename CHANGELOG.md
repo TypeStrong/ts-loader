@@ -31,7 +31,7 @@
 
 - Fix watch mode and compilers that build more than once ([#1779](https://github.com/TypeStrong/ts-loader/pull/1779), [#1782](https://github.com/TypeStrong/ts-loader/pull/1782)) - thanks @johnnyreilly
 
-- On webpack 5, renaming or deleting a project file that webpack doesn't bundle no longer reports `TS6053: File '...' not found` on every rebuild after, and putting such a file back starts a rebuild.
+- On webpack 5, renaming a project file that webpack doesn't bundle (or deleting one in the rebuild that adds another) no longer reports `TS6053: File '...' not found` on every rebuild after. Putting a deleted one back starts a rebuild.
 - A compiler that builds again after its watch was closed no longer reports "The TypeScript compiler process stopped unexpectedly".
 - A child compiler no longer leaves a TypeScript process running after every build.
 
