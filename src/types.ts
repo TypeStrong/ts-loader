@@ -110,7 +110,9 @@ export type CreateFileSystemLayer = typeof createFileSystemLayer;
 
 /** webpack's input file system, which can hold files that aren't on disk. */
 export interface InputFiles {
-  /** `undefined` if asking failed with an error code that isn't "no such file". */
+  /**
+   * `undefined` if asking failed with an error code that isn't "no such file".
+   */
   isFile: (fileName: string) => boolean | undefined;
   /**
    * The same, leaving no trace of "no such file": webpack's file system
@@ -125,14 +127,23 @@ export interface FileLayer {
   contents: string;
   /** webpack's name for the file, which has no suffix ts-loader added. */
   resourcePath: string;
-  /** Whether webpack's file system had `resourcePath` as a file when it was compiled. */
+  /**
+   * Whether webpack's file system had `resourcePath` as a file when it was
+   * compiled.
+   */
   wasFile: boolean;
-  /** The contents aren't what is on disk, so a restarted process has to be sent them. */
+  /**
+   * The contents aren't what is on disk, so a restarted process has to be sent
+   * them.
+   */
   differsFromDisk: boolean;
   /** Set for a part of `resourcePath` other than its script. */
   blockName: string | undefined;
   displayFileName: string;
-  /** Of the webpack module the file was compiled as: its path, and the query if it has one. */
+  /**
+   * Of the webpack module the file was compiled as: its path, and the query if
+   * it has one.
+   */
   resource: string;
   /**
    * Set until the file is next compiled, if no loader call gave it and its
@@ -154,11 +165,17 @@ interface LayeredFileRecord {
   seenOnDisk: boolean;
 }
 
-/** It was compiled under its own name, so its layer is kept until it is put back. */
+/**
+ * It was compiled under its own name, so its layer is kept until it is put
+ * back.
+ */
 interface RemovedFileRecord {
   status: 'removed';
   layer: FileLayer;
-  /** The name to hide from the API in the next snapshot update. `undefined` once hidden. */
+  /**
+   * The name to hide from the API in the next snapshot update. `undefined` once
+   * hidden.
+   */
   pathToHide: string | undefined;
 }
 
@@ -173,13 +190,18 @@ export type FileLayerRecord =
 
 /** Changed only by the functions of fileLayers.ts. */
 export interface FileLayers {
-  /** One for every file this process has ever been given a layer for, or is owed one. */
+  /**
+   * One for every file this process has ever been given a layer for, or is owed
+   * one.
+   */
   records: Map<FilePath, FileLayerRecord>;
   /** The files whose record has something for the next snapshot update. */
   owed: Set<FilePath>;
 }
 
-/** What a loader call gave TypeScript of a file, as kept with the file's module. */
+/**
+ * What a loader call gave TypeScript of a file, as kept with the file's module.
+ */
 export interface CachedFileLayer {
   /** webpack's name for the file, with any suffix ts-loader added. */
   fileName: string;
@@ -236,7 +258,10 @@ export interface TypeScriptProcessState {
    * importers it has to check again.
    */
   hiddenLayerPaths: Set<string>;
-  /** By the file webpack watches for each dependency, until its watcher reports the file. */
+  /**
+   * By the file webpack watches for each dependency, until its watcher reports
+   * the file.
+   */
   dependencyVersionTags: Map<FilePath, string>;
   primaryProjectOpened: boolean;
   /**
@@ -288,7 +313,10 @@ export interface TypeScriptInstance extends TypeScriptProcessState {
   useCaseSensitiveFileNames: boolean;
   outputPath: string | undefined;
   inputFiles: InputFiles;
-  /** Orphan files added to `orphanProgram` as extra roots, canonical key -> api-facing name. */
+  /**
+   * Orphan files added to `orphanProgram` as extra roots, canonical key ->
+   * api-facing name.
+   */
   orphanRootFileNames: Map<FilePath, string>;
   /**
    * By webpack's name for each, until its watcher reports them back: it stops
@@ -296,7 +324,10 @@ export interface TypeScriptInstance extends TypeScriptProcessState {
    * to say that it has returned.
    */
   removedWatchedFiles: Set<string>;
-  /** webpack's names of the compiled files that its input file system holds and the disk doesn't. */
+  /**
+   * webpack's names of the compiled files that its input file system holds and
+   * the disk doesn't.
+   */
   virtualResourcePaths: Set<FilePath>;
   /**
    * Api-facing names, consumed by recheckAllTransitiveDependants. Kept when
@@ -330,7 +361,10 @@ interface PendingDeclarationFile {
 
 interface PendingDeclarationEmit {
   files: PendingDeclarationFile[];
-  /** What emitting them reported, such as an exported type that can't be written out (TS4094). */
+  /**
+   * What emitting them reported, such as an exported type that can't be written
+   * out (TS4094).
+   */
   errors: webpack.WebpackError[];
 }
 
@@ -343,9 +377,15 @@ export interface TSInstance extends TypeScriptInstance {
   loaderOptions: LoaderOptions;
   /** The `reportFiles` option, compiled; `undefined` if it filters nothing. */
   matchesReportFiles: ((fileName: string) => boolean) | undefined;
-  /** By the name TypeScript knows the file under, which is not always the one webpack does. */
+  /**
+   * By the name TypeScript knows the file under, which is not always the one
+   * webpack does.
+   */
   pendingDiagnostics: Map<FilePath, PendingTypeScriptDiagnostics>;
   pendingDeclarationFiles: Map<FilePath, PendingDeclarationEmit>;
-  /** The compiler options `pendingDeclarationFiles` was emitted with, serialized. */
+  /**
+   * The compiler options `pendingDeclarationFiles` was emitted with,
+   * serialized.
+   */
   declarationOptions?: string;
 }

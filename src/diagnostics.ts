@@ -28,7 +28,10 @@ import {
   wasModuleBuilt,
 } from './loaderUtils';
 
-/** Indexed by TypeScript's DiagnosticCategory: Warning, Error, Suggestion, Message */
+/**
+ * Indexed by TypeScript's DiagnosticCategory: Warning, Error, Suggestion,
+ * Message
+ */
 const diagnosticCategoryNames = [
   'warning',
   'error',
@@ -179,7 +182,10 @@ function getResourceKey(instance: TSInstance, resource: string): FilePath {
   return instance.resolvedFilePathCache(resourcePath + query);
 }
 
-/** `pendingDeclarationFiles` is never cleared, so a rebuild that doesn't touch a file keeps its assets. */
+/**
+ * `pendingDeclarationFiles` is never cleared, so a rebuild that doesn't touch a
+ * file keeps its assets.
+ */
 export function emitPendingDeclarationFiles(
   instance: TSInstance,
   compilation: webpack.Compilation,
@@ -229,7 +235,9 @@ function toGlobMatchablePath(relativePath: string) {
   return path.sep === '\\' ? toForwardSlashPath(relativePath) : relativePath;
 }
 
-/** Patterns are relative to `context`, webpack's own: the same for every file. */
+/**
+ * Patterns are relative to `context`, webpack's own: the same for every file.
+ */
 export function makeReportFilesMatcher(
   reportFiles: readonly string[],
   context: string,
@@ -323,7 +331,10 @@ function buildTypeScriptError(
   return error;
 }
 
-/** TypeScript counts lines and characters from zero; webpack and the error formatter count from one. */
+/**
+ * TypeScript counts lines and characters from zero; webpack and the error
+ * formatter count from one.
+ */
 function toFileLocation(
   position: Diagnostic['startPosition'],
 ): FileLocation | undefined {
@@ -401,7 +412,10 @@ export function hasModuleErrorNaming(
   );
 }
 
-/** A module cached before `tsLoaderInstance` was recorded is only recognised by the errors it holds. */
+/**
+ * A module cached before `tsLoaderInstance` was recorded is only recognised by
+ * the errors it holds.
+ */
 export function isRestoredModuleOfInstance(
   compilation: webpack.Compilation,
   module: webpack.Module,
@@ -441,7 +455,10 @@ function removeModuleTSLoaderErrors(
   return true;
 }
 
-/** And off the compilation, which has them from its modules by the time ts-loader reports. */
+/**
+ * And off the compilation, which has them from its modules by the time
+ * ts-loader reports.
+ */
 export function removeTSLoaderErrorsOfModules(
   compilation: webpack.Compilation,
   modules: readonly webpack.Module[],

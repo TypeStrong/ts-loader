@@ -586,7 +586,7 @@ export function updateSnapshot(
       : undefined;
   if (deletedFileNames !== undefined && deletedFileNames.length > 0) {
     // A rescan leaves a removed file among those `include` matched, reported
-    // as TS6053 on every build after. The rescan ignores removals in its own.
+    // as TS6053 on every build after. So removals go in an update of their own.
     replaceSnapshot(
       typeScriptInstance,
       { fileNotifications: { deleted: deletedFileNames } },

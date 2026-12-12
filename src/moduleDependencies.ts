@@ -178,7 +178,10 @@ export function isLinkedLibraryFile(
   );
 }
 
-/** By source file: the API hands back the same object for as long as a file's text is unchanged. */
+/**
+ * By source file: the API hands back the same object for as long as a file's
+ * text is unchanged.
+ */
 const contentVersionTags = new WeakMap<object, string>();
 
 /**
@@ -220,7 +223,10 @@ function getDependencyVersionTag(
   )}@${versionTag}`;
 }
 
-/** Read only if nothing has it: a read of every file of the project shows in a cold build on macOS. */
+/**
+ * Read only if nothing has it: a read of every file of the project shows in a
+ * cold build on macOS.
+ */
 function getDiskContents(
   typeScriptInstance: TypeScriptInstance,
   program: Program,
@@ -386,7 +392,10 @@ export function* resolveImports(
   );
 }
 
-/** Resolved as the program resolves it - so `paths`, `baseUrl`, package `exports` etc. count. */
+/**
+ * Resolved as the program resolves it - so `paths`, `baseUrl`, package
+ * `exports` etc. count.
+ */
 function getImportResolutionRequests(
   program: Program,
   fileName: string,

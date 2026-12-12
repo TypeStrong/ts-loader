@@ -67,18 +67,9 @@ import {
 
 /**
  * The end-of-build type-check pass, matching classic ts-loader's afterCompile
- * re-check. Stores fresh diagnostics for:
- *
- * - every project file that directly or transitively imports a file changed
- *   in this build. webpack only rebuilds a module whose own dependencies
- *   changed, and a file doesn't register what its imports import.
- * - every project file webpack doesn't bundle (one the tsconfig includes, or
- *   only reached via a type-only import): all of them when webpack can't say
- *   what changed, otherwise just the changed ones.
- *
- * Once per build, not per compiled file: each call scans the project, and
- * per file it was over 80% of a 300-file rebuild with a wide fan-out. Twice
- * in a build that restores files - see restoreCachedFileLayers.
+ * re-check: webpack only rebuilds a module whose own dependencies changed,
+ * and a file doesn't register what its imports import. Once per build, not
+ * per compiled file: each call scans the project.
  */
 export function recheckAllTransitiveDependants(
   instance: TSInstance,
@@ -96,7 +87,6 @@ export function recheckAllTransitiveDependants(
   if (changedFileNames === undefined) {
     return;
   }
-  // In two steps - see restoreCachedFileLayers.
   for (const madeUpNames of [false, true]) {
     const restoredLayers = restoreCachedFileLayers(
       instance,
@@ -106,9 +96,6 @@ export function recheckAllTransitiveDependants(
     const restoredRoots =
       !madeUpNames && restoreOrphanRoots(instance, compilation);
     if (restoredLayers || restoredRoots) {
-      // For the restored files (see there for which), and the files whose
-      // imports they satisfy; for the roots, the files of the synthetic
-      // program that they make.
       recheckChangedFiles(
         instance,
         compilation,
@@ -119,13 +106,6 @@ export function recheckAllTransitiveDependants(
   }
 }
 
-/**
- * Returns the files that had changed, or `undefined` if there was nothing
- * to check, or no way to.
- *
- * `changedBeforeRestore` is what the build's first recheck returned, when
- * files were restored since - see restoreCachedFileLayers.
- */
 function recheckChangedFiles(
   instance: TSInstance,
   compilation: webpack.Compilation,
@@ -157,11 +137,9 @@ function recheckChangedFiles(
     hadSnapshot,
   );
   if (anchorFileName === undefined) {
-    // What changed stays owed to a build that has a file to check.
     return undefined;
   }
-  // Consumed up front so a later throw here can't replay the same recheck
-  // (with a now-stale program) on the next build.
+  // Consumed up front so a later throw here can't replay the same recheck.
   instance.changedFilesThisBuild = new Set();
   instance.watcherChangedFiles = new Set();
   const { recheckEverything } = instance;
@@ -189,16 +167,12 @@ function recheckChangedFiles(
     },
   );
   if (getPrimaryConfigErrors(instance, programs.primaryProgram).length > 0) {
-    // Each file compiled fails on a config that can't be used (see
-    // failWithConfigErrors), and errors stored for a file here would take
-    // the config's off its module. The files are found all the same, to be
-    // watched, and checked once the config can be used.
+    // Errors stored for a file here would take the config's off its module.
     instance.recheckEverything = true;
     forgetStoredFileErrors(instance);
   } else {
     recordRecheckDiagnostics(
       instance,
-      // No per-file loaderContext here; given to the error formatter.
       compilation.compiler.context,
       modulesByFile,
       programs,
@@ -224,8 +198,7 @@ function recheckChangedFiles(
 
 /**
  * For a config that can't be used. No file is checked until it can be, so the
- * errors stored for files would be reported as they are, the ones fixed since
- * among them. A build that starts with such a config reports none of them.
+ * errors stored for files would be reported as they are.
  */
 function forgetStoredFileErrors(instance: TSInstance) {
   const { fileLayers } = instance;
@@ -235,8 +208,7 @@ function forgetStoredFileErrors(instance: TSInstance) {
       pending.errors.length > 0 &&
       !getFileLayer(fileLayers, filePath)?.keepsStoredErrors
     ) {
-      // Not deleted: its module may hold the errors (see
-      // reportPendingTypeScriptDiagnostics).
+      // Not deleted: its module may hold the errors.
       instance.pendingDiagnostics.set(filePath, { ...pending, errors: [] });
     }
   }
@@ -251,11 +223,10 @@ function forgetStoredFileErrors(instance: TSInstance) {
 }
 
 /**
- * The file the recheck updates the snapshot for (see updateSnapshot). Any
- * real project file will do. A build that compiled nothing through ts-loader
- * (e.g. only an unbundled file changed) falls back to one still on disk. So
- * does a new process: a file compiled before it was started may belong to
- * the synthetic program, which it doesn't have yet.
+ * Any real project file will do. A build that compiled nothing through
+ * ts-loader falls back to one still on disk. So does a new process: a file
+ * compiled before it was started may belong to the synthetic program, which
+ * it doesn't have yet.
  */
 function findRecheckAnchor(
   typeScriptInstance: TypeScriptInstance,
@@ -285,27 +256,14 @@ function findRecheckAnchor(
 
 interface RecheckPrograms {
   primaryProgram: Program;
-  /**
-   * The orphan program if there is one, else the primary: the complete
-   * import graph - see ensureOrphanProgram.
-   */
+  /** The complete import graph. */
   graphProgram: Program;
-  /** `primaryProgram`'s files. None with config overrides. */
   primaryFilePaths: ReadonlySet<FilePath>;
-  /**
-   * Those of them that are compiled in the synthetic program all the same -
-   * see isLinkedLibraryFile.
-   */
   primaryLinkedLibraryFilePaths: ReadonlySet<FilePath>;
-  /** `graphProgram`'s - see getProjectFiles. */
   projectFileNames: readonly string[];
   sourceFilePaths: ReadonlySet<FilePath>;
 }
 
-/**
- * Brings the snapshot and its programs up to date with the build.
- * `undefined` if there is no project to check, or its config has errors.
- */
 function refreshRecheckPrograms(
   typeScriptInstance: TypeScriptInstance,
   anchorFileName: string,
@@ -326,8 +284,7 @@ function refreshRecheckPrograms(
   );
   if (primaryProject && hasNamesOwedHiding(typeScriptInstance.fileLayers)) {
     // The update above told the API of the removals, so it didn't hide their
-    // layers (see updateSnapshot). This one replaces the snapshot
-    // `primaryProject` came from.
+    // layers.
     primaryProject = getPrimaryProject(
       typeScriptInstance,
       updateSnapshot(typeScriptInstance, anchorFileName, {
@@ -404,10 +361,7 @@ function refreshRecheckPrograms(
   };
 }
 
-/**
- * Each file is checked in the program it's compiled in (see
- * prepareSnapshotForFile), so its diagnostics match a direct compile's.
- */
+/** Each file is checked in the program it's compiled in. */
 function getCheckProgram(
   {
     primaryFilePaths,
@@ -423,10 +377,7 @@ function getCheckProgram(
     : graphProgram;
 }
 
-/**
- * By any instance of ts-loader: where two instances share a project, each
- * reports the files it compiled.
- */
+/** Where two instances share a project, each reports the files it compiled. */
 function isCompiledByTSLoader(module: webpack.Module): boolean {
   return module.buildInfo?.tsLoaderInstance !== undefined;
 }
@@ -434,23 +385,16 @@ function isCompiledByTSLoader(module: webpack.Module): boolean {
 interface FilesToRecheck {
   /** Canonical key -> the name to check the file under. */
   filesToCheck: Map<FilePath, string>;
-  /** The files whose dependants are among them. */
   changed: readonly string[];
 }
 
-/** What a recheck starts from. */
 interface RecheckChanges {
   changedFileNames: ReadonlySet<string>;
   watcherChangedFiles: ReadonlySet<string> | undefined;
   recheckEverything: boolean;
-  /** See recheckChangedFiles. */
   changedBeforeRestore: readonly string[] | undefined;
 }
 
-/**
- * The files to check again. Also has webpack watch the project files that
- * it doesn't bundle.
- */
 function collectFilesToRecheck(
   instance: TSInstance,
   compilation: webpack.Compilation,
@@ -487,9 +431,8 @@ function collectFilesToRecheck(
     );
   const filesToCheck = findDependants(changed);
 
-  // A `keepsStoredErrors` file (see restoreCachedFileLayers) is checked only
-  // if what changed before it was restored reaches it: the first recheck
-  // didn't have it to check.
+  // A `keepsStoredErrors` file is checked only if what changed before it was
+  // restored reaches it: the first recheck didn't have it to check.
   const reachedBeforeRestore =
     changedBeforeRestore && findDependants(changedBeforeRestore);
   for (const changedFileName of changedFileNames) {
@@ -505,9 +448,8 @@ function collectFilesToRecheck(
   }
 
   // Not where TypeScript has a file from ts-loader alone: an import of a
-  // `.vue` file that a `declare module '*.vue'` answered when the file was
-  // compiled would be answered by the `.vue` file's script here, and so
-  // change type (see recordMissingImports).
+  // `.vue` file that a `declare module '*.vue'` answered would be answered by
+  // the `.vue` file's script here, and so change type.
   const recheckFilesWithErrors = !hasFileNotOnDisk(instance);
   for (const projectFileName of projectFileNames) {
     const projectFilePath = resolvedFilePathCache(projectFileName);
@@ -518,8 +460,8 @@ function collectFilesToRecheck(
       projectFilePath,
     )?.keepsStoredErrors;
     // What fixes an error can be in a file this one doesn't import (a global
-    // declaration, a module augmentation), which no search for dependants
-    // finds. So a file with errors is checked again, as in classic ts-loader.
+    // declaration, a module augmentation). So a file with errors is checked
+    // again, as in classic ts-loader.
     const hasErrors =
       recheckFilesWithErrors &&
       pending !== undefined &&
@@ -534,16 +476,13 @@ function collectFilesToRecheck(
       ),
     );
     // A file that only other loaders bundle (a `.js` file of an `allowJs`
-    // project, where the rule for ts-loader is for `.ts` files) is checked
-    // by no loader call, so it is checked here, as an unbundled file is.
+    // project) is checked by no loader call, so it is checked here.
     const bundledWithoutTSLoader =
       fileModules !== undefined && !fileModules.some(isCompiledByTSLoader);
     if (fileModules !== undefined && !bundledWithoutTSLoader) {
       // A module webpack restored from its persistent cache was last checked
-      // by an earlier process. Its errors may no longer hold, and a file it
-      // reaches only through type-only imports may have changed since
-      // without webpack seeing a reason to rebuild it.
-      // Not a `keepsStoredErrors` file, which is settled above.
+      // by an earlier process. A file it reaches only through type-only
+      // imports may have changed since.
       if (
         recheckEverything ||
         hasErrors ||
@@ -625,11 +564,8 @@ function recordRecheckDiagnostics(
 }
 
 /**
- * What the check at the end of the build found for a file: its errors, on
- * the file's module, with the name and the resource they are stored under.
  * A file a loader call compiled stays as its compile reported it:
- * TypeScript's name for it may be one nobody can open, and its module is not
- * always found by that name.
+ * TypeScript's name for it may be one nobody can open.
  */
 function buildCheckedFileDiagnostics(
   instance: TSInstance,
@@ -660,10 +596,9 @@ function buildCheckedFileDiagnostics(
 }
 
 /**
- * How a loader call last compiled the file, if one did. Its layer knows as
- * well as its stored errors, which are dropped while the file is in neither
- * the build nor the program: webpack can bring its module back from its
- * cache without compiling it again.
+ * How a loader call last compiled the file. Its layer knows as well as its
+ * stored errors, which are dropped while the file is in neither the build
+ * nor the program.
  */
 function getCompiledFile(
   instance: TSInstance,
@@ -682,11 +617,7 @@ function getCompiledFile(
   );
 }
 
-/**
- * Emits the declarations that may have changed: a dependant's can change
- * with the types it imports, so every rechecked file is emitted again, along
- * with the files compiled this build and those not emitted yet.
- */
+/** A dependant's declarations can change with the types it imports. */
 function recordStaleDeclarationFiles(
   instance: TSInstance,
   context: string,
@@ -698,8 +629,7 @@ function recordStaleDeclarationFiles(
   const { fileLayers, resolvedFilePathCache } = instance;
   const { primaryProgram, graphProgram } = programs;
   const compilerOptions = graphProgram.getCompilerOptions();
-  // Recorded declarations were emitted with the options of the time; a
-  // tsconfig.json change can move or reword all of them, or turn them off.
+  // Recorded declarations were emitted with the options of the time.
   const declarationOptions = JSON.stringify(compilerOptions);
   if (instance.declarationOptions !== declarationOptions) {
     instance.pendingDeclarationFiles.clear();
@@ -745,12 +675,8 @@ function recordStaleDeclarationFiles(
 }
 
 /**
- * Drops the stored diagnostics and declaration files of files that are
- * neither in the program nor a webpack module any more (e.g. deleted).
- *
  * A file that only other loaders bundle goes when it leaves the program,
- * though it is still a module: it was only checked as a project file (see
- * collectFilesToRecheck), and nothing checks it again. Its module in this
+ * though it is still a module: nothing checks it again. Its module in this
  * build keeps the errors it was given, so they are taken off it too.
  */
 function forgetGoneFiles(
@@ -789,15 +715,11 @@ function forgetGoneFiles(
 }
 
 /**
- * Forgets the blocks their `.vue` file no longer has. Nothing compiles such
- * a block again, and nothing says it has gone, so it would stay a file of
- * the program for good.
- *
  * A block is only certain to have gone when the module of the file itself
  * (vue-loader's, whose resource has no query) was built in this compilation
  * and no module asks for the block. One whose file is merely out of the
  * build is kept: webpack can bring its module back from its cache without
- * running the loaders, and nothing would give TypeScript its text again.
+ * running the loaders.
  */
 export function forgetRemovedBlocks(
   instance: TSInstance,
@@ -848,10 +770,9 @@ export function forgetRemovedBlocks(
 }
 
 /**
- * A file TypeScript can only get from ts-loader (a virtual module) isn't
- * there for an importer compiled before it, whose import fails and so isn't
- * in its import list. Dropping that list has the importer found as a
- * dependant of the new file, and checked again.
+ * A file TypeScript can only get from ts-loader isn't there for an importer
+ * compiled before it, whose import fails and so isn't in its import list.
+ * Dropping that list has the importer found as a dependant of the new file.
  */
 function forgetImportsNewFilesMaySatisfy(
   typeScriptInstance: TypeScriptInstance,
@@ -866,10 +787,8 @@ function forgetImportsNewFilesMaySatisfy(
 }
 
 /**
- * Errors about where `tsc` would write its output (TS5011, TS5055, TS5056,
- * TS6059). ts-loader hands its output to webpack instead, and classic
- * didn't report them when type checking. (transpileOnly does report them,
- * all but TS5011.)
+ * Errors about where `tsc` would write its output. ts-loader hands its output
+ * to webpack instead, and classic didn't report them when type checking.
  */
 const emitLayoutDiagnosticCodes = [
   constants.commonSourceDirectoryDiagnosticCode,
@@ -879,13 +798,11 @@ const emitLayoutDiagnosticCodes = [
 ];
 
 /**
- * Records compiler option errors (e.g. a removed option). They belong to no
- * source file, so no per-file call returns them; classic reported them via
- * `getCompilerOptionsDiagnostics`. They go on the compilation, not a module:
- * webpack keeps a module's errors until that module is rebuilt.
- *
- * `getGlobalDiagnostics()` is deliberately not called: it checks the whole
- * program (about 200ms per rebuild of a 300-file project).
+ * Compiler option errors belong to no source file, so no per-file call
+ * returns them; classic reported them via `getCompilerOptionsDiagnostics`.
+ * They go on the compilation, not a module: webpack keeps a module's errors
+ * until that module is rebuilt. `getGlobalDiagnostics()` is deliberately not
+ * called: it checks the whole program.
  */
 export function recordProgramDiagnostics(
   instance: TSInstance,
@@ -928,12 +845,7 @@ export function recordProgramDiagnostics(
   }
 }
 
-/**
- * The errors of a config that can't be used, for a build in which no file
- * was compiled. It is a file's compile that reports them (see
- * failWithConfigErrors), and the errors stored for files are not reported
- * while the config has its own (see forgetStoredFileErrors).
- */
+/** For a build in which no file was compiled. */
 function getUnreportedConfigErrors(
   instance: TSInstance,
   compilation: webpack.Compilation,
@@ -975,11 +887,6 @@ function getTypeCheckProgramDiagnostics(
     .filter(diagnostic => !emitLayoutDiagnosticCodes.includes(diagnostic.code));
 }
 
-/**
- * A project file (api-facing name) that still exists on disk, taken from the
- * instance's current, pre-refresh snapshot, or from the config if it has
- * none - see findRecheckAnchor.
- */
 function findExistingProjectFile(
   typeScriptInstance: TypeScriptInstance,
 ): string | undefined {
@@ -998,11 +905,6 @@ function findExistingProjectFile(
   return fileNames?.find(fileName => fs.existsSync(fileName));
 }
 
-/**
- * Every project file that directly or transitively imports a file in
- * `changedFileNames`, by its canonical key, in the order a breadth-first
- * search finds them (within a level, the project's order).
- */
 function findTransitiveDependants(
   typeScriptInstance: TypeScriptInstance,
   program: Program,
@@ -1063,9 +965,9 @@ function findTransitiveDependants(
 }
 
 /**
- * Called from the end-of-build recheck, not per compiled file: an allowJs
- * .js file never reaches the loader, and emitting every project file on
- * each loader call took a 300-file build with `declaration` from 1.2s to 16s.
+ * Not per compiled file: an allowJs .js file never reaches the loader, and
+ * emitting every project file on each loader call took a 300-file build with
+ * `declaration` from 1.2s to 16s.
  */
 function recordDeclarationFiles(
   instance: TSInstance,

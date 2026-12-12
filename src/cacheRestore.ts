@@ -26,30 +26,14 @@ import type { ModuleFile } from './typeScriptApi';
 /**
  * Gives TypeScript again the files it can't read from disk (a `.vue` file's
  * script, a file another loader changed first) whose modules webpack took
- * from its persistent cache without running the loaders. A process that
- * didn't compile them has nothing else of them: an import of one was not
- * found (TS2307), or got the types of the text on disk.
- *
- * After the recheck, and followed by another, so that the files that import
- * them are checked as in a build that compiles everything, where a file is
- * compiled before the ones it imports: only an importer whose import was
- * not found is checked again (see recordMissingImports), and one that a
- * `declare module '*.vue'` answers keeps the declared type.
+ * from its persistent cache without running the loaders.
  *
  * In two steps, by `madeUpNames`. A file that is on disk under its own name
- * is checked in every new process, like any other whose module comes from
- * the cache (see collectFilesToRecheck): something it reaches may have
- * changed without webpack compiling anything for it. The first recheck had
- * the text on disk for it, so it is checked again with its own.
- *
- * A file of a name ts-loader made up (a Vue block, an added suffix) is
- * restored after those, and is itself checked only if what changed in this
- * build reaches it, as in any rebuild. Otherwise it has the errors of the
- * build that compiled it stored with its module, and here it would be
- * checked with every other restored file there, which that build may have
- * compiled after it: its import of a `.vue` file would swap types likewise.
- *
- * Returns false if there was nothing to restore.
+ * is checked in every new process. The first recheck had the text on disk
+ * for it, so it is checked again with its own. A file of a name ts-loader
+ * made up (a Vue block, an added suffix) is restored after those, and is
+ * checked only if what changed in this build reaches it. Otherwise it has
+ * the errors of the build that compiled it stored with its module.
  */
 export function restoreCachedFileLayers(
   instance: TSInstance,
@@ -122,7 +106,6 @@ export function restoreCachedFileLayers(
   const primaryConfig = getPrimaryConfig(instance, primaryProject);
   for (const { apiFileName, filePath, forceSyntheticRoot } of restoredFiles) {
     if (
-      // As prepareSnapshotForFile has it.
       !isCompiledInPrimaryProgram(
         instance,
         primaryProgram,
@@ -136,7 +119,6 @@ export function restoreCachedFileLayers(
           ),
       )
     ) {
-      // The recheck makes the synthetic program of them, or adds them to it.
       addOrphanRoot(instance, primaryConfig, apiFileName, forceSyntheticRoot);
     }
     // What the first recheck found of one was of the text on disk.
@@ -147,10 +129,6 @@ export function restoreCachedFileLayers(
   return true;
 }
 
-/**
- * Whether the program has the file as one it emits: not as a linked
- * package's file that is no root of it - see isLinkedLibraryFile.
- */
 function hasFileToEmit(
   typeScriptInstance: TypeScriptInstance,
   projectKey: string,
@@ -183,17 +161,9 @@ function getModuleResourcePath(module: webpack.Module): string | undefined {
 
 /**
  * Makes roots of the synthetic program again of the files that need to be
- * (see prepareSnapshotForFile) whose modules webpack took from its
- * persistent cache without running the loaders. It is a file's compile that
- * makes it a root, and a new process compiles none of these: such a file was
- * in no program, or in the primary one as an external library's file, so it
- * was not checked, and what it declares was missing for the files that are.
- *
- * For the files TypeScript reads from disk: restoreCachedFileLayers does the
- * same for the others. After the recheck, which gives the programs to ask,
- * and followed by another, which makes the synthetic program of the roots.
- *
- * Returns false if no file became a root.
+ * whose modules webpack took from its persistent cache without running the
+ * loaders. It is a file's compile that makes it a root, and a new process
+ * compiles none of these.
  */
 export function restoreOrphanRoots(
   instance: TSInstance,
@@ -234,8 +204,7 @@ export function restoreOrphanRoots(
         program =>
           hasFileToEmit(instance, instance.configFilePath, program, fileName),
       ) ||
-      // In the synthetic program through a root's import, as
-      // ensureOrphanProgram leaves it.
+      // In the synthetic program through a root's import.
       (!forceSyntheticRoot &&
         orphanProgram !== undefined &&
         orphanProjectProgram !== undefined &&
@@ -253,7 +222,6 @@ export function restoreOrphanRoots(
     addOrphanRoot(instance, primaryConfig, fileName, forceSyntheticRoot);
     if (orphanRootFileNames.size > rootCount) {
       restored = true;
-      // So that the recheck checks the files that import it.
       instance.changedFilesThisBuild.add(fileName);
     }
   });
