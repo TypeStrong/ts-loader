@@ -3,10 +3,12 @@ import * as path from 'path';
 
 import type { TypeScriptInstance } from './types';
 
-// Creating a file changes its directory's modified time, and a stat per
-// directory is cheaper than parsing the config to look for new files. Every
-// directory under the config file's is watched, since `include` can match one
-// that holds no project file yet.
+/**
+ * Creating a file changes its directory's modified time, and a stat per
+ * directory is cheaper than parsing the config to look for new files. Every
+ * directory under the config file's is watched, since `include` can match one
+ * that holds no project file yet.
+ */
 export function haveProjectDirectoriesChanged(
   typeScriptInstance: TypeScriptInstance,
   projectFileNames: readonly string[] | undefined,
@@ -109,9 +111,11 @@ function isSkippedDirectoryName(name: string): boolean {
   return name === 'node_modules' || name === '.git';
 }
 
-// Returns false if the tree can't be watched: it is too large, or holds a link
-// to a directory, whose contents this won't see. The caller doesn't try again
-// after that: a walk that fails is a walk of most of the tree.
+/**
+ * Returns false if the tree can't be watched: it is too large, or holds a link
+ * to a directory, whose contents this won't see. The caller doesn't try again
+ * after that: a walk that fails is a walk of most of the tree.
+ */
 function addDirectoryTree(
   directory: string,
   modifiedTimes: Map<string, number>,

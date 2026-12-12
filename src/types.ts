@@ -29,8 +29,9 @@ export interface FileLocation {
 
 /**
  * A canonical map key from `resolvedFilePathCache`: resolved, and lowercased
- * on case-insensitive filesystems. Not for passing to the API, whose name for
- * a file can differ from webpack's in slashes and in case on Windows.
+ * on case-insensitive filesystems. The form to compare the API's and
+ * webpack's names in: they can differ in slashes and case on Windows. Not for
+ * passing to the API.
  */
 export type FilePath = string & { __filePathBrandedType: unknown };
 
@@ -110,9 +111,7 @@ export type CreateFileSystemLayer = typeof createFileSystemLayer;
 
 /** webpack's input file system, which can hold files that aren't on disk. */
 export interface InputFiles {
-  /**
-   * `undefined` if asking failed with an error code that isn't "no such file".
-   */
+  /** `undefined` if asking failed with an error code that isn't "no such file". */
   isFile: (fileName: string) => boolean | undefined;
   /**
    * The same, leaving no trace of "no such file": webpack's file system
@@ -127,10 +126,7 @@ export interface FileLayer {
   contents: string;
   /** webpack's name for the file, which has no suffix ts-loader added. */
   resourcePath: string;
-  /**
-   * Whether webpack's file system had `resourcePath` as a file when it was
-   * compiled.
-   */
+  /** Whether webpack's file system had `resourcePath` as a file when it was compiled. */
   wasFile: boolean;
   /**
    * The contents aren't what is on disk, so a restarted process has to be sent
@@ -383,9 +379,6 @@ export interface TSInstance extends TypeScriptInstance {
    */
   pendingDiagnostics: Map<FilePath, PendingTypeScriptDiagnostics>;
   pendingDeclarationFiles: Map<FilePath, PendingDeclarationEmit>;
-  /**
-   * The compiler options `pendingDeclarationFiles` was emitted with,
-   * serialized.
-   */
+  /** The compiler options `pendingDeclarationFiles` was emitted with, serialized. */
   declarationOptions?: string;
 }

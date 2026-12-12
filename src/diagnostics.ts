@@ -28,10 +28,7 @@ import {
   wasModuleBuilt,
 } from './loaderUtils';
 
-/**
- * Indexed by TypeScript's DiagnosticCategory: Warning, Error, Suggestion,
- * Message
- */
+/** Indexed by TypeScript's DiagnosticCategory: Warning, Error, Suggestion, Message */
 const diagnosticCategoryNames = [
   'warning',
   'error',
@@ -136,8 +133,8 @@ export function reportPendingTypeScriptDiagnostics(
 
 /**
  * vue-loader makes two modules of a block's request, and only the inner one
- * reaches ts-loader. Only one, or a build that restores them from webpack's
- * persistent cache reports the errors once per module.
+ * reaches ts-loader. The errors go on one module only, or a build that
+ * restores them from webpack's persistent cache reports them once per module.
  */
 export function getErrorModule(
   modules: readonly webpack.Module[],
@@ -456,7 +453,7 @@ function removeModuleTSLoaderErrors(
 }
 
 /**
- * And off the compilation, which has them from its modules by the time
+ * Also off the compilation, which has the errors from its modules by the time
  * ts-loader reports.
  */
 export function removeTSLoaderErrorsOfModules(

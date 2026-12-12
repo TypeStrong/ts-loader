@@ -99,6 +99,7 @@ function successLoader(
   return undefined;
 }
 
+/** A dead `tsgo` process would fail every later build of a watch session. */
 function getTypeScriptEmitRestartingDeadApi(
   filePath: string,
   contents: string,
@@ -124,8 +125,10 @@ function getTypeScriptEmitRestartingDeadApi(
   }
 }
 
-// Puts the underlying error where webpack shows it as the error's details
-// (`stats.errorDetails`).
+/**
+ * Puts the underlying error where webpack shows it as the error's details
+ * (`stats.errorDetails`).
+ */
 function withCause(error: Error, cause: unknown) {
   error.stack = `${error.message}\n${
     cause instanceof Error ? (cause.stack ?? cause.message) : String(cause)
@@ -233,10 +236,12 @@ function getTypeScriptInstance(
   return instance;
 }
 
-// Diagnostics and declaration files are attached once webpack has built every
-// module, matching classic ts-loader's afterCompile timing.
-// `compiler.hooks.compilation` only fires for compilations created after it is
-// tapped, so the current one is wired up directly too.
+/**
+ * Diagnostics and declaration files are attached once webpack has built every
+ * module, matching classic ts-loader's afterCompile timing.
+ * `compiler.hooks.compilation` only fires for compilations created after it is
+ * tapped, so the current one is wired up directly too.
+ */
 function addPostCompileHooks(
   loader: webpack.LoaderContext<LoaderOptions>,
   instance: TSInstance,
@@ -403,8 +408,10 @@ function resolveConfigFilePath(requestDirPath: string, configFile: string) {
   }
 }
 
-// An object, so that the compiler rejects it when an option is added to
-// `LoaderOptions` and not here.
+/**
+ * An object, so that the compiler rejects it when an option is added to
+ * `LoaderOptions` and not here.
+ */
 const validLoaderOptions = Object.keys({
   silent: true,
   logLevel: true,
@@ -542,8 +549,10 @@ interface CompiledModule {
   inputSourceMap: Record<string, unknown> | undefined;
 }
 
-// Under this name because the name is a frame of the stack trace users see, as
-// in classic ts-loader (nodeModulesMeaningfulErrorWhenImportingTs test).
+/**
+ * Under this name because the name is a frame of the stack trace users see, as
+ * in classic ts-loader (nodeModulesMeaningfulErrorWhenImportingTs test).
+ */
 function makeSourceMapAndFinish(
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   callback: ReturnType<webpack.LoaderContext<LoaderOptions>['async']>,
@@ -602,11 +611,13 @@ function makeSourceMapAndFinish(
     });
 }
 
-// webpack hashes this with the module, so a change to the file's text changes
-// the hash even where the JavaScript emitted is the same. Made from the text
-// alone: a count would be kept in webpack's persistent cache, and give a build
-// that takes the module from there other output names than one that compiles
-// it.
+/**
+ * webpack hashes this with the module, so a change to the file's text changes
+ * the hash even where the JavaScript emitted is the same. Made from the text
+ * alone: a count would be kept in webpack's persistent cache, and give a build
+ * that takes the module from there other output names than one that compiles
+ * it.
+ */
 function setModuleMeta(
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   contents: string,

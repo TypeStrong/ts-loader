@@ -3,8 +3,10 @@ import type { Diagnostic, Program } from 'typescript/sync';
 import { getOrCreate, toFilePaths } from './loaderUtils';
 import type { SourceFileNames, TypeScriptInstance } from './types';
 
-// Kept for as long as the program lasts: each answer costs a round trip, and a
-// snapshot's programs don't change (a new snapshot has new `Program` objects).
+/**
+ * Kept for as long as the program lasts: each answer costs a round trip, and a
+ * snapshot's programs don't change (a new snapshot has new `Program` objects).
+ */
 interface ProgramInfo {
   sourceFileNames?: SourceFileNames;
   configFileParsingDiagnostics?: readonly Diagnostic[];

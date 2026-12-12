@@ -60,10 +60,12 @@ export function getTranspileOnlyEmit(
   return { outputText, sourceMapText, configParseErrorMessage: undefined };
 }
 
-// A single-file transform repeats the project's option errors for every file;
-// they're reported once per build, by recordProgramDiagnostics. And its TS5011
-// is worked out from the one file it was given.
-// No type-check to wait for, so reported immediately, matching classic.
+/**
+ * A single-file transform repeats the project's option errors for every file;
+ * they're reported once per build, by recordProgramDiagnostics. And its TS5011
+ * is worked out from the one file it was given. No type-check to wait for, so
+ * reported immediately, matching classic.
+ */
 function reportTranspileDiagnostics(
   instance: TSInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
@@ -86,7 +88,7 @@ function reportTranspileDiagnostics(
   });
 }
 
-// transpileDeclaration returns raw text, not a named output file.
+/** transpileDeclaration returns raw text, not a named output file. */
 function emitTranspileOnlyDeclarationFile(
   instance: TSInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
@@ -128,11 +130,14 @@ function toDeclarationFileName(fileName: string): string {
     : `${fileName}.d.ts`;
 }
 
-// As `program.getDeclarationEmit` does. With no `rootDir`, TypeScript takes the
-// folder of tsconfig.json as the root, and leaves a file outside the root
-// beside its source. Options parsed against the `context` loader option name no
-// tsconfig.json. The root is then the folder the project's files share, which a
-// single-file transform can't know, so the file stays beside its source too.
+/**
+ * As `program.getDeclarationEmit` does. With no `rootDir`, TypeScript takes
+ * the folder of tsconfig.json as the root, and leaves a file outside the root
+ * beside its source. Options parsed against the `context` loader option name
+ * no tsconfig.json. The root is then the folder the project's files share,
+ * which a single-file transform can't know, so the file stays beside its
+ * source too.
+ */
 function computeDeclarationFilePath(
   fileName: string,
   compilerOptions: CompilerOptions,

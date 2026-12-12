@@ -95,12 +95,15 @@ export function wasModuleBuilt(
 
 interface ResourceParts {
   path: string;
+  /** With its `?`, or empty. */
   query: string;
 }
 
-// A module's `resource` is webpack's request and not a path: a query and a
-// fragment can follow the path in it, and webpack 5 writes a `#` of the path or
-// the query as `\0#`. webpack 4 knows no fragment, and escapes nothing.
+/**
+ * A module's `resource` is webpack's request and not a path: a query and a
+ * fragment can follow the path in it, and webpack 5 writes a `#` of the path
+ * or the query as `\0#`. webpack 4 knows no fragment, and escapes nothing.
+ */
 export function parseResource(resource: string): ResourceParts {
   if (!isWebpack5) {
     const queryStart = resource.indexOf('?');
@@ -244,8 +247,10 @@ export function getOrCreate<K, V>(
   return value;
 }
 
-// As the TypeScript process would read it, which is from the disk whatever
-// webpack's input file system holds.
+/**
+ * As the TypeScript process would read it, which is from the disk whatever
+ * webpack's input file system holds.
+ */
 export function readDiskFile(fileName: string): string | undefined {
   try {
     // webpack strips a byte order mark before a loader sees the file.
@@ -255,9 +260,11 @@ export function readDiskFile(fileName: string): string | undefined {
   }
 }
 
-// A chunk at a time bounds the size of each batched request and of its
-// response. `batch` also takes its requests as arguments, and Node.js can't
-// pass much over 100,000 of those.
+/**
+ * A chunk at a time bounds the size of each batched request and of its
+ * response. `batch` also takes its requests as arguments, and Node.js can't
+ * pass much over 100,000 of those.
+ */
 export function batchInChunks<Request extends AnyAPIRequestGenerator>(
   api: API,
   requests: readonly Request[],

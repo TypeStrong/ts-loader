@@ -789,6 +789,7 @@ function forgetImportsNewFilesMaySatisfy(
 /**
  * Errors about where `tsc` would write its output. ts-loader hands its output
  * to webpack instead, and classic didn't report them when type checking.
+ * transpileOnly does report them, all but TS5011.
  */
 const emitLayoutDiagnosticCodes = [
   constants.commonSourceDirectoryDiagnosticCode,

@@ -95,8 +95,10 @@ export function hasNamesOwedHiding({ records, owed }: FileLayers): boolean {
   return false;
 }
 
-// `send` is false where the API already has the layer's text for the file; a
-// layer that was owed stays owed.
+/**
+ * `send` is false where the API already has the layer's text for the file; a
+ * layer that was owed stays owed.
+ */
 export function setFileLayer(
   fileLayers: FileLayers,
   layerKey: FilePath,
@@ -113,8 +115,10 @@ export function setFileLayer(
   });
 }
 
-// `pathToHide` is the name to hide from the API, which keeps a layer whatever
-// it is told of the file.
+/**
+ * `pathToHide` is the name to hide from the API, which keeps a layer whatever
+ * it is told of the file.
+ */
 export function removeFileLayer(
   fileLayers: FileLayers,
   layerKey: FilePath,
@@ -174,8 +178,10 @@ export function markSentToSnapshot(
   }
 }
 
-// For a process that replaces this one, which has none of the layers this one
-// was sent and reads every other file from disk.
+/**
+ * For a process that replaces this one, which has none of the layers this one
+ * was sent and reads every other file from disk.
+ */
 export function carryToNewProcess(fileLayers: FileLayers): FileLayers {
   const carried = createFileLayers();
   for (const [layerKey, record] of fileLayers.records) {
@@ -201,9 +207,11 @@ function owedKind(
   return record.pathToHide === undefined ? undefined : 'hiding';
 }
 
-// The one place a record is replaced, so that `owed` and the order of the
-// records follow: a file that gets a layer where it had none goes last, and so
-// does one that comes to owe something else than before.
+/**
+ * The one place a record is replaced, so that `owed` and the order of the
+ * records follow: a file that gets a layer where it had none goes last, and so
+ * does one that comes to owe something else than before.
+ */
 function setRecord(
   { records, owed }: FileLayers,
   layerKey: FilePath,

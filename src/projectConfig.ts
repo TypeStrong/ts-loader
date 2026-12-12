@@ -53,8 +53,10 @@ function parseConfigWithOverrides(
   };
 }
 
-// Each option with the options it needs at least one of (TS5051, TS5069).
-// Ordered so that an option dropped here is seen by the entries after it.
+/**
+ * Each option with the options it needs at least one of (TS5051, TS5069).
+ * Ordered so that an option dropped here is seen by the entries after it.
+ */
 const dependentOptions: readonly (readonly [string, ...string[]])[] = [
   ['declarationMap', 'declaration', 'composite'],
   ['declarationDir', 'declaration', 'composite'],
@@ -64,9 +66,11 @@ const dependentOptions: readonly (readonly [string, ...string[]])[] = [
   ['mapRoot', 'sourceMap', 'declarationMap'],
 ];
 
-// When the `compilerOptions` loader option leaves an option off, the options
-// that then have nothing they need are dropped with it, so one override is
-// enough. An option the override sets itself is kept, and so errors.
+/**
+ * When the `compilerOptions` loader option leaves an option off, the options
+ * that then have nothing they need are dropped with it, so one override is
+ * enough. An option the override sets itself is kept, and so errors.
+ */
 function removeOrphanedOptions(
   options: CompilerOptions,
   overrides: Record<string, unknown>,
@@ -112,9 +116,12 @@ export function getOverriddenConfig(
   return typeScriptInstance.overriddenConfig;
 }
 
-// A hard failure, as in classic ts-loader. The message is returned, not thrown:
-// see `loader` in index.ts. The errors stored for the file go: they are of an
-// earlier build, and reporting them would take these off the compilation.
+/**
+ * A hard failure, as in classic ts-loader. The message is returned, not
+ * thrown: see `loader` in index.ts. The errors stored for the file go: they
+ * are of an earlier build, and reporting them would take these off the
+ * compilation.
+ */
 export function failWithConfigErrors(
   instance: TSInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
