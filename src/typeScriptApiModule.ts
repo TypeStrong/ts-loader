@@ -56,7 +56,6 @@ export function loadTypeScriptApiModule(
         }.${typeScriptHint}${EOL}${loadError}`,
       );
     }
-    // A new enough compiler failed to load for some other reason.
     throw new Error(
       version !== undefined && isTypeScript71OrLater(version)
         ? loadError

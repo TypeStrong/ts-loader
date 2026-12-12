@@ -3,15 +3,10 @@ import * as path from 'path';
 
 import type { TypeScriptInstance } from './types';
 
-/**
- * Whether a file may have been created since the last call: creating one
- * changes its directory's modified time, and a stat per directory is cheaper
- * than parsing the config to look for new files.
- *
- * Every directory under the config file's is watched, since `include` can
- * match one that holds no project file yet. Where that can't cover every
- * place a file could appear, this always answers yes.
- */
+// Creating a file changes its directory's modified time, and a stat per
+// directory is cheaper than parsing the config to look for new files. Every
+// directory under the config file's is watched, since `include` can match one
+// that holds no project file yet.
 export function haveProjectDirectoriesChanged(
   typeScriptInstance: TypeScriptInstance,
   projectFileNames: readonly string[] | undefined,
@@ -22,8 +17,6 @@ export function haveProjectDirectoriesChanged(
   const configDirectory = path.dirname(typeScriptInstance.configFilePath);
   let directories = typeScriptInstance.projectDirectories;
   if (directories?.fileNames !== projectFileNames) {
-    // The first check, or files came or went: decide again whether the
-    // config's directory covers the project.
     const covered = isCoveredByDirectory(configDirectory, projectFileNames);
     // webpack's output directory gains files on rebuilds, which would mean a
     // parse each time; it's left out unless the project has files in it.
@@ -89,10 +82,6 @@ export function haveProjectDirectoriesChanged(
 /** Beyond this many directories a stat of each is no longer a clear win. */
 const maxWatchedDirectories = 5000;
 
-/**
- * Whether every place a new project file could appear is in the tree that
- * addDirectoryTree walks from `directory`.
- */
 function isCoveredByDirectory(
   directory: string,
   projectFileNames: readonly string[],
@@ -120,13 +109,9 @@ function isSkippedDirectoryName(name: string): boolean {
   return name === 'node_modules' || name === '.git';
 }
 
-/**
- * Records the modified time of `directory` and of every directory under it
- * that isn't recorded yet, leaving out `skippedDirectory`. Returns false if
- * the tree can't be watched: it is too large, or holds a link to a directory,
- * whose contents this won't see. The caller doesn't try again after that: a
- * walk that fails is a walk of most of the tree.
- */
+// Returns false if the tree can't be watched: it is too large, or holds a link
+// to a directory, whose contents this won't see. The caller doesn't try again
+// after that: a walk that fails is a walk of most of the tree.
 function addDirectoryTree(
   directory: string,
   modifiedTimes: Map<string, number>,
@@ -171,7 +156,6 @@ function isDirectory(fileName: string): boolean {
   }
 }
 
-/** -1 for a directory that is gone. */
 function getModifiedTime(directory: string): number {
   try {
     return fs.statSync(directory).mtimeMs;

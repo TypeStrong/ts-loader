@@ -3,12 +3,8 @@ import type { Diagnostic, Program } from 'typescript/sync';
 import { getOrCreate, toFilePaths } from './loaderUtils';
 import type { SourceFileNames, TypeScriptInstance } from './types';
 
-/**
- * What has been asked of a program, kept for as long as the program lasts:
- * each answer costs a round trip, and a snapshot's programs don't change
- * (a new snapshot has new `Program` objects). Asked for on every compiled
- * file, the file list was over half the time of a 4800-file build.
- */
+// Kept for as long as the program lasts: each answer costs a round trip, and a
+// snapshot's programs don't change (a new snapshot has new `Program` objects).
 interface ProgramInfo {
   sourceFileNames?: SourceFileNames;
   configFileParsingDiagnostics?: readonly Diagnostic[];
