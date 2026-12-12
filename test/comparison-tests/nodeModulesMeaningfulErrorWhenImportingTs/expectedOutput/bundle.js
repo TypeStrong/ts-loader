@@ -1,24 +1,5 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
-
-/***/ "./app.ts":
-/*!****************!*\
-  !*** ./app.ts ***!
-  \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
-
-"use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nconst a = __webpack_require__(/*! a */ \"./node_modules/a/index.ts\");\nconsole.log(a);\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
-
-/***/ }),
 
 /***/ "./node_modules/a/index.ts":
 /*!*********************************!*\
@@ -26,7 +7,7 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\ncon
   \*********************************/
 /***/ (() => {
 
-eval("{throw new Error(\"Module build failed (from ../../index.js):/nError: TypeScript emitted no output for /nodeModulesMeaningfulErrorWhenImportingTs/node_modules/a/index.ts. By default, ts-loader will not compile .ts files in node_modules./nYou should not need to recompile .ts files there, but if you really want to, use the allowTsInNodeModules option./nSee: https://github.com/Microsoft/TypeScript/issues/12358/n    at makeSourceMapAndFinish (/Users/johnreilly/code/github/ts-loader/dist/index.js:90:18)/n    at successLoader (/Users/johnreilly/code/github/ts-loader/dist/index.js:77:5)/n    at Object.loader (/Users/johnreilly/code/github/ts-loader/dist/index.js:58:5)\");\n\n//# sourceURL=webpack:///./node_modules/a/index.ts?\n}");
+throw new Error("Module build failed (from ../../index.js):\nError: TypeScript emitted no output for /nodeModulesMeaningfulErrorWhenImportingTs/node_modules/a/index.ts. By default, ts-loader will not compile .ts files in node_modules.\nYou should not need to recompile .ts files there, but if you really want to, use the allowTsInNodeModules option.\nSee: https://github.com/Microsoft/TypeScript/issues/12358\n    at makeSourceMapAndFinish (/home/user/ts-loader/dist/index.js:493:18)\n    at successLoader (/home/user/ts-loader/dist/index.js:73:9)\n    at Object.loader (/home/user/ts-loader/dist/index.js:50:37)");
 
 /***/ })
 
@@ -57,11 +38,20 @@ eval("{throw new Error(\"Module build failed (from ../../index.js):/nError: Type
 /******/ 	}
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	var __webpack_exports__ = __webpack_require__("./app.ts");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
+(() => {
+"use strict";
+var exports = __webpack_exports__;
+/*!****************!*\
+  !*** ./app.ts ***!
+  \****************/
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const a = __webpack_require__(/*! a */ "./node_modules/a/index.ts");
+console.log(a);
+
+})();
+
 /******/ })()
 ;

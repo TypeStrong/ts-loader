@@ -1,0 +1,508 @@
+import { EOL } from 'os';
+import * as path from 'path';
+import picomatch from 'picomatch';
+import type * as webpack from 'webpack';
+import type { Diagnostic } from 'typescript/sync';
+
+import type { Colors } from './colors';
+import type {
+  ErrorInfo,
+  FileLocation,
+  FilePath,
+  LoaderOptions,
+  PendingTypeScriptDiagnostics,
+  Severity,
+  TSInstance,
+} from './types';
+import {
+  addErrorToModule,
+  emitAsset,
+  getModuleErrors,
+  getOrCreate,
+  makeError,
+  parseResource,
+  setModuleErrors,
+  toAssetPath,
+  toForwardSlashPath,
+  tsLoaderSource,
+  wasModuleBuilt,
+} from './loaderUtils';
+
+/** Indexed by TypeScript's DiagnosticCategory: Warning, Error, Suggestion, Message */
+const diagnosticCategoryNames = [
+  'warning',
+  'error',
+  'suggestion',
+  'message',
+] as const;
+
+function reportTypeScriptErrors(
+  loaderContext: webpack.LoaderContext<LoaderOptions>,
+  errors: readonly webpack.WebpackError[],
+) {
+  const module = loaderContext._module;
+
+  errors.forEach(error => {
+    if (module) {
+      addErrorToModule(module, error);
+    } else {
+      loaderContext.emitError(error);
+    }
+  });
+}
+
+export function reportLoaderErrors(
+  instance: TSInstance,
+  loaderContext: webpack.LoaderContext<LoaderOptions>,
+  diagnostics: readonly Diagnostic[],
+  names: ErrorFileNames,
+) {
+  reportTypeScriptErrors(
+    loaderContext,
+    buildTypeScriptErrors(
+      instance,
+      diagnostics,
+      loaderContext.context,
+      loaderContext._module,
+      names,
+    ),
+  );
+}
+
+/**
+ * `pendingDiagnostics` is never cleared: an entry is replaced when its file
+ * is checked again, so errors are reported on every build until fixed.
+ */
+export function reportPendingTypeScriptDiagnostics(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+  getModulesByFile: () => ModulesByFile,
+) {
+  if (instance.pendingDiagnostics.size === 0) {
+    return;
+  }
+
+  const modulesByFile = getModulesByFile();
+
+  // transpileOnly reports a file's errors on its module straight away, and
+  // only the config's errors arrive here; there is nothing to replace.
+  if (!instance.loaderOptions.transpileOnly) {
+    removeCompilationTSLoaderErrors(compilation, instance);
+  }
+
+  for (const [filePath, pending] of instance.pendingDiagnostics) {
+    const declarationErrors =
+      instance.pendingDeclarationFiles.get(filePath)?.errors ?? [];
+    const errors =
+      declarationErrors.length === 0
+        ? pending.errors
+        : [...pending.errors, ...declarationErrors];
+    const moduleKey = getPendingModuleKey(instance, pending);
+    const associatedModules = modulesByFile.get(moduleKey);
+
+    if (associatedModules === undefined) {
+      // A project file that webpack doesn't bundle. Not a file compiled under
+      // a name ts-loader made up, whose module has left the build: the errors
+      // are kept, since webpack can bring the module back from its cache.
+      if (moduleKey === filePath) {
+        compilation.errors.push(...errors);
+      }
+      continue;
+    }
+
+    // Also with no errors to report: the module may hold ones since fixed.
+    for (const module of associatedModules) {
+      removeModuleTSLoaderErrors(module, instance.loaderOptions);
+    }
+
+    const errorModule = getErrorModule(
+      associatedModules,
+      instance.loaderOptions,
+    );
+    if (errorModule !== undefined) {
+      errors.forEach(error => {
+        // Checked again while its module was out of the build, it had none.
+        error.module ??= errorModule;
+        addErrorToModule(errorModule, error);
+      });
+    }
+
+    compilation.errors.push(...errors);
+  }
+}
+
+/**
+ * vue-loader makes two modules of a block's request, and only the inner one
+ * reaches ts-loader. The errors go on one module only, or a build that
+ * restores them from webpack's persistent cache reports them once per module.
+ */
+export function getErrorModule(
+  modules: readonly webpack.Module[],
+  loaderOptions: LoaderOptions,
+): webpack.Module | undefined {
+  return (
+    modules.find(module => isModuleOfInstance(module, loaderOptions)) ??
+    modules[0]
+  );
+}
+
+export function isModuleOfInstance(
+  module: webpack.Module,
+  loaderOptions: LoaderOptions,
+) {
+  return module.buildInfo?.tsLoaderInstance === loaderOptions.instance;
+}
+
+/**
+ * The module a file's errors belong on: the one that compiled it. webpack's
+ * persistent cache keeps a module's errors and not the compilation's, so on
+ * any other module, or on none, they are lost.
+ */
+export function getPendingModuleKey(
+  instance: TSInstance,
+  {
+    resource,
+    fileName,
+  }: Pick<PendingTypeScriptDiagnostics, 'fileName' | 'resource'>,
+): FilePath {
+  return resource === undefined
+    ? instance.resolvedFilePathCache(fileName)
+    : getResourceKey(instance, resource);
+}
+
+/**
+ * Not its fragment, so that the module of a file is found by the file's path
+ * whatever fragment it was requested with.
+ */
+function getResourceKey(instance: TSInstance, resource: string): FilePath {
+  const { path: resourcePath, query } = parseResource(resource);
+  return instance.resolvedFilePathCache(resourcePath + query);
+}
+
+/**
+ * `pendingDeclarationFiles` is never cleared, so a rebuild that doesn't touch a
+ * file keeps its assets.
+ */
+export function emitPendingDeclarationFiles(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+) {
+  for (const { files } of instance.pendingDeclarationFiles.values()) {
+    for (const { fileName, text } of files) {
+      const assetPath = toAssetPath(compilation.compiler.outputPath, fileName);
+
+      emitAsset(compilation, assetPath, text);
+    }
+  }
+}
+
+export function buildTypeScriptErrors(
+  instance: TSInstance,
+  diagnostics: readonly Diagnostic[],
+  context: string,
+  module: webpack.Module | undefined,
+  names: ErrorFileNames = {},
+): webpack.WebpackError[] {
+  const { ignoreDiagnostics } = instance.loaderOptions;
+  const { matchesReportFiles } = instance;
+  // `reportFiles` chooses among source files. TypeScript 7 places a config
+  // or whole-program error in tsconfig.json, which no pattern is written for.
+  const isInSourceFile = names.fallbackFile === undefined;
+
+  return instance
+    .sortAndDeduplicateDiagnostics(diagnostics)
+    .filter(
+      diagnostic =>
+        !ignoreDiagnostics.includes(diagnostic.code) &&
+        (matchesReportFiles === undefined ||
+          !isInSourceFile ||
+          diagnostic.fileName === undefined ||
+          matchesReportFiles(diagnostic.fileName)),
+    )
+    .map(diagnostic =>
+      buildTypeScriptError(instance, diagnostic, context, module, names),
+    );
+}
+
+/**
+ * picomatch only treats `\` as a separator when told it's on Windows, and
+ * then a pattern can no longer use it to escape a glob character.
+ */
+function toGlobMatchablePath(relativePath: string) {
+  return path.sep === '\\' ? toForwardSlashPath(relativePath) : relativePath;
+}
+
+/**
+ * Patterns are relative to `context`, webpack's own: the same for every file.
+ */
+export function makeReportFilesMatcher(
+  reportFiles: readonly string[],
+  context: string,
+): TSInstance['matchesReportFiles'] {
+  if (reportFiles.length === 0) {
+    return undefined;
+  }
+
+  const positivePatterns: string[] = [];
+  const negativePatterns: string[] = [];
+
+  for (const pattern of reportFiles) {
+    if (pattern.startsWith('!')) {
+      negativePatterns.push(pattern.slice(1));
+    } else {
+      positivePatterns.push(pattern);
+    }
+  }
+
+  const matchPositive = picomatch(
+    positivePatterns.length > 0 ? positivePatterns : ['**'],
+  );
+  const matchNegative =
+    negativePatterns.length > 0 ? picomatch(negativePatterns) : null;
+
+  return (fileName: string) => {
+    const relativePath = toGlobMatchablePath(path.relative(context, fileName));
+    return (
+      matchPositive(relativePath) &&
+      !(matchNegative && matchNegative(relativePath))
+    );
+  };
+}
+
+export interface ErrorFileNames {
+  /**
+   * For config and whole-program diagnostics. Classic ts-loader gave them no
+   * position of their own, so the position TypeScript 7 attaches (into
+   * tsconfig.json) is ignored and this file is named instead.
+   */
+  fallbackFile?: string;
+  /** The file's real path, when the API knows it under another name. */
+  displayFileName?: string;
+}
+
+function buildTypeScriptError(
+  instance: TSInstance,
+  diagnostic: Diagnostic,
+  context: string,
+  module: webpack.Module | undefined,
+  { fallbackFile = '', displayFileName }: ErrorFileNames,
+) {
+  const located = fallbackFile === '' ? diagnostic : undefined;
+  const start = toFileLocation(located?.startPosition);
+  const end =
+    located && located.end > located.pos
+      ? toFileLocation(located.endPosition)
+      : undefined;
+  const diagnosticFile = located?.fileName
+    ? path.normalize(displayFileName ?? located.fileName)
+    : '';
+  const errorInfo: ErrorInfo = {
+    code: diagnostic.code,
+    severity: (diagnosticCategoryNames[diagnostic.category] ??
+      'error') as Severity,
+    content: instance.flattenDiagnosticMessage(diagnostic, EOL),
+    file: diagnosticFile,
+    line: start === undefined ? 0 : start.line,
+    character: start === undefined ? 0 : start.character,
+    context,
+  };
+
+  const message =
+    instance.loaderOptions.errorFormatter === undefined
+      ? defaultErrorFormatter(errorInfo, instance.colors)
+      : instance.loaderOptions.errorFormatter(errorInfo, instance.colors);
+
+  const error = makeError(
+    instance.loaderOptions,
+    message,
+    diagnosticFile || fallbackFile,
+    start,
+    end,
+  );
+
+  // So webpack's stats can place an error that is only on `compilation.errors`.
+  if (module) {
+    error.module = module;
+  }
+
+  return error;
+}
+
+/**
+ * TypeScript counts lines and characters from zero; webpack and the error
+ * formatter count from one.
+ */
+function toFileLocation(
+  position: Diagnostic['startPosition'],
+): FileLocation | undefined {
+  return (
+    position && { line: position.line + 1, character: position.character + 1 }
+  );
+}
+
+export type ModulesByFile = ReadonlyMap<FilePath, readonly webpack.Module[]>;
+
+/** Walks every module of the build, so it's called once per build. */
+export function determineModulesByFile(
+  compilation: webpack.Compilation,
+  instance: TSInstance,
+): ModulesByFile {
+  const modulesByFile = new Map<FilePath, webpack.Module[]>();
+
+  compilation.modules.forEach(module => {
+    const resource = (module as webpack.NormalModule).resource;
+    if (!resource) {
+      return;
+    }
+
+    const fileModules = getOrCreate(
+      modulesByFile,
+      getResourceKey(instance, resource),
+      () => [],
+    );
+    if (!fileModules.includes(module)) {
+      fileModules.push(module);
+    }
+  });
+
+  return modulesByFile;
+}
+
+/**
+ * Removes the errors `pendingDiagnostics` is about to report again. An error
+ * stays if its module has no entry there, as nothing else reports it: webpack
+ * restored the module from its persistent cache, or the error is a broken
+ * tsconfig.json's.
+ */
+function removeCompilationTSLoaderErrors(
+  compilation: webpack.Compilation,
+  instance: TSInstance,
+) {
+  const pendingModuleKeys = new Set<FilePath>();
+  for (const pending of instance.pendingDiagnostics.values()) {
+    pendingModuleKeys.add(getPendingModuleKey(instance, pending));
+  }
+  compilation.errors = compilation.errors.filter(error => {
+    if (!isTSLoaderModuleError(error, instance.loaderOptions)) {
+      return true;
+    }
+    const module = error.module as webpack.NormalModule | undefined;
+    return (
+      !!module?.resource &&
+      !pendingModuleKeys.has(getResourceKey(instance, module.resource))
+    );
+  });
+}
+
+/**
+ * An error that names `fileName` and no source file: the config's, of a file
+ * that was compiled while it couldn't be used.
+ */
+export function hasModuleErrorNaming(
+  compilation: webpack.Compilation,
+  fileName: string,
+  loaderOptions: LoaderOptions,
+) {
+  return compilation.errors.some(
+    error =>
+      isTSLoaderModuleError(error, loaderOptions) && error.file === fileName,
+  );
+}
+
+/**
+ * A module cached before `tsLoaderInstance` was recorded is only recognised by
+ * the errors it holds.
+ */
+export function isRestoredModuleOfInstance(
+  compilation: webpack.Compilation,
+  module: webpack.Module,
+  loaderOptions: LoaderOptions,
+) {
+  return (
+    !wasModuleBuilt(compilation, module) &&
+    (isModuleOfInstance(module, loaderOptions) ||
+      moduleHasTSLoaderErrors(module, loaderOptions))
+  );
+}
+
+function moduleHasTSLoaderErrors(
+  module: webpack.Module,
+  loaderOptions: LoaderOptions,
+) {
+  for (const error of getModuleErrors(module)) {
+    if (isTSLoaderModuleError(error, loaderOptions)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Returns whether the module held any. */
+function removeModuleTSLoaderErrors(
+  module: webpack.Module,
+  loaderOptions: LoaderOptions,
+): boolean {
+  if (!moduleHasTSLoaderErrors(module, loaderOptions)) {
+    return false;
+  }
+  const errors = Array.from(getModuleErrors(module)).filter(
+    error => !isTSLoaderModuleError(error, loaderOptions),
+  );
+  setModuleErrors(module, errors);
+  return true;
+}
+
+/**
+ * Also off the compilation, which has the errors from its modules by the time
+ * ts-loader reports.
+ */
+export function removeTSLoaderErrorsOfModules(
+  compilation: webpack.Compilation,
+  modules: readonly webpack.Module[],
+  loaderOptions: LoaderOptions,
+) {
+  const modulesWithErrors = new Set<webpack.Module>();
+  for (const module of modules) {
+    if (removeModuleTSLoaderErrors(module, loaderOptions)) {
+      modulesWithErrors.add(module);
+    }
+  }
+  if (modulesWithErrors.size === 0) {
+    return;
+  }
+  compilation.errors = compilation.errors.filter(
+    error =>
+      !(
+        isTSLoaderModuleError(error, loaderOptions) &&
+        error.module !== undefined &&
+        error.module !== null &&
+        modulesWithErrors.has(error.module)
+      ),
+  );
+}
+
+/** Of any error: `compilation.errors` is typed as holding plain ones. */
+function isTSLoaderModuleError(
+  error: Error,
+  loaderOptions: LoaderOptions,
+): error is webpack.WebpackError {
+  return (
+    (error as webpack.WebpackError)?.details === tsLoaderSource(loaderOptions)
+  );
+}
+
+function defaultErrorFormatter(error: ErrorInfo, colors: Colors) {
+  const messageColor =
+    error.severity === 'warning' ? colors.bold.yellow : colors.bold.red;
+
+  return (
+    colors.grey('[tsl] ') +
+    messageColor(error.severity.toUpperCase()) +
+    (error.file === ''
+      ? ''
+      : messageColor(' in ') +
+        colors.bold.cyan(`${error.file}(${error.line},${error.character})`)) +
+    EOL +
+    messageColor(`      TS${error.code}: ${error.content}`)
+  );
+}

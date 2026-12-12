@@ -1,0 +1,4 @@
+{
+  "skip": "the TypeScript 7 API does not yet support the projectReferences option (building referenced projects)",
+  "buildLibFirst": true
+}

@@ -1,11 +1,3 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
@@ -16,7 +8,18 @@
   \****************/
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
-eval("{\n\nvar __importDefault = this && this.__importDefault || function (mod) {\n    return mod && mod.__esModule ? mod : { \"default\": mod };\n};\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nvar submodule_1 = __importDefault(__webpack_require__(/*! ./submodule/submodule */ \"./submodule/submodule.tsx\"));\nexports[\"default\"] = submodule_1.default;\n\n//# sourceURL=webpack:///./app.ts?\n}");
+
+
+var __importDefault = this && this.__importDefault || function (mod) {
+  return mod && mod.__esModule ? mod : {
+    "default": mod
+  };
+};
+Object.defineProperty(exports, "__esModule", ({
+  value: true
+}));
+var submodule_1 = __importDefault(__webpack_require__(/*! ./submodule/submodule */ "./submodule/submodule.tsx"));
+exports["default"] = submodule_1["default"];
 
 /***/ }),
 
@@ -26,7 +29,12 @@ eval("{\n\nvar __importDefault = this && this.__importDefault || function (mod) 
   \*********************************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\n\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports[\"default\"] = \"Hello from submodule\";\n\n//# sourceURL=webpack:///./submodule/submodule.tsx?\n}");
+
+
+Object.defineProperty(exports, "__esModule", ({
+  value: true
+}));
+exports["default"] = "Hello from submodule";
 
 /***/ })
 

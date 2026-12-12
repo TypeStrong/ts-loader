@@ -1,0 +1,8 @@
+asset bundle.js 2.26 KiB [emitted] (name: main)
+asset .output/types/anonymous.d.ts 55 bytes [emitted]
+asset .output/types/unrelated.d.ts 40 bytes [emitted]
+asset .output/types/app.d.ts 11 bytes [emitted]
+cached modules 128 bytes [cached] 1 module
+./app.ts 230 bytes [built] [code generated]
+./anonymous.ts 172 bytes [built] [code generated]
+webpack compiled successfully

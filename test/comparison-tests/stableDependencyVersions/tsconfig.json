@@ -1,0 +1,9 @@
+{
+	"compilerOptions": {
+		"module": "commonjs"
+	},
+	"files": [
+		"app.ts",
+		"types.d.ts"
+	]
+}

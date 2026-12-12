@@ -1,0 +1,14 @@
+asset bundle.js 4.32 KiB [emitted] (name: main)
+runtime modules 670 bytes 3 modules
+cached modules 400 bytes [cached] 1 module
+javascript modules 244 bytes
+  ./component.vue 126 bytes [built] [code generated]
+  ./component.vue?vue&type=script&lang=ts 118 bytes [built]
+
+ERROR in other.ts
+1:28-54
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mother.ts(1,29)[39m[22m
+[1m[31m      TS2307: Cannot find module './component.vue.template' or its corresponding type declarations.[39m[22m
+ts-loader-default_c2d89ce7f76746a5
+
+webpack compiled with 1 error

@@ -1,0 +1,32 @@
+asset bundle.js 836 bytes [emitted] (name: main)
+./app.ts 154 bytes [built] [code generated] [4 errors]
+
+ERROR in ./app.ts 5:18
+Module parse failed: Unexpected token (5:18)
+File was processed with these loaders:
+ * ../../index.js
+You may need an additional loader to handle the result of these loaders.
+| const one = 'one';
+| const two = 2;
+> const three = 1 + ;
+|
+
+ERROR in app.ts
+./app.ts 2:6-9
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mapp.ts(2,7)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+
+ERROR in app.ts
+./app.ts 3:6-9
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mapp.ts(3,7)[39m[22m
+[1m[31m      TS2322: Type 'number' is not assignable to type 'string'.[39m[22m
+
+ERROR in app.ts
+./app.ts 4:26-27
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mapp.ts(4,27)[39m[22m
+[1m[31m      TS1109: Expression expected.[39m[22m
+
+3 errors have detailed information that is not shown.
+Use 'stats.errorDetails: true' resp. '--stats-error-details' to show it.
+
+webpack compiled with 4 errors

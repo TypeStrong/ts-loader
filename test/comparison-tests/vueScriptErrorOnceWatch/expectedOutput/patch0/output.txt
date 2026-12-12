@@ -1,0 +1,5 @@
+asset bundle.js 5.42 KiB [emitted] (name: main)
+cached modules 563 bytes [cached] 3 modules
+runtime modules 670 bytes 3 modules
+../../index.js??ruleSet[1].rules[2]!./block-loader.js!./component.vue?vue&type=script&lang=ts 131 bytes [built] [code generated]
+webpack compiled successfully

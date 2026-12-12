@@ -1,42 +1,23 @@
-/* eslint-disable @typescript-eslint/no-var-requires */
-const path = require('path');
-const ForkTsCheckerNotifierWebpackPlugin = require('fork-ts-checker-notifier-webpack-plugin');
-const ForkTsCheckerWebpackPlugin = require('fork-ts-checker-webpack-plugin');
-const HtmlWebpackPlugin = require('html-webpack-plugin');
+import ForkTsCheckerWebpackPlugin from 'fork-ts-checker-webpack-plugin';
+import HtmlWebpackPlugin from 'html-webpack-plugin';
 
-module.exports = {
-  context: __dirname, // to automatically find tsconfig.json
-  entry: {
-    main: './src/index.tsx',
-  },
-  output: {
-    path: path.resolve(__dirname, 'dist'),
-  },
-  resolve: {
-    extensions: ['.tsx', '.ts', '.js'],
-    extensionAlias: {
-        '.ts': ['.js', '.ts'],
-        '.cts': ['.cjs', '.cts'],
-        '.mts': ['.mjs', '.mts'],
-    },
-  },
+/** @type {import('webpack').Configuration} */
+export default {
+  entry: './src/index.ts',
   module: {
     rules: [
       {
-        test: /.([cm]?ts|tsx)$/,
+        test: /\.ts$/,
         loader: 'ts-loader',
+        // ts-loader detects fork-ts-checker-webpack-plugin and sets `transpileOnly`
+        // for you, so it only transpiles and the plugin reports the type errors.
+        // This line is only here to illustrate that, and can be deleted.
+        // options: { transpileOnly: true },
       },
     ],
   },
-  plugins: [
-    new ForkTsCheckerWebpackPlugin(),
-    new ForkTsCheckerNotifierWebpackPlugin({
-      title: 'TypeScript',
-      excludeWarnings: false,
-    }),
-    new HtmlWebpackPlugin({
-      inject: true,
-      template: 'src/index.html',
-    }),
-  ],
+  resolve: {
+    extensions: ['.ts', '...'],
+  },
+  plugins: [new ForkTsCheckerWebpackPlugin(), new HtmlWebpackPlugin()],
 };
