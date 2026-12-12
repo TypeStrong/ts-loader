@@ -51,7 +51,6 @@ function reportTypeScriptErrors(
   });
 }
 
-/** Puts the errors of a loader call on its module at once. */
 export function reportLoaderErrors(
   instance: TSInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
@@ -71,10 +70,6 @@ export function reportLoaderErrors(
 }
 
 /**
- * Reports the diagnostics gathered while type checking (when: see
- * addPostCompileHooks): on the compilation, and on one module of the file
- * (see getErrorModule).
- *
  * `pendingDiagnostics` is never cleared: an entry is replaced when its file
  * is checked again, so errors are reported on every build until fixed.
  */
@@ -106,12 +101,9 @@ export function reportPendingTypeScriptDiagnostics(
     const associatedModules = modulesByFile.get(moduleKey);
 
     if (associatedModules === undefined) {
-      // A project file that webpack doesn't bundle. Not a file compiled
-      // under a name ts-loader made up, such as a `.vue` file's script or
-      // template, whose module has left the build: TypeScript has only what
-      // ts-loader last gave it, which nothing keeps up to date. The errors
-      // are kept, since webpack can bring the module back from its cache
-      // without running the loaders.
+      // A project file that webpack doesn't bundle. Not a file compiled under
+      // a name ts-loader made up, whose module has left the build: the errors
+      // are kept, since webpack can bring the module back from its cache.
       if (moduleKey === filePath) {
         compilation.errors.push(...errors);
       }
@@ -140,13 +132,9 @@ export function reportPendingTypeScriptDiagnostics(
 }
 
 /**
- * Of a file's modules, the one its errors go on: the first this instance
- * compiled, or the first of them all if it compiled none (a project file
- * that only other loaders bundle). vue-loader makes two modules of a
- * block's request, and only the inner one reaches ts-loader.
- *
- * Only one, or a build that restores them from webpack's persistent cache
- * reports the errors once per module.
+ * vue-loader makes two modules of a block's request, and only the inner one
+ * reaches ts-loader. Only one, or a build that restores them from webpack's
+ * persistent cache reports the errors once per module.
  */
 export function getErrorModule(
   modules: readonly webpack.Module[],
@@ -158,7 +146,6 @@ export function getErrorModule(
   );
 }
 
-/** Whether this ts-loader instance is the one that compiled the module. */
 export function isModuleOfInstance(
   module: webpack.Module,
   loaderOptions: LoaderOptions,
@@ -167,10 +154,9 @@ export function isModuleOfInstance(
 }
 
 /**
- * The key in `ModulesByFile` of the module a file's errors belong on: the
- * one that compiled it, whatever other errors it has. webpack's persistent
- * cache keeps a module's errors and not the compilation's, so on any other
- * module, or on none, they are lost when that module is restored from it.
+ * The module a file's errors belong on: the one that compiled it. webpack's
+ * persistent cache keeps a module's errors and not the compilation's, so on
+ * any other module, or on none, they are lost.
  */
 export function getPendingModuleKey(
   instance: TSInstance,
@@ -185,19 +171,15 @@ export function getPendingModuleKey(
 }
 
 /**
- * The key in `ModulesByFile` of the modules of a resource: its path, and its
- * query if it has one. Not its fragment, so that the module of a file is
- * found by the file's path whatever fragment it was requested with.
+ * Not its fragment, so that the module of a file is found by the file's path
+ * whatever fragment it was requested with.
  */
 function getResourceKey(instance: TSInstance, resource: string): FilePath {
   const { path: resourcePath, query } = parseResource(resource);
   return instance.resolvedFilePathCache(resourcePath + query);
 }
 
-/**
- * Emits the declaration files as webpack assets. `pendingDeclarationFiles`
- * is never cleared, so a rebuild that doesn't touch a file keeps its assets.
- */
+/** `pendingDeclarationFiles` is never cleared, so a rebuild that doesn't touch a file keeps its assets. */
 export function emitPendingDeclarationFiles(
   instance: TSInstance,
   compilation: webpack.Compilation,
@@ -211,10 +193,6 @@ export function emitPendingDeclarationFiles(
   }
 }
 
-/**
- * Diagnostics as webpack errors: deduplicated, and without those the
- * `ignoreDiagnostics` and `reportFiles` options leave out.
- */
 export function buildTypeScriptErrors(
   instance: TSInstance,
   diagnostics: readonly Diagnostic[],
@@ -251,13 +229,7 @@ function toGlobMatchablePath(relativePath: string) {
   return path.sep === '\\' ? toForwardSlashPath(relativePath) : relativePath;
 }
 
-/**
- * A file must match a positive pattern and no negative (`!`-prefixed) one.
- * `undefined` when `reportFiles` is empty: nothing is filtered.
- *
- * Patterns are relative to `context`, webpack's own: the same for every
- * file, whichever folder its module is in.
- */
+/** Patterns are relative to `context`, webpack's own: the same for every file. */
 export function makeReportFilesMatcher(
   reportFiles: readonly string[],
   context: string,
@@ -295,14 +267,11 @@ export function makeReportFilesMatcher(
 export interface ErrorFileNames {
   /**
    * For config and whole-program diagnostics. Classic ts-loader gave them no
-   * file or position of their own, so the position TypeScript 7 attaches
-   * (into tsconfig.json) is ignored and this file is named instead.
+   * position of their own, so the position TypeScript 7 attaches (into
+   * tsconfig.json) is ignored and this file is named instead.
    */
   fallbackFile?: string;
-  /**
-   * The file's real path, when the API knows it under another name (see
-   * toApiFacingFileName).
-   */
+  /** The file's real path, when the API knows it under another name. */
   displayFileName?: string;
 }
 
@@ -354,10 +323,7 @@ function buildTypeScriptError(
   return error;
 }
 
-/**
- * TypeScript counts lines and characters from zero; webpack and the error
- * formatter count from one.
- */
+/** TypeScript counts lines and characters from zero; webpack and the error formatter count from one. */
 function toFileLocation(
   position: Diagnostic['startPosition'],
 ): FileLocation | undefined {
@@ -366,13 +332,9 @@ function toFileLocation(
   );
 }
 
-/** A file can have more than one module. */
 export type ModulesByFile = ReadonlyMap<FilePath, readonly webpack.Module[]>;
 
-/**
- * Walks every module of the build, so it's called once per build - see
- * `report` in index.ts.
- */
+/** Walks every module of the build, so it's called once per build. */
 export function determineModulesByFile(
   compilation: webpack.Compilation,
   instance: TSInstance,
@@ -401,8 +363,8 @@ export function determineModulesByFile(
 /**
  * Removes the errors `pendingDiagnostics` is about to report again. An error
  * stays if its module has no entry there, as nothing else reports it: webpack
- * restored the module from its persistent cache, and the error with it, or
- * the error is a broken tsconfig.json's (see failWithConfigErrors).
+ * restored the module from its persistent cache, or the error is a broken
+ * tsconfig.json's.
  */
 function removeCompilationTSLoaderErrors(
   compilation: webpack.Compilation,
@@ -425,9 +387,8 @@ function removeCompilationTSLoaderErrors(
 }
 
 /**
- * Whether a module of the build holds an error that names `fileName` and no
- * source file: the config's, of a file that was compiled while it couldn't be
- * used (see failWithConfigErrors).
+ * An error that names `fileName` and no source file: the config's, of a file
+ * that was compiled while it couldn't be used.
  */
 export function hasModuleErrorNaming(
   compilation: webpack.Compilation,
@@ -440,12 +401,7 @@ export function hasModuleErrorNaming(
   );
 }
 
-/**
- * Whether webpack took the module from its cache, not built it in this
- * compilation, and this ts-loader instance is the one that compiled it. A
- * module cached before `tsLoaderInstance` was recorded is only recognised by
- * the errors it holds.
- */
+/** A module cached before `tsLoaderInstance` was recorded is only recognised by the errors it holds. */
 export function isRestoredModuleOfInstance(
   compilation: webpack.Compilation,
   module: webpack.Module,
@@ -485,11 +441,7 @@ function removeModuleTSLoaderErrors(
   return true;
 }
 
-/**
- * Takes this instance's errors off the modules that hold any, and off the
- * compilation, which has them from its modules by the time ts-loader
- * reports.
- */
+/** And off the compilation, which has them from its modules by the time ts-loader reports. */
 export function removeTSLoaderErrorsOfModules(
   compilation: webpack.Compilation,
   modules: readonly webpack.Module[],

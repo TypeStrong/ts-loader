@@ -41,14 +41,10 @@ export function registerTypeScriptDependencies(
   configFileNames: readonly string[],
   instance: TSInstance,
 ) {
-  // Added to what the module already depends on: a loader that ran before
-  // this one may have read other files to make the text it handed over.
-  //
   // Not `fileName`: with a suffix appended it names no file, and the module
   // would no longer be rebuilt when its own file changes.
   loaderContext.addDependency(path.normalize(loaderContext.resourcePath));
 
-  // Their versions go into buildMeta below.
   const dependencyVersionTags: string[] = [];
   const addDependency = (dependencyFileName: string) => {
     const watchableFileName = toWatchableFileName(instance, dependencyFileName);
@@ -88,25 +84,17 @@ export function registerTypeScriptDependencies(
   );
 
   for (const configFileName of configFileNames) {
-    // Made native, for the same reason as above.
     addConfigDependency(loaderContext, path.normalize(configFileName));
   }
 
-  // A dependency can change this file's diagnostics without changing its
-  // JS; without this, webpack could reuse a cached result with stale
-  // diagnostics. Same buildMeta key as classic ts-loader.
+  // A dependency can change this file's diagnostics without changing its JS:
+  // webpack could reuse a cached result. Same buildMeta key as classic ts-loader.
   if (loaderContext._module?.buildMeta !== undefined) {
     loaderContext._module.buildMeta.tsLoaderDefinitionFileVersions =
       dependencyVersionTags;
   }
 }
 
-/**
- * A project's source files, without default-lib and external-library files.
- * Kept per project for as long as the program's file list has the same names
- * in it: content-only edits leave it unchanged, adding or removing a file
- * doesn't.
- */
 export function getProjectFiles(
   typeScriptInstance: TypeScriptInstance,
   projectKey: string,
@@ -171,11 +159,9 @@ function sameFileNames(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * Whether the program has the file as an external library's though webpack
- * found it outside node_modules: a linked package's (`npm link`, a
- * workspace), which webpack names by its real path. The API skips emit for
- * an external library's file unless it is a root, and classic ts-loader
- * compiled these.
+ * A linked package's file (`npm link`, a workspace), which webpack names by
+ * its real path. The API skips emit for an external library's file unless it
+ * is a root, and classic ts-loader compiled these.
  */
 export function isLinkedLibraryFile(
   typeScriptInstance: TypeScriptInstance,
@@ -192,18 +178,14 @@ export function isLinkedLibraryFile(
   );
 }
 
-/**
- * Content hashes by source file: the API hands back the same object for as
- * long as a file's text is unchanged.
- */
+/** By source file: the API hands back the same object for as long as a file's text is unchanged. */
 const contentVersionTags = new WeakMap<object, string>();
 
 /**
  * `"<file>@<hash of its text>"`. webpack hashes these into the names it
  * gives the output files, so the same sources have to give the same tags:
- * in any folder (the file is named relative to `context`, webpack's own),
- * and whichever of the files this process has compiled so far (the text is
- * the one on disk, of the file webpack watches for the dependency).
+ * in any folder (the file is named relative to `context`), and whichever of
+ * the files this process has compiled so far (the text is the one on disk).
  */
 function getDependencyVersionTag(
   instance: TSInstance,
@@ -223,7 +205,6 @@ function getDependencyVersionTag(
       watchableFileName,
     );
     if (diskContents === undefined) {
-      // Only webpack's input file system holds it (a virtual module).
       versionTag = getVirtualFileVersionTag(
         instance,
         program,
@@ -239,10 +220,7 @@ function getDependencyVersionTag(
   )}@${versionTag}`;
 }
 
-/**
- * The text of a dependency on disk, read only if nothing has it: a read of
- * every file of the project shows in a cold build on macOS.
- */
+/** Read only if nothing has it: a read of every file of the project shows in a cold build on macOS. */
 function getDiskContents(
   typeScriptInstance: TypeScriptInstance,
   program: Program,
@@ -251,8 +229,6 @@ function getDiskContents(
 ): string | undefined {
   const { fileLayers } = typeScriptInstance;
   const filePath = typeScriptInstance.resolvedFilePathCache(watchableFileName);
-  // A compiled file that had its text on disk when it was last looked at
-  // (see stageFileLayer).
   const fileLayer = getFileLayer(fileLayers, filePath);
   if (
     fileLayer !== undefined &&
@@ -274,7 +250,6 @@ function getDiskContents(
   return readDiskFile(watchableFileName);
 }
 
-/** From the text TypeScript was given for a file that isn't on disk. */
 function getVirtualFileVersionTag(
   instance: TSInstance,
   program: Program,
@@ -300,12 +275,8 @@ function getVirtualFileVersionTag(
 }
 
 /**
- * Makes `fileName` depend on the project files it imports. A type-only
- * import is erased before webpack sees it, so this is the only thing that
- * rebuilds `fileName` when such a file changes.
- *
- * `resolvedModules` come with the file's compile, since `fileName` may have
- * just been edited.
+ * A type-only import is erased before webpack sees it, so this is the only
+ * thing that rebuilds `fileName` when such a file changes.
  */
 function registerResolvedImportDependencies(
   typeScriptInstance: TypeScriptInstance,
@@ -331,10 +302,9 @@ function registerResolvedImportDependencies(
 }
 
 /**
- * `getDirectResolvedImports` through `directImportsCache`. Its keys go
- * through `resolvedFilePathCache`: a compile writes an entry under
- * webpack's spelling of the name and this reads it under the API's, which
- * differ on Windows.
+ * `directImportsCache` keys go through `resolvedFilePathCache`: a compile
+ * writes an entry under webpack's spelling of the name and this reads it
+ * under the API's, which differ on Windows.
  */
 export function getCachedDirectResolvedImports(
   typeScriptInstance: TypeScriptInstance,
@@ -368,9 +338,6 @@ export function getCachedDirectResolvedImports(
   );
 }
 
-/**
- * The other project files each of `fileNames` imports - see toProjectImports.
- */
 function getDirectResolvedImports(
   typeScriptInstance: TypeScriptInstance,
   program: Program,
@@ -404,11 +371,9 @@ function getDirectResolvedImports(
 }
 
 /**
- * What each import of `fileName` resolves to, as one request to go beside
- * the file's other requests in `api.batch`: there it costs no round trip of
- * its own, once the API has sent the file's syntax tree. For one file only -
- * `all` takes the imports as arguments, so there can't be more of them than
- * Node.js can pass (see batchInChunks), which no one file has.
+ * One request to go beside the file's other requests in `api.batch`: there
+ * it costs no round trip of its own. For one file only - `all` takes the
+ * imports as arguments, so there can't be more of them than Node.js can pass.
  */
 export function* resolveImports(
   { all }: TypeScriptInstance,
@@ -421,10 +386,7 @@ export function* resolveImports(
   );
 }
 
-/**
- * A request for each import of `fileName`, to be resolved as the program
- * resolves it - so `paths`, `baseUrl`, package `exports` etc. count.
- */
+/** Resolved as the program resolves it - so `paths`, `baseUrl`, package `exports` etc. count. */
 function getImportResolutionRequests(
   program: Program,
   fileName: string,
@@ -439,8 +401,7 @@ function getImportResolutionRequests(
 }
 
 /**
- * The other project files among what `fileName`'s imports resolve to
- * (OS-native names). Unresolved imports and ones outside the project (e.g.
+ * OS-native names. Unresolved imports and ones outside the project (e.g.
  * node_modules) are left out (see the aliasResolution test).
  */
 function toProjectImports(
@@ -454,7 +415,7 @@ function toProjectImports(
   for (const resolvedModule of resolvedModules) {
     if (
       !resolvedModule ||
-      // A linked package's file counts - see isLinkedLibraryFile.
+      // A linked package's file counts.
       (resolvedModule.isExternalLibraryImport &&
         isInNodeModules(resolvedModule.resolvedFileName))
     ) {
@@ -474,13 +435,10 @@ function toProjectImports(
 }
 
 /**
- * The file webpack should watch for `fileName`. A layer's own name can be one
- * that only TypeScript knows (see toApiFacingFileName): watched, it is
+ * A layer's own name can be one that only TypeScript knows: watched, it is
  * reported as removed on the next rebuild, and TypeScript told to forget it.
- *
  * `undefined` for the name of a layer whose file has been removed, which an
- * import still resolves to until the layer is hidden (see updateSnapshot):
- * there is nothing to watch.
+ * import still resolves to until the layer is hidden.
  */
 export function toWatchableFileName(
   typeScriptInstance: TypeScriptInstance,
