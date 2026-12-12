@@ -11,7 +11,7 @@
   "devDependencies": {
     "fork-ts-checker-webpack-plugin": "10.0.0-alpha.1",
     "html-webpack-plugin": "^5.6.8",
-    "ts-loader": "10.0.0-rc.1",
+    "ts-loader": "10.0.0-rc.2",
     "typescript": "7.1.1-rc",
     "webpack": "^5.112.0",
     "webpack-cli": "^7.2.3",
