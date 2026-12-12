@@ -52,6 +52,7 @@ import {
 } from './loaderUtils';
 import {
   getProjectFiles,
+  isLinkedLibraryFile,
   registerTypeScriptDependencies,
   resolveImports,
 } from './moduleDependencies';
@@ -1231,49 +1232,6 @@ export function getOrphanProgram(
   return orphanProgram && snapshot.getProject(orphanProgram.id)?.program;
 }
 
-interface FileSnapshot {
-  snapshot: Snapshot;
-  /** Set if the file is compiled in the orphan program. */
-  syntheticProgramId?: SyntheticProjectId;
-}
-
-function prepareSnapshotForFile(
-  typeScriptInstance: TypeScriptInstance,
-  moduleFile: ModuleFile,
-  contents: string,
-): FileSnapshot {
-  const { apiFileName, forceSyntheticRoot } = moduleFile;
-  // Layered first: a layered file appears in directory listings, so it can
-  // change what the project's `include` globs match.
-  const snapshot = layerFileContents(typeScriptInstance, moduleFile, contents);
-  const primaryProject = getPrimaryProject(typeScriptInstance, snapshot);
-  const primaryProgram = primaryProject?.program;
-  if (
-    isCompiledInPrimaryProgram(
-      typeScriptInstance,
-      primaryProgram,
-      forceSyntheticRoot,
-      program =>
-        program.getSourceFile(apiFileName) !== undefined &&
-        !isLinkedLibraryFile(
-          typeScriptInstance,
-          typeScriptInstance.configFilePath,
-          program,
-          apiFileName,
-        ),
-    )
-  ) {
-    return { snapshot };
-  }
-
-  return ensureOrphanProgram(
-    typeScriptInstance,
-    getPrimaryConfig(typeScriptInstance, primaryProject),
-    apiFileName,
-    forceSyntheticRoot,
-  );
-}
-
 /**
  * Whether a file is compiled in the primary program, not the synthetic one.
  * `isPrimaryProgramFile` is only asked where the answer rests on it.
@@ -1321,28 +1279,6 @@ export function cannotBeUsed(
   return overriddenConfig !== undefined && overriddenConfig.errors.length > 0;
 }
 
-/**
- * Whether the program has the file as an external library's though webpack
- * found it outside node_modules: a linked package's (`npm link`, a
- * workspace), which webpack names by its real path. The API skips emit for
- * an external library's file unless it is a root, and classic ts-loader
- * compiled these.
- */
-export function isLinkedLibraryFile(
-  typeScriptInstance: TypeScriptInstance,
-  projectKey: string,
-  program: Program,
-  fileName: string,
-): boolean {
-  return getProjectFiles(
-    typeScriptInstance,
-    projectKey,
-    program,
-  ).linkedLibraryFilePaths.has(
-    typeScriptInstance.resolvedFilePathCache(fileName),
-  );
-}
-
 /** The config the orphan program takes its roots and options from. */
 export function getPrimaryConfig(
   typeScriptInstance: TypeScriptInstance,
@@ -1352,6 +1288,49 @@ export function getPrimaryConfig(
     getOverriddenConfig(typeScriptInstance) ??
     primaryProject?.parsedCommandLine ??
     parseProjectConfig(typeScriptInstance)
+  );
+}
+
+interface FileSnapshot {
+  snapshot: Snapshot;
+  /** Set if the file is compiled in the orphan program. */
+  syntheticProgramId?: SyntheticProjectId;
+}
+
+function prepareSnapshotForFile(
+  typeScriptInstance: TypeScriptInstance,
+  moduleFile: ModuleFile,
+  contents: string,
+): FileSnapshot {
+  const { apiFileName, forceSyntheticRoot } = moduleFile;
+  // Layered first: a layered file appears in directory listings, so it can
+  // change what the project's `include` globs match.
+  const snapshot = layerFileContents(typeScriptInstance, moduleFile, contents);
+  const primaryProject = getPrimaryProject(typeScriptInstance, snapshot);
+  const primaryProgram = primaryProject?.program;
+  if (
+    isCompiledInPrimaryProgram(
+      typeScriptInstance,
+      primaryProgram,
+      forceSyntheticRoot,
+      program =>
+        program.getSourceFile(apiFileName) !== undefined &&
+        !isLinkedLibraryFile(
+          typeScriptInstance,
+          typeScriptInstance.configFilePath,
+          program,
+          apiFileName,
+        ),
+    )
+  ) {
+    return { snapshot };
+  }
+
+  return ensureOrphanProgram(
+    typeScriptInstance,
+    getPrimaryConfig(typeScriptInstance, primaryProject),
+    apiFileName,
+    forceSyntheticRoot,
   );
 }
 

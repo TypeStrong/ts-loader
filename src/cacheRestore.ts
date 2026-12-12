@@ -6,6 +6,7 @@ import { hasFileLayer } from './fileLayers';
 import { isModuleOfInstance } from './diagnostics';
 import type { CachedFileLayer, TypeScriptInstance, TSInstance } from './types';
 import { parseResource, wasModuleBuilt } from './loaderUtils';
+import { isLinkedLibraryFile } from './moduleDependencies';
 import { getOverriddenConfig } from './projectConfig';
 import { getSourceFileNames } from './programInfo';
 import {
@@ -16,7 +17,6 @@ import {
   getPrimaryConfig,
   getPrimaryProject,
   isCompiledInPrimaryProgram,
-  isLinkedLibraryFile,
   needsSyntheticRoot,
   replaceSnapshot,
   stageFileLayer,
