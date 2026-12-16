@@ -3,6 +3,7 @@
 var webpackVersion = require('webpack/package.json').version;
 var typescript = require('typescript');
 var execSync = require('child_process').execSync;
+require('./resolver-test');
 
 const testArgs = process.argv.length > 2 ? ` -- ${process.argv.slice(2).join(" ")}` : "";
 

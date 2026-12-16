@@ -5,9 +5,7 @@ export function makeResolver(
 ): ResolveSync {
   /* Currently, `enhanced-resolve` does not work properly alongside `ts-loader`.
    * This feature is disabled until a proper worflow has been worked out. */
-  return (_context, _path, _moduleName?): string | false => {
-    throw new Error();
-  };
+  return () => false;
 }
 
 export type ResolveSync = {
