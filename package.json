@@ -1,6 +1,6 @@
 {
   "name": "ts-loader",
-  "version": "10.0.0-rc.2",
+  "version": "10.0.0",
   "description": "TypeScript loader for webpack",
   "main": "index.js",
   "types": "dist",
@@ -74,7 +74,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tslib": "^2.9.1",
-    "typescript": "^7.1.1-rc",
+    "typescript": "^7.1.2",
     "vue": "3.5.47",
     "vue-loader": "^17.4.2",
     "webpack": "^5.74.0"

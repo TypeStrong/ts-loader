@@ -1,5 +1,26 @@
 # Changelog
 
+## 10.0.0
+
+- [Move to TypeScript 7.1, which now has a stable release](https://github.com/TypeStrong/ts-loader/pull/1805) - thanks @johnnyreilly
+
+ts-loader 10 compiles and type checks through the native compiler API of TypeScript 7 (`typescript/sync`), in place of the classic `LanguageService` API that v9 uses. This is its first stable release. The loader's own code is as it was in 10.0.0-rc.2. What changes:
+
+- ts-loader is built and tested against TypeScript 7.1.2, the first stable release of TypeScript 7.1, in place of the release candidate.
+- Install it with `npm install --save-dev ts-loader typescript`. The `next` and `rc` tags are no longer needed.
+
+### Upgrading from v9
+
+The sections below, from 10.0.0-beta.0 to 10.0.0-rc.2, list everything that changed. What a build on v9 has to allow for:
+
+- TypeScript 7.1 or later is needed (v9: 3.6.3 or later). With TypeScript 6 or earlier, stay on ts-loader 9.
+- Node.js 22.12 or later is needed (v9: 12 or later).
+- Seven loader options are removed, and setting one fails the build with an "unexpected loader option" error: `getCustomTransformers`, `resolveModuleName`, `resolveTypeReferenceDirective`, `happyPackMode`, `experimentalWatchApi`, `experimentalFileCaching` and `onlyCompileBundledFiles`. `projectReferences` is still accepted, has no effect and gives a warning. See [v9 options that v10 removes](README.md#v9-options-that-v10-removes).
+- ts-loader can't run in thread-loader's workers.
+- A package named by the `compiler` option must provide `<compiler>/sync` and `<compiler>/fs`, as TypeScript 7.1 does. A compiler built on the classic API, such as `ttypescript`, can't be used.
+- Info messages are written to stderr unless `logInfoToStdOut` is set. v9 always wrote them to stdout.
+- The `colors` argument of an `errorFormatter` is a small [`picocolors`](https://github.com/alexeyraspopov/picocolors)-backed helper, not a `chalk` instance.
+
 ## 10.0.0-rc.2
 
 - Fix type errors that were missed, false or reported twice ([#1773](https://github.com/TypeStrong/ts-loader/pull/1773), [#1779](https://github.com/TypeStrong/ts-loader/pull/1779), [#1782](https://github.com/TypeStrong/ts-loader/pull/1782), [#1788](https://github.com/TypeStrong/ts-loader/pull/1788)) - thanks @johnnyreilly
