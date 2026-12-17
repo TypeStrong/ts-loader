@@ -32,7 +32,7 @@ Install it with `npm install --save-dev ts-loader typescript`.
 - [Move to TypeScript 7.1.2, its stable release](https://github.com/TypeStrong/ts-loader/pull/1805) - thanks @johnnyreilly
 
 - The loader's own code is as it was in 10.0.0-rc.2. ts-loader is now built and tested against TypeScript 7.1.2, in place of the release candidate.
-- The `typescript` peer dependency range was `>=7.1.1-rc || >=7.2.0-0`, so the 7.1 release candidate is no longer supported; move to TypeScript 7.1.2.
+- The `typescript` peer dependency range is `>=7.1.2 || >=7.2.0-0` (was `>=7.1.1-rc || >=7.2.0-0`), so the 7.1 release candidate is no longer supported; move to TypeScript 7.1.2.
 - The `next` and `rc` tags are no longer needed to install ts-loader and TypeScript.
 - The prereleases, 10.0.0-beta.0 to 10.0.0-rc.2, each had a section here, most of it fixes to the prereleases themselves. They are in [the changelog as it was at 10.0.0-rc.2](https://github.com/TypeStrong/ts-loader/blob/v10.0.0-rc.2/CHANGELOG.md).
 
