@@ -8,6 +8,7 @@ ts-loader 10 compiles and type checks through the native compiler API of TypeScr
 
 - ts-loader is built and tested against TypeScript 7.1.2, the first stable release of TypeScript 7.1, in place of the release candidate.
 - Install it with `npm install --save-dev ts-loader typescript`. The `next` and `rc` tags are no longer needed.
+- The `typescript` peer dependency range is now `>=7.1.2 || >=7.2.0-0`. It was `>=7.1.1-rc || >=7.2.0-0`, so the 7.1 release candidate is no longer supported; move to TypeScript 7.1.2.
 
 ### Upgrading from v9
 
