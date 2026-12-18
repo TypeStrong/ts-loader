@@ -367,7 +367,7 @@ Use `appendTsxSuffixTo` the same way for `<script lang="tsx">` blocks, with a `.
 
 ##### Content mappers
 
-TypeScript 7.1 can type check files such as `.vue` itself, through [content mappers](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/#content-mappers) registered under `contentMappers` in `tsconfig.json`. `ts-loader` doesn't run them. If the config it uses has that setting, the build fails with:
+TypeScript 7.1 can type check files such as `.vue` itself, through [content mappers](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/#content-mappers) registered under `contentMappers` in `tsconfig.json`. `ts-loader` doesn't run them. If the config it uses has that setting, and the project has a file that one of the mappers handles (a `.vue` file that `include` matches or that another file imports, say), the build fails with:
 
 ```
 TS18068: Content mappers require the '--runExternalCode' command line flag to be enabled.
