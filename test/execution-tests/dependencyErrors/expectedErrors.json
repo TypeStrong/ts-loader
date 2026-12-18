@@ -1,0 +1,10 @@
+{
+  "errors": [
+    { "code": "TS2345", "file": "app.ts", "line": 4, "column": 6 },
+    { "code": "TS2345", "file": "app.ts", "line": 5, "column": 6 }
+  ],
+  "warnings": [],
+  "transpileOnly": {
+    "errors": []
+  }
+}

@@ -3,7 +3,7 @@ var path = require('path')
 var babelOptions = {
   "presets": [
     [
-      "es2015",
+      "@babel/preset-env",
       {
         "modules": false
       }
@@ -13,10 +13,6 @@ var babelOptions = {
 
 module.exports = {
     mode: 'development',
-    entry: './src/index',
-    output: {
-        filename: 'bundle.js'
-    },
     resolve: {
         extensions: ['.ts', '.tsx', '.js']
     },

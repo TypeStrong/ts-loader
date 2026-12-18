@@ -1,0 +1,6 @@
+{
+  "errors": [
+    { "code": "TS1005", "file": "app.ts", "line": 1, "column": 7 },
+    { "message": "Module parse failed", "file": "app.ts" }
+  ]
+}

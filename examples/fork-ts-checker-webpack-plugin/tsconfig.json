@@ -1,13 +1,13 @@
 {
-    "compilerOptions": {
-        "target": "es6",
-        "lib": ["es6", "dom"],
-        "module": "esnext",
-        "moduleResolution": "node",
-        "jsx": "react",
-        "sourceMap": true,
-        "strict": true,
-        "importHelpers": true,
-        "skipLibCheck": true
-    }
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": [],
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true
+  },
+  "include": ["src"]
 }

@@ -1,0 +1,19 @@
+assets by status 447 bytes [cached] 1 asset
+asset bundle.js 437 bytes [emitted] (name: bundle)
+cached modules 120 bytes [cached] 1 module
+./app.ts 116 bytes [built] [code generated] [1 warning]
+
+WARNING in ./app.ts
+Module Warning (from ../../index.js):
+The TypeScript compiler process stopped unexpectedly and was restarted.
+
+1 warning has detailed information that is not shown.
+Use 'stats.errorDetails: true' resp. '--stats-error-details' to show it.
+
+ERROR in extra.ts
+./extra.ts 3:13-18
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mextra.ts(3,14)[39m[22m
+[1m[31m      TS2322: Type 'number' is not assignable to type 'string'.[39m[22m
+ts-loader-restart
+
+webpack compiled with 1 error and 1 warning

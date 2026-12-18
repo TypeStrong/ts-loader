@@ -1,0 +1,5 @@
+assets by status 2.52 KiB [cached] 1 asset
+asset plain.js 1.49 KiB [emitted] (name: plain)
+cached modules 659 bytes [cached] 4 modules
+./other.js 20 bytes [built] [code generated]
+webpack compiled successfully

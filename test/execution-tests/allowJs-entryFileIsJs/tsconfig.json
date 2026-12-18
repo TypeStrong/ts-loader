@@ -1,0 +1,10 @@
+{
+	"compilerOptions": {
+		"allowJs": true,
+		"outDir": "./dist",
+		"rootDir": ".",
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"noEmitOnError": true
+	}
+}

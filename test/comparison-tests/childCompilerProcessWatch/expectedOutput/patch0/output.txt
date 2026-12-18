@@ -1,0 +1,5 @@
+assets by status 803 bytes [cached] 1 asset
+asset worker.js 826 bytes [emitted]
+asset worker-typescript-process.txt 6 bytes [emitted]
+cached modules 180 bytes [cached] 1 module
+webpack compiled successfully

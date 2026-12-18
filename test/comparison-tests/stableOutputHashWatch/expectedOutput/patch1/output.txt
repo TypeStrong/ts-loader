@@ -1,0 +1,5 @@
+asset bundle.js 1.77 KiB [emitted] (name: main)
+asset output-hash.txt 17 bytes [emitted]
+./app.ts 133 bytes [built] [code generated]
+./dep.ts 116 bytes [built] [code generated]
+webpack compiled successfully

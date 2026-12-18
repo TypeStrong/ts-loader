@@ -1,0 +1,3 @@
+./app.ts: types.d.ts@1e2eb36a36ed, dep.ts@95b3beaa9bef, other.ts@8fc20b91e7e1
+./dep.ts: types.d.ts@1e2eb36a36ed
+./other.ts: types.d.ts@1e2eb36a36ed, dep.ts@95b3beaa9bef

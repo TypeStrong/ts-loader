@@ -1,0 +1,5 @@
+asset worker.js 819 bytes [emitted]
+asset bundle.js 803 bytes [emitted] (name: main)
+asset worker-typescript-process.txt 6 bytes [emitted]
+./app.ts 180 bytes [built] [code generated]
+webpack compiled successfully

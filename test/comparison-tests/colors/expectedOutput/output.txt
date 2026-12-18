@@ -1,5 +1,5 @@
-asset bundle.js 1.4 KiB [emitted] (name: main)
-./app.ts 28 bytes [built] [code generated] [1 error]
+asset bundle.js 811 bytes [emitted] (name: main)
+./app.ts 28 bytes [built] [code generated] [2 errors]
 
 ERROR in ./app.ts 3:1
 Module parse failed: Unexpected token (3:1)
@@ -15,6 +15,6 @@ ERROR in app.ts
 ./app.ts 1:6-8
 [tsl] ERROR in app.ts(1,7)
       TS1005: ',' expected.
-ts-loader-default_dda4fd88600de236
+ts-loader-default_2a0135d8fd166c11
 
 webpack compiled with 2 errors

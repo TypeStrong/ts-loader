@@ -2,13 +2,6 @@ var path = require('path')
 
 module.exports = {
     mode: 'development',
-    entry: [
-        './src/whitelisted.ts',
-        './src/whitelisted_file.ts'
-    ],
-    output: {
-        filename: 'bundle.js'
-    },
     resolve: {
         extensions: ['.ts', '.js']
     },

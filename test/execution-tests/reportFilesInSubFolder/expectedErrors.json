@@ -1,0 +1,9 @@
+{
+  "errors": [
+    { "code": "TS2322", "file": "src/leaf.ts", "line": 1, "column": 14 },
+    { "code": "TS2322", "file": "src/nested/deep.ts", "line": 1, "column": 14 }
+  ],
+  "transpileOnly": {
+    "errors": []
+  }
+}

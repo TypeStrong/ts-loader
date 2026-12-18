@@ -1,6 +1,0 @@
-{
-	"compilerOptions": {
-		"noLib": true,
-		"module": "commonjs"
-	}
-}

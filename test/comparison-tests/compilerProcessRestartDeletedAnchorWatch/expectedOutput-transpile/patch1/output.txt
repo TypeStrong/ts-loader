@@ -1,0 +1,15 @@
+asset bundle.js 2.74 KiB [emitted] (name: main)
+cached modules 506 bytes [cached] 3 modules
+cacheable modules 176 bytes
+  ./main.js 18 bytes [built] [code generated]
+  ./app.ts 158 bytes [built] [code generated] [1 warning]
+
+WARNING in ./app.ts
+Module Warning (from ../../index.js):
+The TypeScript compiler process stopped unexpectedly and was restarted.
+ @ ./main.js 1:0-16
+
+1 warning has detailed information that is not shown.
+Use 'stats.errorDetails: true' resp. '--stats-error-details' to show it.
+
+webpack compiled with 1 warning
