@@ -17,8 +17,7 @@ request for the task. It is not a request to merge it: landing is mine.
 
 If no task was given above, ask for one and stop.
 
-Base branch: `next`. All work happens there until it becomes `main`; change
-this line when it does.
+Base branch: `main`.
 
 Do not ask me questions along the way. Where the task leaves a choice open,
 make the conservative one, and list it in the final report. Stop early only
