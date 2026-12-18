@@ -24,7 +24,7 @@ Install it with `npm install --save-dev ts-loader typescript`.
 - Errors that TypeScript only finds when it writes a file's declarations, such as `TS4094`, are reported. In v9 a build with `declaration` on passed where `tsc` failed.
 - A file's errors are reported in file order: by position, then by error code. v9 put a file's syntax errors ahead of its type errors.
 - With `allowTsInNodeModules`, every `.ts` file in `node_modules` that webpack sends to ts-loader is compiled. In v9 the file also had to be in the `files` or `include` of `tsconfig.json`.
-- Content mappers, new in TypeScript 7.1, are not supported yet. A `tsconfig.json` that registers them fails a ts-loader build that type checks with `TS18068`, when the project has a file that one of them handles. See [Content mappers](README.md#content-mappers) for what to do.
+- Content mappers, new in TypeScript 7.1, are not supported yet. With the type check on, a `tsconfig.json` that registers them fails the build with `TS18068` when the project has a file that one of them handles. See [Content mappers](README.md#content-mappers) for what to do.
 - Builds that type check are faster. In a run of this repository's benchmark on Linux, macOS and Windows, with a generated project of 300 files, a cold build took 35% to 54% less time than ts-loader 9 with TypeScript 6, and a rebuild after a change to a widely imported file 44% to 51% less. One case was slower: with `declaration` on, a rebuild after a change to a file that few others import took 10% to 24% longer on Linux and macOS, and about two and a half times as long on Windows.
 
 ### Since the prereleases
