@@ -367,13 +367,17 @@ Use `appendTsxSuffixTo` the same way for `<script lang="tsx">` blocks, with a `.
 
 ##### Content mappers
 
-TypeScript 7.1 can type check files such as `.vue` itself, through [content mappers](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/#content-mappers) registered under `contentMappers` in `tsconfig.json`. `ts-loader` doesn't run them. If the config it uses has that setting, and the project has a file that one of the mappers handles (a `.vue` file that `include` matches or that another file imports, say), the build fails with:
+TypeScript 7.1 can type check files such as `.vue` itself, through [content mappers](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/#content-mappers) registered under `contentMappers` in `tsconfig.json`. `ts-loader` doesn't support content mappers yet. They are new in TypeScript 7.1 and the mappers themselves are still settling (Vue's is an alpha), so support may come in a later release, once it is clearer what shape it should take.
+
+Until then, `ts-loader` doesn't run them. If the config it uses has that setting, and the project has a file that one of the mappers handles (a `.vue` file that `include` matches or that another file imports, say), the type check fails the build with:
 
 ```
 TS18068: Content mappers require the '--runExternalCode' command line flag to be enabled.
 ```
 
-To keep content mappers for `tsc` and your editor, give `ts-loader` a config of its own that extends yours and leaves them out:
+With [`transpileOnly`](#transpileonly) there is no type check, and so no `TS18068`. The build passes, unless `allowJs` is on and `include` matches a file that a mapper handles: then it fails with `TS6054`, which says that the file has an unsupported extension.
+
+To keep content mappers for `tsc` and your editor, and to clear either error, give `ts-loader` a config of its own that extends yours and leaves them out:
 
 ```json
 {
