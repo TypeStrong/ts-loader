@@ -8,23 +8,23 @@
 
 `ts-loader` lets webpack compile your TypeScript files. It type checks your code and reports TypeScript errors as part of your webpack build.
 
-This README covers **v10**, which is a release candidate. v10 uses TypeScript 7's native compiler API. If you are on TypeScript 6 or earlier, use v9 (`npm install ts-loader --save-dev`) and see the [v9 README](https://github.com/TypeStrong/ts-loader/tree/main#readme).
+This README covers **v10**, which uses TypeScript 7's native compiler API. If you are on TypeScript 6 or earlier, use v9 (`npm install ts-loader@9 --save-dev`) and see the [v9 README](https://github.com/TypeStrong/ts-loader/tree/v9.6.2#readme).
 
 ## Getting started
 
 ### 1. Install
 
 ```
-npm install --save-dev ts-loader@next typescript@rc webpack webpack-cli html-webpack-plugin
+npm install --save-dev ts-loader typescript webpack webpack-cli html-webpack-plugin
 ```
 
 or
 
 ```
-pnpm add --save-dev ts-loader@next typescript@rc webpack webpack-cli html-webpack-plugin
+pnpm add --save-dev ts-loader typescript webpack webpack-cli html-webpack-plugin
 ```
 
-`ts-loader` v10 needs TypeScript 7.1 or later. Until TypeScript 7.1 and `ts-loader` v10 have stable releases, install them from the `rc` and `next` tags as above.
+`ts-loader` v10 needs TypeScript 7.1 or later.
 
 ### 2. Configure webpack
 
@@ -367,13 +367,17 @@ Use `appendTsxSuffixTo` the same way for `<script lang="tsx">` blocks, with a `.
 
 ##### Content mappers
 
-TypeScript 7.1 can type check files such as `.vue` itself, through [content mappers](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-rc/#content-mappers) registered under `contentMappers` in `tsconfig.json`. `ts-loader` doesn't run them. If the config it uses has that setting, the build fails with:
+TypeScript 7.1 can type check files such as `.vue` itself, through [content mappers](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/#content-mappers) registered under `contentMappers` in `tsconfig.json`. `ts-loader` doesn't support content mappers yet. They are new in TypeScript 7.1 and several of the mappers are only published as pre-releases, so support may come in a later release, once it is clearer what shape it should take.
+
+Until then, `ts-loader` doesn't run them. If the config it uses has that setting, and the project has a file that one of the mappers handles (a `.vue` file that `include` matches or that another file imports, say), the type check fails the build with:
 
 ```
 TS18068: Content mappers require the '--runExternalCode' command line flag to be enabled.
 ```
 
-To keep content mappers for `tsc` and your editor, give `ts-loader` a config of its own that extends yours and leaves them out:
+With [`transpileOnly`](#transpileonly) there is no type check, and so no `TS18068`. The build passes, unless `allowJs` is on and `include` matches a file that a mapper handles: then it fails with `TS6054`, which says that the file has an unsupported extension.
+
+To keep content mappers for `tsc` and your editor, and to clear either error, give `ts-loader` a config of its own that extends yours and leaves them out:
 
 ```json
 {
