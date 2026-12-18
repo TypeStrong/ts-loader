@@ -174,7 +174,12 @@ function successfulTypeScriptInstance(
     configFile,
     basePath,
     configFilePath,
-    loaderOptions
+    loaderOptions,
+    isWebpack5
+      ? (fileName: string) => {
+          loader.addBuildDependency(fileName);
+        }
+      : undefined
   );
 
   if (configParseResult.errors.length > 0 && !loaderOptions.happyPackMode) {

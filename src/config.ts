@@ -127,12 +127,20 @@ export function getConfigParseResult(
   configFile: ConfigFile,
   basePath: string,
   configFilePath: string | undefined,
-  loaderOptions: LoaderOptions
+  loaderOptions: LoaderOptions,
+  onConfigFileRead?: (fileName: string) => void
 ) {
   const configParseResult = compiler.parseJsonConfigFileContent(
     configFile.config,
     {
       ...compiler.sys,
+      readFile: (fileName: string) => {
+        const content = compiler.sys.readFile(fileName);
+        if (content !== undefined) {
+          onConfigFileRead?.(fileName);
+        }
+        return content;
+      },
       useCaseSensitiveFileNames: useCaseSensitiveFileNames(
         compiler,
         loaderOptions
