@@ -178,7 +178,7 @@ export function restoreOrphanRoots(
   const orphanProjectProgram = getOrphanProgram(instance, snapshot);
   let primaryConfig: ParsedCommandLine | undefined;
   let restored = false;
-  compilation.modules.forEach(module => {
+  forEachModule(compilation, module => {
     const { buildInfo } = module as webpack.NormalModule;
     const resourcePath = getModuleResourcePath(module);
     if (
