@@ -1,76 +1,77 @@
 import * as fs from 'fs';
-import { EOL } from 'os';
 import * as path from 'path';
 import type * as webpack from 'webpack';
 import type {
-  AnyAPIRequestGenerator,
-  API,
-  APIOptions,
-  APIRequestGenerator,
-  CompilerOptions,
   CreateSnapshotParams,
   Diagnostic,
   EmitOutput,
-  ExecutedGeneratorsResults,
   ParsedCommandLine,
   Program,
   Project,
-  ResolvedModule,
   Snapshot,
   SyntheticProjectId,
 } from 'typescript/sync';
-import type { StringLiteralLikeNode } from 'typescript/ast';
 
 import * as constants from './constants';
 import {
-  buildTypeScriptErrors,
-  forEachModule,
-  getErrorModule,
-  getPendingModuleKey,
-  isRestoredModuleOfInstance,
-  removeTSLoaderErrorsOfModules,
-  reportTypeScriptErrors,
-  wasModuleBuilt,
-} from './diagnostics';
-import type { ErrorFileNames, ModulesByFile } from './diagnostics';
+  carryToNewProcess,
+  createFileLayers,
+  forgetSeenOnDisk,
+  getFileLayer,
+  getFileLayers,
+  getOwedToSnapshot,
+  getRemovedFileLayer,
+  hasFileLayer,
+  isSeenOnDisk,
+  markSentToSnapshot,
+  removeFileLayer,
+  setFileLayer,
+  wasEverLayered,
+} from './fileLayers';
+import { buildTypeScriptErrors } from './diagnostics';
 import type {
   CachedFileLayer,
-  ConfigOverrides,
-  CreateFileSystemLayer,
   FileLayer,
   InputFiles,
   LoaderOptions,
-  PendingTypeScriptDiagnostics,
   ProjectFiles,
-  SourceFileNames,
   SyntheticProgram,
+  TypeScriptEmit,
   TypeScriptInstance,
+  TypeScriptProcessState,
   TSInstance,
   ResolvedFilePathCache,
   FilePath,
 } from './types';
 import {
-  addConfigDependency,
+  batchInChunks,
   getOrCreate,
-  toAssetPath,
-  toContentVersionTag,
-  toForwardSlashPath,
+  isInNodeModules,
+  readDiskFile,
+  toFilePaths,
 } from './loaderUtils';
-
-/**
- * TS5011: the files `tsc` would write share a folder below tsconfig.json's,
- * and `rootDir` is not set. Only a program of the whole project can say.
- */
-const commonSourceDirectoryDiagnosticCode = 5011;
-
-interface TypeScriptApiModule {
-  API: new (options?: APIOptions) => API;
-  all: TypeScriptInstance['all'];
-  flattenDiagnosticMessage: TypeScriptInstance['flattenDiagnosticMessage'];
-  sortAndDeduplicateDiagnostics: TypeScriptInstance['sortAndDeduplicateDiagnostics'];
-  createFileSystemLayer: CreateFileSystemLayer;
-}
-
+import {
+  getProjectFiles,
+  isLinkedLibraryFile,
+  registerTypeScriptDependencies,
+  resolveImports,
+} from './moduleDependencies';
+import {
+  haveProjectDirectoriesChanged,
+  isInDirectory,
+} from './projectDirectories';
+import {
+  failWithConfigErrors,
+  getConfigOverrides,
+  getOverriddenConfig,
+  parseProjectConfig,
+} from './projectConfig';
+import {
+  getConfigFileNames,
+  getConfigFileParsingDiagnostics,
+} from './programInfo';
+import { getTranspileOnlyEmit } from './transpileOnly';
+import { loadTypeScriptApiModule } from './typeScriptApiModule';
 export function createTypeScriptInstance(
   loaderOptions: LoaderOptions,
   configFilePath: string,
@@ -79,19 +80,8 @@ export function createTypeScriptInstance(
   outputPath: string | undefined,
   inputFiles: InputFiles,
 ): TypeScriptInstance {
-  const typeScriptApiModule = loadTypeScriptApiModule(loaderOptions.compiler);
-  // No `fs` callbacks: the API reads disk directly, with webpack's content
-  // layered on top per file (see layerFileContents). Case sensitivity is
-  // passed explicitly so the API agrees with `resolvedFilePathCache`.
-  const api = new typeScriptApiModule.API({ useCaseSensitiveFileNames });
-
   return {
-    api,
-    all: typeScriptApiModule.all,
-    flattenDiagnosticMessage: typeScriptApiModule.flattenDiagnosticMessage,
-    sortAndDeduplicateDiagnostics:
-      typeScriptApiModule.sortAndDeduplicateDiagnostics,
-    createFileSystemLayer: typeScriptApiModule.createFileSystemLayer,
+    ...createProcessState(loaderOptions.compiler, useCaseSensitiveFileNames),
     resolvedFilePathCache,
     configFilePath: path.resolve(configFilePath),
     configOverrides: getConfigOverrides(loaderOptions),
@@ -99,145 +89,59 @@ export function createTypeScriptInstance(
     outputPath,
     inputFiles,
     orphanRootFileNames: new Map(),
+    removedWatchedFiles: new Set(),
+    virtualResourcePaths: new Set(),
+    changedFilesThisBuild: new Set(),
+  };
+}
+
+function createProcessState(
+  compilerPackage: string,
+  useCaseSensitiveFileNames: boolean,
+): TypeScriptProcessState {
+  const typeScriptApiModule = loadTypeScriptApiModule(compilerPackage);
+  // Passed explicitly so the API agrees with `resolvedFilePathCache`.
+  const api = new typeScriptApiModule.API({ useCaseSensitiveFileNames });
+
+  return {
+    api,
+    closedWithCompiler: undefined,
+    all: typeScriptApiModule.all,
+    flattenDiagnosticMessage: typeScriptApiModule.flattenDiagnosticMessage,
+    sortAndDeduplicateDiagnostics:
+      typeScriptApiModule.sortAndDeduplicateDiagnostics,
+    createFileSystemLayer: typeScriptApiModule.createFileSystemLayer,
+    overriddenConfig: undefined,
+    transpileConfig: undefined,
+    transpileConfigDiagnostics: undefined,
+    configFileNames: undefined,
+    snapshot: undefined,
+    orphanProgram: undefined,
+    orphanProgramParams: undefined,
     recheckWithoutSnapshot: false,
     recheckEverything: false,
-    unsentFileLayers: new Map(),
-    unsentRemovedLayerPaths: new Map(),
-    removedFileLayers: new Map(),
+    fileLayers: createFileLayers(),
     hiddenLayerPaths: new Set(),
-    virtualResourcePaths: new Set(),
-    everLayeredFiles: new Set(),
-    filesSeenOnDisk: new Set(),
     dependencyVersionTags: new Map(),
-    layeredFiles: new Map(),
     primaryProjectOpened: false,
     pendingInvalidation: true,
+    pendingChangedFiles: undefined,
+    pendingRemovedFiles: undefined,
     directImportsCache: new Map(),
     filesWithMissingImports: new Set(),
     layerOnlyFileAdded: false,
+    projectDirectories: undefined,
     projectFilesCache: new Map(),
-    changedFilesThisBuild: new Set(),
     watcherChangedFiles: undefined,
+    programErrorsSource: undefined,
+    programErrors: undefined,
   };
 }
 
-function getConfigOverrides(
-  loaderOptions: LoaderOptions,
-): ConfigOverrides | undefined {
-  const compilerOptions = loaderOptions.compilerOptions ?? {};
-  return loaderOptions.context === undefined &&
-    Object.keys(compilerOptions).length === 0
-    ? undefined
-    : { compilerOptions, context: loaderOptions.context };
-}
-
-/**
- * The project's config with the `compilerOptions` loader option merged over
- * tsconfig.json's own, and relative paths resolved against `context`.
- */
-function parseConfigWithOverrides(
-  typeScriptInstance: TypeScriptInstance,
-  { compilerOptions, context }: ConfigOverrides,
-): ParsedCommandLine {
-  const { api, configFilePath } = typeScriptInstance;
-  const { config, error } = api.readConfigFile(configFilePath);
-  const rawConfig = (config ?? {}) as {
-    compilerOptions?: Record<string, unknown>;
-  };
-  const parsedConfig = api.parseJsonConfigFileContent(
-    {
-      ...rawConfig,
-      compilerOptions: { ...rawConfig.compilerOptions, ...compilerOptions },
-    },
-    // `configDirectory` also moves where a relative `extends` is resolved
-    // from, so it's only used when `context` really is another directory.
-    context === undefined ||
-      path.normalize(context) === path.dirname(configFilePath)
-      ? { configFileName: configFilePath }
-      : { configDirectory: context },
-  );
-  return {
-    ...parsedConfig,
-    options: removeOrphanedOptions(parsedConfig.options, compilerOptions),
-    ...(error ? { errors: [error] } : {}),
-  };
-}
-
-/**
- * Each option with the options it needs at least one of (TS5051, TS5069).
- * Ordered so that an option dropped here is seen by the entries after it.
- */
-const dependentOptions: readonly (readonly [string, ...string[]])[] = [
-  ['declarationMap', 'declaration', 'composite'],
-  ['declarationDir', 'declaration', 'composite'],
-  ['emitDeclarationOnly', 'declaration', 'composite'],
-  ['inlineSources', 'sourceMap', 'inlineSourceMap'],
-  ['sourceRoot', 'sourceMap', 'inlineSourceMap'],
-  ['mapRoot', 'sourceMap', 'declarationMap'],
-];
-
-/**
- * When the `compilerOptions` loader option names an option and leaves it
- * off, the options that then have nothing they need are dropped with it, so
- * one override is enough. An option the override sets itself is kept, and
- * so errors if it lacks what it needs.
- */
-function removeOrphanedOptions(
-  options: CompilerOptions,
-  overrides: Record<string, unknown>,
-): CompilerOptions {
-  const remaining: Record<string, unknown> = { ...options };
-  // The options the override is responsible for being off: the ones it
-  // names, and each one dropped here because of them.
-  const turnedOff = new Set(Object.keys(overrides));
-  for (const [dependentOption, ...neededOptions] of dependentOptions) {
-    if (
-      !(dependentOption in overrides) &&
-      neededOptions.some(option => turnedOff.has(option)) &&
-      !neededOptions.some(option => remaining[option])
-    ) {
-      // Only an option that was set carries the chain on: an unset one
-      // wasn't turned off by anything.
-      if (dependentOption in remaining) {
-        turnedOff.add(dependentOption);
-      }
-      delete remaining[dependentOption];
-    }
-  }
-  return remaining;
-}
-
-function parseProjectConfig(
-  typeScriptInstance: TypeScriptInstance,
-): ParsedCommandLine {
-  return (
-    getOverriddenConfig(typeScriptInstance) ??
-    typeScriptInstance.api.parseConfigFile(typeScriptInstance.configFilePath)
-  );
-}
-
-/** `undefined` unless `compilerOptions` or `context` is set. */
-function getOverriddenConfig(
-  typeScriptInstance: TypeScriptInstance,
-): ParsedCommandLine | undefined {
-  if (typeScriptInstance.configOverrides === undefined) {
-    return undefined;
-  }
-  typeScriptInstance.overriddenConfig ??= parseConfigWithOverrides(
-    typeScriptInstance,
-    typeScriptInstance.configOverrides,
-  );
-  return typeScriptInstance.overriddenConfig;
-}
-
-/**
- * A dead `tsgo` process fails every later call, so this replaces it with a
- * new one, which starts with a full rescan. Returns whether it did.
- */
 export function restartTypeScriptApiIfDead(instance: TSInstance): boolean {
   try {
     // Needs no project or file, so it only throws if the process is gone.
-    instance.typeScriptApiInstance.api.transpileModule('', {});
+    instance.api.transpileModule('', {});
     return false;
   } catch {
     replaceTypeScriptApi(instance, true);
@@ -246,24 +150,21 @@ export function restartTypeScriptApiIfDead(instance: TSInstance): boolean {
 }
 
 /**
- * webpack 4 never says which files were removed, and once the process has
- * been sent a layer for a file, nothing the API offers makes it see that the
- * file has gone and still notice if it comes back. So when a rebuild finds
- * one gone, the process is replaced: the new one reads the disk as it is.
+ * webpack 4 never says which files were removed, and nothing the API offers
+ * makes it see that a layered file has gone and still notice if it returns.
  */
-function restartTypeScriptApiIfLayeredFileIsGone(instance: TSInstance) {
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  if (!typeScriptInstance.pendingInvalidation) {
+export function restartTypeScriptApiIfLayeredFileIsGone(instance: TSInstance) {
+  if (!instance.pendingInvalidation) {
     return;
   }
-  if (typeScriptInstance.snapshot === undefined) {
+  if (instance.snapshot === undefined) {
     // Nothing has been sent yet: enough not to send it.
-    forgetMissingFileLayers(typeScriptInstance);
+    forgetMissingFileLayers(instance);
     return;
   }
-  const { layeredFiles, inputFiles } = typeScriptInstance;
+  const { fileLayers, inputFiles } = instance;
   if (
-    [...layeredFiles.values()].some(layeredFile =>
+    [...getFileLayers(fileLayers)].some(([, layeredFile]) =>
       isMissing(inputFiles, layeredFile),
     )
   ) {
@@ -271,7 +172,7 @@ function restartTypeScriptApiIfLayeredFileIsGone(instance: TSInstance) {
   }
 }
 
-/** Returns whether it closed: `close()` throws once the process is gone. */
+/** `close()` throws once the process is gone. */
 function closeTypeScriptApi({ api }: TypeScriptInstance): boolean {
   try {
     api.close();
@@ -281,11 +182,6 @@ function closeTypeScriptApi({ api }: TypeScriptInstance): boolean {
   }
 }
 
-/**
- * Ends the process because the compiler it works for is done with it:
- * webpack closed the compiler, or a child compiler's compilation is over.
- * Returns whether it closed.
- */
 export function closeTypeScriptApiWithCompiler(
   typeScriptInstance: TypeScriptInstance,
 ): boolean {
@@ -294,61 +190,33 @@ export function closeTypeScriptApiWithCompiler(
 }
 
 /**
- * webpack lets a compiler build again after it was closed, and a plugin can
- * run a child compiler more than once. Nothing watched the files in between,
- * so the new process checks every file again, as one that replaces a dead
- * process does.
+ * webpack lets a closed compiler build again, and a plugin can run a child
+ * compiler more than once. Nothing watched the files in between.
  */
 export function reopenTypeScriptApiClosedWithCompiler(instance: TSInstance) {
-  if (instance.typeScriptApiInstance.closedWithCompiler) {
+  if (instance.closedWithCompiler) {
     replaceTypeScriptApi(instance, true);
   }
 }
 
 function replaceTypeScriptApi(instance: TSInstance, afterDeath: boolean) {
-  const previous = instance.typeScriptApiInstance;
-  closeTypeScriptApi(previous);
+  closeTypeScriptApi(instance);
   // A dead process may be why a removal was never passed on.
-  forgetRemovedFileLayers(previous, previous.pendingRemovedFiles);
-  forgetMissingFileLayers(previous);
-  // The new process has none of the layers the old one was sent. It reads
-  // every other file from disk.
-  const unsentFileLayers = new Map(
-    [...previous.layeredFiles].filter(
-      ([layerKey, layeredFile]) =>
-        layeredFile.differsFromDisk || previous.unsentFileLayers.has(layerKey),
+  forgetRemovedFileLayers(instance, instance.pendingRemovedFiles);
+  // Roots that are gone would be errors in the synthetic program.
+  forgetMissingFileLayers(instance);
+  const fileLayers = carryToNewProcess(instance.fileLayers);
+  const processState: TypeScriptProcessState = {
+    ...createProcessState(
+      instance.loaderOptions.compiler,
+      instance.useCaseSensitiveFileNames,
     ),
-  );
-  instance.typeScriptApiInstance = {
-    ...createTypeScriptInstance(
-      instance.loaderOptions,
-      previous.configFilePath,
-      previous.useCaseSensitiveFileNames,
-      previous.resolvedFilePathCache,
-      previous.outputPath,
-      previous.inputFiles,
-    ),
-    // Their dependants still need the end-of-build recheck.
-    changedFilesThisBuild: previous.changedFilesThisBuild,
     recheckWithoutSnapshot:
-      previous.snapshot !== undefined || previous.recheckWithoutSnapshot,
-    recheckEverything: afterDeath || previous.recheckEverything,
-    // The synthetic program is made again from these, by the next orphan
-    // file compiled or by the end-of-build recheck. The roots that are gone,
-    // which would be errors in it, were dropped above.
-    orphanRootFileNames: previous.orphanRootFileNames,
-    unsentFileLayers,
-    layeredFiles: new Map(unsentFileLayers),
-    everLayeredFiles: new Set(unsentFileLayers.keys()),
-    virtualResourcePaths: previous.virtualResourcePaths,
+      instance.snapshot !== undefined || instance.recheckWithoutSnapshot,
+    recheckEverything: afterDeath || instance.recheckEverything,
+    fileLayers,
   };
-}
-
-interface TypeScriptEmit {
-  outputText: string | undefined;
-  sourceMapText: string | undefined;
-  /** Set, with nothing emitted, when the tsconfig is broken. */
-  configParseErrorMessage: string | undefined;
+  Object.assign(instance, processState);
 }
 
 export function getTypeScriptEmit(
@@ -357,67 +225,54 @@ export function getTypeScriptEmit(
   instance: TSInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
 ): TypeScriptEmit {
-  // `apiFileName` for API calls; `fileName` for anything shown to webpack/the user.
+  // `apiFileName` for API calls; `fileName` for webpack and the user.
   const blockName = getVueBlockName(loaderContext.resourceQuery);
   const defaultApiFileName = toApiFacingFileName(fileName, blockName);
 
   if (instance.loaderOptions.transpileOnly) {
-    return getTranspileOnlyEmit(
+    const config = getTranspileConfig(instance);
+    if (config.errors.length > 0) {
+      return failWithConfigErrors(instance, loaderContext, config.errors);
+    }
+    return getTranspileOnlyEmit(instance, loaderContext, {
       fileName,
-      defaultApiFileName,
-      blockName !== undefined,
+      apiFileName: defaultApiFileName,
+      isBlock: blockName !== undefined,
       contents,
-      instance,
-      loaderContext,
-    );
+      compilerOptions: config.options,
+    });
   }
 
   restartTypeScriptApiIfLayeredFileIsGone(instance);
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  const apiFileName = avoidRealFileName(
-    typeScriptInstance,
-    defaultApiFileName,
+  const moduleFile = getModuleFile(
+    instance,
+    fileName,
     loaderContext.resourcePath,
+    blockName,
+    loaderContext.resource,
   );
-  const { configFilePath } = typeScriptInstance;
-  // The API skips emit for a node_modules file unless it's an explicit root
-  // (matching classic ts-loader's default refusal to compile .ts there);
-  // `allowTsInNodeModules` opts in via the synthetic program, which does
-  // list it as a root.
-  const forceSyntheticRoot =
-    instance.loaderOptions.allowTsInNodeModules &&
-    fileName.indexOf('node_modules') !== -1;
-  const overriddenConfig = getOverriddenConfig(typeScriptInstance);
-  if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
+  const { apiFileName, filePath } = moduleFile;
+  const overriddenConfig = getOverriddenConfig(instance);
+  if (cannotBeUsed(overriddenConfig)) {
     return failWithConfigErrors(
       instance,
       loaderContext,
       overriddenConfig.errors,
+      apiFileName,
     );
   }
   const { snapshot, syntheticProgramId } = prepareSnapshotForFile(
-    typeScriptInstance,
-    apiFileName,
-    path.normalize(loaderContext.resourcePath),
-    {
-      block: blockName === undefined ? undefined : { name: blockName },
-      displayFileName: fileName,
-      resource: loaderContext.resource,
-    },
+    instance,
+    moduleFile,
     contents,
-    forceSyntheticRoot,
-    overriddenConfig,
   );
 
-  // Prefer the project ts-loader explicitly resolved over the API's own
-  // nearest-tsconfig auto-discovery, which can pick an unrelated
-  // tsconfig.json that happens to sit closer to `fileName` on disk.
+  // Not the API's nearest-tsconfig auto-discovery, which can pick an
+  // unrelated tsconfig.json closer to `fileName` on disk.
   const configuredProject = syntheticProgramId
     ? snapshot.getProject(syntheticProgramId)
-    : snapshot.getConfiguredProject(configFilePath);
-  // A configured project that failed to parse is a hard failure to surface
-  // as it is, not a reason to fall back to another project that happens to
-  // resolve `fileName`.
+    : getPrimaryProject(instance, snapshot);
+  // A configured project that failed to parse must surface, not fall back.
   const project =
     configuredProject !== undefined &&
     (getConfigFileParsingDiagnostics(configuredProject.program).length > 0 ||
@@ -437,6 +292,7 @@ export function getTypeScriptEmit(
       instance,
       loaderContext,
       configFileParsingDiagnostics,
+      apiFileName,
     );
   }
 
@@ -445,11 +301,11 @@ export function getTypeScriptEmit(
     emitResult,
     semanticDiagnostics,
     resolvedModules,
-  ] = typeScriptInstance.api.batch(
+  ] = instance.api.batch(
     program.getSyntacticDiagnostics.gen(apiFileName),
     program.getJavaScriptEmit.gen([apiFileName]),
     program.getSemanticDiagnostics.gen(apiFileName),
-    resolveImports(typeScriptInstance, program, apiFileName),
+    resolveImports(instance, program, apiFileName),
   );
   const diagnostics = [
     ...syntacticDiagnostics,
@@ -457,170 +313,54 @@ export function getTypeScriptEmit(
     ...semanticDiagnostics,
   ];
 
-  recordMissingImports(
-    typeScriptInstance,
-    instance.resolvedFilePathCache(apiFileName),
-    diagnostics,
-  );
+  recordMissingImports(instance, filePath, diagnostics);
 
-  // A synthetic program has no config files of its own - it's built from
-  // the primary project's, which are what can invalidate it.
+  // A synthetic program has no config files of its own.
   const configFileNames = getConfigFileNames(
-    (syntheticProgramId
-      ? getPrimaryProgram(typeScriptInstance, snapshot)
-      : undefined) ?? program,
+    (syntheticProgramId ? getPrimaryProgram(instance, snapshot) : undefined) ??
+      program,
   );
-  typeScriptInstance.configFileNames = configFileNames;
+  instance.configFileNames = configFileNames;
   registerTypeScriptDependencies(
     loaderContext,
     program,
     apiFileName,
     resolvedModules,
-    // Keys the per-project cache - see getProjectFiles.
-    syntheticProgramId ?? configFilePath,
+    syntheticProgramId ?? instance.configFilePath,
     configFileNames,
     instance,
   );
-  const filePath = instance.resolvedFilePathCache(apiFileName);
-  keepFileLayerWithModule(typeScriptInstance, loaderContext, filePath, {
+  keepFileLayerWithModule(instance, loaderContext, filePath, {
     fileName,
     resourcePath: loaderContext.resourcePath,
     blockName,
     contents,
-    directImports: typeScriptInstance.filesWithMissingImports.has(filePath)
+    directImports: instance.filesWithMissingImports.has(filePath)
       ? undefined
-      : typeScriptInstance.directImportsCache.get(filePath),
+      : instance.directImportsCache.get(filePath),
   });
 
-  // Reported at the end of the build - see reportPendingTypeScriptDiagnostics.
-  // Under TypeScript's name for the file, which is the one the end-of-build
-  // recheck knows: under webpack's, the recheck took a file whose two names
-  // differ as never checked, and reported its errors a second time.
-  instance.pendingDiagnostics.set(instance.resolvedFilePathCache(apiFileName), {
+  // Under TypeScript's name for the file, which the end-of-build recheck
+  // knows: under webpack's it reported the errors a second time.
+  instance.pendingDiagnostics.set(filePath, {
     fileName,
     resource: loaderContext.resource,
-    errors: buildLoaderErrors(instance, loaderContext, diagnostics, {
-      displayFileName: fileName,
-    }),
+    errors: buildTypeScriptErrors(
+      instance,
+      diagnostics,
+      // webpack's own, as the end-of-build recheck and classic ts-loader use.
+      loaderContext.rootContext,
+      loaderContext._module,
+      { displayFileName: fileName },
+    ),
   });
 
-  typeScriptInstance.changedFilesThisBuild.add(apiFileName);
+  instance.changedFilesThisBuild.add(apiFileName);
 
   return {
     ...getOutputAndSourceMapFromTypeScriptEmit(emitResult),
     configParseErrorMessage: undefined,
   };
-}
-
-/**
- * Program-less single-file transforms, which need only the project's
- * compiler options.
- */
-function getTranspileOnlyEmit(
-  fileName: string,
-  apiFileName: string,
-  isBlock: boolean,
-  contents: string,
-  instance: TSInstance,
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-): TypeScriptEmit {
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  const config = getTranspileConfig(typeScriptInstance);
-
-  if (config.errors.length > 0) {
-    return failWithConfigErrors(instance, loaderContext, config.errors);
-  }
-
-  const transpileOptions = {
-    compilerOptions: config.options,
-    // Used verbatim in the transpile calls' own virtual filesystem; an
-    // OS-native path panics there on Windows ("mixed posix and windows paths").
-    fileName: toForwardSlashPath(apiFileName),
-    reportDiagnostics: true,
-  };
-  const {
-    outputText,
-    sourceMapText,
-    diagnostics = [],
-  } = typeScriptInstance.api.transpileModule(contents, transpileOptions);
-
-  reportFileErrors(
-    instance,
-    loaderContext,
-    fileName,
-    withoutProjectDiagnostics(typeScriptInstance, diagnostics),
-  );
-
-  // A block is a part of a file whose script has the declarations, and
-  // would be emitted to the same path as them.
-  if (
-    !isBlock &&
-    (config.options.declaration || config.options.composite) &&
-    config.options.isolatedDeclarations
-  ) {
-    emitTranspileOnlyDeclarationFile(
-      instance,
-      loaderContext,
-      fileName,
-      contents,
-      transpileOptions,
-    );
-  }
-
-  return { outputText, sourceMapText, configParseErrorMessage: undefined };
-}
-
-/**
- * A single-file transform's diagnostics, without those it gives for the
- * project. It repeats the project's option errors for every file; they're
- * reported once per build, by recordProgramDiagnostics. And its TS5011 is
- * worked out from the one file it was given.
- */
-function withoutProjectDiagnostics(
-  typeScriptInstance: TypeScriptInstance,
-  diagnostics: readonly Diagnostic[],
-): Diagnostic[] {
-  const configDiagnostics = typeScriptInstance.transpileConfigDiagnostics ?? [];
-  return diagnostics.filter(
-    diagnostic =>
-      diagnostic.fileName !== undefined ||
-      (diagnostic.code !== commonSourceDirectoryDiagnosticCode &&
-        !configDiagnostics.some(
-          configDiagnostic =>
-            configDiagnostic.code === diagnostic.code &&
-            configDiagnostic.text === diagnostic.text,
-        )),
-  );
-}
-
-/** No type-check to wait for, so reported immediately, matching classic. */
-function reportFileErrors(
-  instance: TSInstance,
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-  fileName: string,
-  diagnostics: readonly Diagnostic[],
-) {
-  reportTypeScriptErrors(
-    loaderContext,
-    buildLoaderErrors(instance, loaderContext, diagnostics, {
-      displayFileName: fileName,
-    }),
-  );
-}
-
-function buildLoaderErrors(
-  instance: TSInstance,
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-  diagnostics: readonly Diagnostic[],
-  names: ErrorFileNames,
-) {
-  return buildTypeScriptErrors(
-    instance,
-    diagnostics,
-    loaderContext.context,
-    loaderContext._module,
-    names,
-  );
 }
 
 function getTranspileConfig(
@@ -650,7 +390,8 @@ function getTranspileConfig(
       typeScriptInstance.transpileConfigDiagnostics = program
         .getProgramDiagnostics()
         .filter(
-          diagnostic => diagnostic.code !== commonSourceDirectoryDiagnosticCode,
+          diagnostic =>
+            diagnostic.code !== constants.commonSourceDirectoryDiagnosticCode,
         );
       program.dispose();
     } else {
@@ -661,7 +402,6 @@ function getTranspileConfig(
   return typeScriptInstance.transpileConfig;
 }
 
-/** Whether webpack has reported changes that no compile has taken up yet. */
 function hasPendingChanges(typeScriptInstance: TypeScriptInstance): boolean {
   return (
     typeScriptInstance.pendingInvalidation ||
@@ -676,6 +416,80 @@ function clearPendingChanges(typeScriptInstance: TypeScriptInstance) {
   typeScriptInstance.pendingRemovedFiles = undefined;
 }
 
+/** With neither set, webpack doesn't say what changed: everything may have. */
+export function recordChangesSinceLastBuild(
+  typeScriptInstance: TypeScriptInstance,
+  modifiedFiles: ReadonlySet<string> | undefined,
+  removedFiles: ReadonlySet<string> | undefined,
+) {
+  typeScriptInstance.overriddenConfig = undefined;
+  if (modifiedFiles === undefined && removedFiles === undefined) {
+    typeScriptInstance.pendingInvalidation = true;
+    typeScriptInstance.watcherChangedFiles = undefined;
+    forgetSeenOnDisk(typeScriptInstance.fileLayers);
+    typeScriptInstance.dependencyVersionTags.clear();
+    return;
+  }
+  const { resolvedFilePathCache, removedWatchedFiles } = typeScriptInstance;
+  const modifiedFileNames = [...(modifiedFiles ?? [])];
+  for (const fileName of [...modifiedFileNames, ...(removedFiles ?? [])]) {
+    const filePath = resolvedFilePathCache(fileName);
+    forgetSeenOnDisk(typeScriptInstance.fileLayers, filePath);
+    typeScriptInstance.dependencyVersionTags.delete(filePath);
+  }
+  const removedFileNames = [...(removedFiles ?? [])].filter(
+    fileName => !isVirtualFileStillThere(typeScriptInstance, fileName),
+  );
+  // Merged, not replaced: a rebuild that compiles nothing through ts-loader
+  // never reaches updateSnapshot. A file's latest change wins.
+  const changedFiles = new Set([
+    ...(typeScriptInstance.pendingChangedFiles ?? []),
+    ...modifiedFileNames,
+  ]);
+  const pendingRemovedFiles = new Set([
+    ...(typeScriptInstance.pendingRemovedFiles ?? []),
+    ...removedFileNames,
+  ]);
+  for (const fileName of modifiedFileNames) {
+    pendingRemovedFiles.delete(fileName);
+  }
+  for (const fileName of removedFileNames) {
+    changedFiles.delete(fileName);
+    if (isKnownProjectFile(typeScriptInstance, fileName)) {
+      removedWatchedFiles.add(fileName);
+    }
+  }
+  for (const fileName of modifiedFileNames) {
+    removedWatchedFiles.delete(fileName);
+  }
+  typeScriptInstance.pendingChangedFiles = changedFiles;
+  typeScriptInstance.pendingRemovedFiles = pendingRemovedFiles;
+  // Left `undefined` if a full recheck is still owed from an earlier build.
+  const { watcherChangedFiles } = typeScriptInstance;
+  if (watcherChangedFiles) {
+    for (const fileName of [...modifiedFileNames, ...removedFileNames]) {
+      watcherChangedFiles.add(fileName);
+    }
+  }
+}
+
+/** The watcher looks at the disk, so it reports a virtual module as removed. */
+function isVirtualFileStillThere(
+  typeScriptInstance: TypeScriptInstance,
+  fileName: string,
+): boolean {
+  const { virtualResourcePaths, inputFiles } = typeScriptInstance;
+  const resourceKey = typeScriptInstance.resolvedFilePathCache(fileName);
+  if (!virtualResourcePaths.has(resourceKey)) {
+    return false;
+  }
+  if (inputFiles.isFileNow(fileName) !== false) {
+    return true;
+  }
+  virtualResourcePaths.delete(resourceKey);
+  return false;
+}
+
 function requiresRootFileDiagnostics(config: ParsedCommandLine): boolean {
   if (config.options.allowJs) {
     return true;
@@ -687,205 +501,16 @@ function requiresRootFileDiagnostics(config: ParsedCommandLine): boolean {
   );
 }
 
-/**
- * Reports a broken tsconfig's diagnostics - a hard failure, as in classic
- * ts-loader. The "Module build failed" message is returned, not thrown - see
- * `loader` in index.ts.
- */
-function failWithConfigErrors(
-  instance: TSInstance,
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-  configFileParsingDiagnostics: readonly Diagnostic[],
-): TypeScriptEmit {
-  reportTypeScriptErrors(
-    loaderContext,
-    buildLoaderErrors(instance, loaderContext, configFileParsingDiagnostics, {
-      fallbackFile: instance.typeScriptApiInstance.configFilePath,
-    }),
-  );
-
-  return {
-    outputText: undefined,
-    sourceMapText: undefined,
-    configParseErrorMessage: instance.colors.red(
-      'error while parsing tsconfig.json',
-    ),
-  };
-}
-
-/**
- * transpileDeclaration returns raw text, not a named output file, so the
- * output path is computed here, and the file is emitted directly.
- */
-function emitTranspileOnlyDeclarationFile(
-  instance: TSInstance,
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-  fileName: string,
-  contents: string,
-  transpileOptions: {
-    compilerOptions: CompilerOptions;
-    fileName: string;
-    reportDiagnostics: boolean;
-  },
-) {
-  const {
-    outputText,
-    sourceMapText,
-    diagnostics = [],
-  } = instance.typeScriptApiInstance.api.transpileDeclaration(
-    contents,
-    transpileOptions,
-  );
-
-  reportFileErrors(
-    instance,
-    loaderContext,
-    fileName,
-    withoutProjectDiagnostics(instance.typeScriptApiInstance, diagnostics),
-  );
-
-  const outputPath = loaderContext._compilation?.compiler.outputPath;
-  if (outputPath === undefined) {
-    return;
-  }
-
-  const assetPath = toAssetPath(
-    outputPath,
-    computeDeclarationFilePath(fileName, transpileOptions.compilerOptions),
-  );
-
-  loaderContext.emitFile(assetPath, outputText);
-
-  if (sourceMapText !== undefined) {
-    loaderContext.emitFile(`${assetPath}.map`, sourceMapText);
-  }
-}
-
-/** `.ts`/`.tsx` -> `.d.ts`, `.mts`/`.cts` -> `.d.mts`/`.d.cts`, as TypeScript does. */
-function toDeclarationFileName(fileName: string): string {
-  const match = /\.(?:([mc])ts|tsx?)$/i.exec(fileName);
-
-  return match
-    ? `${fileName.slice(0, match.index)}.d.${(match[1] ?? '').toLowerCase()}ts`
-    : `${fileName}.d.ts`;
-}
-
-/**
- * Remaps a declaration file into `declarationDir`/`outDir`, as
- * `program.getDeclarationEmit` does. With no `rootDir`, TypeScript takes the
- * folder of tsconfig.json as the root, and leaves a file outside the root
- * beside its source.
- *
- * Options parsed against the `context` loader option name no tsconfig.json.
- * The root is then the folder the project's files share, which a single-file
- * transform can't know, so the file stays beside its source there too.
- */
-function computeDeclarationFilePath(
-  fileName: string,
-  compilerOptions: CompilerOptions,
-): string {
-  const declarationFileName = toDeclarationFileName(fileName);
-  const outDirLikeOption =
-    compilerOptions.declarationDir ?? compilerOptions.outDir;
-  const { configFilePath } = compilerOptions as { configFilePath?: string };
-  const rootDir =
-    compilerOptions.rootDir ??
-    (configFilePath === undefined ? undefined : path.dirname(configFilePath));
-
-  if (!outDirLikeOption || !rootDir || !isInDirectory(rootDir, fileName)) {
-    return declarationFileName;
-  }
-
-  return path.join(
-    outDirLikeOption,
-    path.relative(rootDir, declarationFileName),
-  );
-}
-
-function loadTypeScriptApiModule(compilerPackage: string): TypeScriptApiModule {
-  let specifier = `${compilerPackage}/sync`;
-
-  // Loaded here, not by a top-level import: on a Node.js or TypeScript that
-  // can't load them, that would fail before the errors below could explain.
-  try {
-    const {
-      API,
-      all,
-      flattenDiagnosticMessage,
-      sortAndDeduplicateDiagnostics,
-    } = require(specifier) as TypeScriptApiModule;
-    specifier = `${compilerPackage}/fs`;
-    const { createFileSystemLayer } = require(specifier) as TypeScriptApiModule;
-    return {
-      API,
-      all,
-      flattenDiagnosticMessage,
-      sortAndDeduplicateDiagnostics,
-      createFileSystemLayer,
-    };
-  } catch (error) {
-    const loadError = `Could not load the TypeScript API from "${specifier}": ${
-      error instanceof Error ? error.message : String(error)
-    }`;
-    // `typescript/sync` is an ES module, which Node.js before 22.12 can't
-    // `require`. Whatever the error there, the fix is a newer Node.js.
-    const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
-    const version = getCompilerVersion(compilerPackage);
-    if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 12)) {
-      // Said together, or the second is only learnt after fixing the first.
-      const typeScriptHint =
-        version === undefined
-          ? ` It also needs TypeScript 7.1 or later, and "${compilerPackage}" could not be found.`
-          : isTypeScript71OrLater(version)
-            ? ''
-            : ` It also needs TypeScript 7.1 or later; "${compilerPackage}" is version ${version}. For earlier versions of TypeScript, use ts-loader 9.`;
-      throw new Error(
-        `ts-loader needs Node.js 22.12 or later; this is Node.js ${
-          process.versions.node
-        }.${typeScriptHint}${EOL}${loadError}`,
-      );
-    }
-    // A new enough compiler failed to load for some other reason.
-    throw new Error(
-      version !== undefined && isTypeScript71OrLater(version)
-        ? loadError
-        : `ts-loader needs TypeScript 7.1 or later; "${compilerPackage}" ${
-            version === undefined
-              ? 'could not be loaded'
-              : `is version ${version}`
-          }. For earlier versions of TypeScript, use ts-loader 9.${
-            EOL
-          }${loadError}`,
-    );
-  }
-}
-
-/** `undefined` if it isn't installed, or its `exports` hide package.json. */
-function getCompilerVersion(compilerPackage: string): string | undefined {
-  try {
-    return (require(`${compilerPackage}/package.json`) as { version?: string })
-      .version;
-  } catch {
-    return undefined;
-  }
-}
-
-function isTypeScript71OrLater(version: string): boolean {
-  const [major, minor] = version.split('.').map(Number);
-  return major > 7 || (major === 7 && minor >= 1);
-}
-
 type SnapshotChanges = Pick<
   CreateSnapshotParams,
   'openProjects' | 'createPrograms' | 'reconfigurePrograms' | 'ensurePrograms'
 >;
 
-function updateSnapshot(
+export function updateSnapshot(
   typeScriptInstance: TypeScriptInstance,
   fileName: string,
   changes?: SnapshotChanges,
-  // Only from the end-of-build recheck: files compiled this build, for the
-  // API to re-read.
+  // Only from the end-of-build recheck: files compiled this build.
   changedFileNames?: ReadonlySet<string>,
 ) {
   const {
@@ -894,25 +519,19 @@ function updateSnapshot(
     pendingRemovedFiles: removedFiles,
     directImportsCache,
   } = typeScriptInstance;
-  // What the API re-reads: everything (`pendingInvalidation`), else webpack's
-  // watcher list (`pendingChangedFiles`/`pendingRemovedFiles`), else
-  // `changedFileNames`.
   const toApiFacingFileNames =
     changedFiles || removedFiles
       ? makeApiFacingFileNamesLookup(typeScriptInstance)
       : undefined;
-  // Only the first snapshot update of a rebuild has pending changes, and so
-  // anything to compare with the file list.
-  const knownFileNames = changedFiles
-    ? getLastKnownProjectFiles(typeScriptInstance)?.sourceFileNames
-        .comparableFileNames
+  const knownFilePaths = changedFiles
+    ? getLastKnownProjectFiles(typeScriptInstance)?.sourceFileNames.filePaths
     : undefined;
-  const createdFiles = findCreatedFiles(typeScriptInstance, knownFileNames);
+  const createdFiles = findCreatedFiles(typeScriptInstance, knownFilePaths);
   // A newly included file needs the full rescan: naming it as created adds
   // it to the project on Linux, but was seen to do nothing on Windows.
   const newlyIncludedFileNames = findNewlyIncludedFileNames(
     typeScriptInstance,
-    knownFileNames,
+    knownFilePaths,
   );
   const rescan = pendingInvalidation || newlyIncludedFileNames.length > 0;
   const fileNotifications = rescan
@@ -923,11 +542,9 @@ function updateSnapshot(
             ...[...(changedFiles ?? [])]
               .filter(changedFile => !createdFiles.has(changedFile))
               .flatMap(toApiFacingFileNames),
-            // The config files are build dependencies, which webpack's
-            // watcher doesn't report, so the API would never re-read them.
-            // Naming an unchanged file costs nothing measurable.
-            // `configFileNames` is unset until a build gets past parsing the
-            // config, so the root config is always named too.
+            // webpack's watcher doesn't report the config files, and
+            // `configFileNames` is unset until the config parses.
+            // So the root config is named too.
             ...new Set(
               [
                 typeScriptInstance.configFilePath,
@@ -945,11 +562,8 @@ function updateSnapshot(
             ),
           }
         : undefined;
-  // directImportsCache: a full rescan could change any file, and a created
-  // file can satisfy imports that previously failed to resolve, so clear it
-  // all. Otherwise only the listed files' own entries can be stale (for
-  // `changedFileNames` they were already rewritten by their own compile -
-  // see registerResolvedImportDependencies).
+  // A created file can satisfy imports that previously failed to resolve.
+  // Otherwise only the listed files' own entries can be stale.
   if (rescan || createdFiles.size > 0) {
     directImportsCache.clear();
   } else if (toApiFacingFileNames) {
@@ -966,6 +580,19 @@ function updateSnapshot(
   }
   clearPendingChanges(typeScriptInstance);
   forgetRemovedFileLayers(typeScriptInstance, removedFiles, fileName);
+  const deletedFileNames =
+    rescan && toApiFacingFileNames && typeScriptInstance.snapshot !== undefined
+      ? mapApiFacingFileNames(removedFiles, toApiFacingFileNames)
+      : undefined;
+  if (deletedFileNames !== undefined && deletedFileNames.length > 0) {
+    // A rescan leaves a removed file among those `include` matched, reported
+    // as TS6053 on every build after. So removals go in an update of their own.
+    replaceSnapshot(
+      typeScriptInstance,
+      { fileNotifications: { deleted: deletedFileNames } },
+      false,
+    );
+  }
   return replaceSnapshot(
     typeScriptInstance,
     {
@@ -974,20 +601,18 @@ function updateSnapshot(
       // that includes it, a second project when `configFile` names another.
       fileNotifications,
     },
-    // Not in the update that tells the API of the removals: hidden in that
-    // same update, a file the config's `include` matched was reported as not
-    // found (TS6053) for one build.
+    // Hidden in the update that tells the API of the removals, a file that
+    // `include` matched was reported as not found (TS6053) for one build.
     removedFiles === undefined || removedFiles.size === 0,
   );
 }
 
 /**
- * Replaces the snapshot with an update of it that also carries the layers
- * not sent yet. The API keeps no "latest snapshot" of its own, so each one
- * must be built via `update` on the previous to keep its cache
+ * The API keeps no "latest snapshot" of its own, so each one must be built
+ * via `update` on the previous to keep its cache
  * (https://github.com/microsoft/TypeScript/pull/64204).
  */
-function replaceSnapshot(
+export function replaceSnapshot(
   typeScriptInstance: TypeScriptInstance,
   params: Omit<CreateSnapshotParams, 'fileSystem'>,
   hideRemovedLayers = true,
@@ -996,24 +621,22 @@ function replaceSnapshot(
     api,
     createFileSystemLayer,
     snapshot: previousSnapshot,
-    unsentFileLayers,
-    unsentRemovedLayerPaths,
+    fileLayers,
   } = typeScriptInstance;
-  const removedPaths = hideRemovedLayers
-    ? [...unsentRemovedLayerPaths.values()]
-    : [];
+  const { layers, pathsToHide: removedPaths } = getOwedToSnapshot(
+    fileLayers,
+    hideRemovedLayers,
+  );
   const paramsWithLayers: CreateSnapshotParams = {
     ...params,
     fileSystem:
-      unsentFileLayers.size === 0 && removedPaths.length === 0
+      layers.length === 0 && removedPaths.length === 0
         ? undefined
         : createFileSystemLayer(
-            [...unsentFileLayers.values()].map(
-              ({ fileName, contents }): [string, string] => [
-                fileName,
-                contents,
-              ],
-            ),
+            layers.map(({ fileName, contents }): [string, string] => [
+              fileName,
+              contents,
+            ]),
             removedPaths.length === 0 ? undefined : { removedPaths },
           ),
   };
@@ -1022,12 +645,9 @@ function replaceSnapshot(
     : api.createSnapshot(paramsWithLayers);
 
   // Only now: a failed update must leave them owed.
-  unsentFileLayers.clear();
-  if (hideRemovedLayers) {
-    unsentRemovedLayerPaths.clear();
-    for (const removedPath of removedPaths) {
-      typeScriptInstance.hiddenLayerPaths.add(removedPath);
-    }
+  markSentToSnapshot(fileLayers, hideRemovedLayers);
+  for (const removedPath of removedPaths) {
+    typeScriptInstance.hiddenLayerPaths.add(removedPath);
   }
   typeScriptInstance.snapshot = snapshot;
   previousSnapshot?.dispose();
@@ -1035,242 +655,58 @@ function replaceSnapshot(
   return snapshot;
 }
 
-/**
- * The TypeScript/JavaScript files in `pendingChangedFiles` that the primary
- * program didn't contain when its file list was last read - created, or
- * restored after a deletion, rather than edited, since webpack's watcher
- * reports both as modified.
- */
+/** webpack's watcher reports created and restored files as modified. */
 function findCreatedFiles(
   typeScriptInstance: TypeScriptInstance,
-  knownFileNames: ReadonlySet<string> | undefined,
+  knownFilePaths: ReadonlySet<FilePath> | undefined,
 ): ReadonlySet<string> {
   const changedFiles = typeScriptInstance.pendingChangedFiles;
-  if (!changedFiles || !knownFileNames) {
+  if (!changedFiles || !knownFilePaths) {
     return new Set();
   }
   return new Set(
     [...changedFiles].filter(
       fileName =>
         constants.tsTsxJsJsxRegex.test(fileName) &&
-        !knownFileNames.has(
-          toComparablePath(typeScriptInstance, toApiFacingFileName(fileName)),
+        !knownFilePaths.has(
+          typeScriptInstance.resolvedFilePathCache(
+            toApiFacingFileName(fileName),
+          ),
         ),
     ),
   );
 }
 
 /**
- * The files the config includes that the primary program didn't contain
- * when its file list was last read. Nothing watches a file that webpack
- * doesn't bundle until it's in the program, so the watcher can't report its
- * creation, and the API doesn't look for new files by itself.
+ * Nothing watches a file that webpack doesn't bundle until it's in the
+ * program, and the API doesn't look for new files by itself.
  */
 function findNewlyIncludedFileNames(
   typeScriptInstance: TypeScriptInstance,
-  knownFileNames: ReadonlySet<string> | undefined,
+  knownFilePaths: ReadonlySet<FilePath> | undefined,
 ): string[] {
-  if (!knownFileNames) {
+  if (!knownFilePaths) {
     return [];
   }
   // With config overrides the config has been parsed for this build anyway.
   if (
     typeScriptInstance.configOverrides === undefined &&
-    !haveProjectDirectoriesChanged(typeScriptInstance)
+    !haveProjectDirectoriesChanged(
+      typeScriptInstance,
+      getLastKnownProjectFiles(typeScriptInstance)?.fileNames,
+    )
   ) {
     return [];
   }
   return parseProjectConfig(typeScriptInstance).fileNames.filter(
     fileName =>
-      !knownFileNames.has(toComparablePath(typeScriptInstance, fileName)) &&
-      // A `files` entry that doesn't exist can never join the program, and
-      // would otherwise force the rescan on every rebuild.
+      !knownFilePaths.has(typeScriptInstance.resolvedFilePathCache(fileName)) &&
+      // A missing `files` entry would otherwise force the rescan every rebuild.
       fs.existsSync(fileName),
   );
 }
 
-/**
- * Whether a file may have been created since the last call: creating one
- * changes its directory's modified time, and a stat per directory is cheaper
- * than parsing the config to look for new files.
- *
- * Every directory under the config file's is watched, since `include` can
- * match one that holds no project file yet. Where that can't cover every
- * place a file could appear, this always answers yes.
- */
-function haveProjectDirectoriesChanged(
-  typeScriptInstance: TypeScriptInstance,
-): boolean {
-  const projectFileNames =
-    getLastKnownProjectFiles(typeScriptInstance)?.fileNames;
-  if (!projectFileNames) {
-    return true;
-  }
-  const configDirectory = path.dirname(typeScriptInstance.configFilePath);
-  let directories = typeScriptInstance.projectDirectories;
-  if (directories?.fileNames !== projectFileNames) {
-    // The first check, or files came or went: decide again whether the
-    // config's directory covers the project.
-    const covered = isCoveredByDirectory(configDirectory, projectFileNames);
-    // webpack's output directory gains files on rebuilds, which would mean a
-    // parse each time; it's left out unless the project has files in it.
-    const { outputPath } = typeScriptInstance;
-    const skippedDirectory =
-      outputPath !== undefined &&
-      !projectFileNames.some(fileName => isInDirectory(outputPath, fileName))
-        ? outputPath
-        : undefined;
-    const unwatchable = directories?.unwatchable ?? false;
-    const keptTimes =
-      covered &&
-      !unwatchable &&
-      directories?.skippedDirectory === skippedDirectory
-        ? directories?.modifiedTimes
-        : undefined;
-    directories = {
-      fileNames: projectFileNames,
-      modifiedTimes: keptTimes,
-      skippedDirectory,
-      unwatchable,
-    };
-    typeScriptInstance.projectDirectories = directories;
-    if (keptTimes === undefined) {
-      if (covered && !unwatchable) {
-        const walkedTimes = new Map<string, number>();
-        if (addDirectoryTree(configDirectory, walkedTimes, skippedDirectory)) {
-          directories.modifiedTimes = walkedTimes;
-        } else {
-          directories.unwatchable = true;
-        }
-      }
-      return true;
-    }
-  }
-  const { modifiedTimes } = directories;
-  if (modifiedTimes === undefined) {
-    return true;
-  }
-  let changed = false;
-  // Directories added along the way are visited too, and are up to date.
-  for (const [directory, previousModifiedTime] of modifiedTimes) {
-    const modifiedTime = getModifiedTime(directory);
-    if (modifiedTime === previousModifiedTime) {
-      continue;
-    }
-    changed = true;
-    // A new directory always changes its parent's time, so listing the
-    // changed ones again keeps the tree complete.
-    if (modifiedTime === -1) {
-      modifiedTimes.delete(directory);
-    } else if (
-      !addDirectoryTree(directory, modifiedTimes, directories.skippedDirectory)
-    ) {
-      directories.modifiedTimes = undefined;
-      directories.unwatchable = true;
-      return true;
-    }
-  }
-  return changed;
-}
-
-/** Beyond this many directories a stat of each is no longer a clear win. */
-const maxWatchedDirectories = 5000;
-
-/**
- * Whether every place a new project file could appear is in the tree that
- * addDirectoryTree walks from `directory`.
- */
-function isCoveredByDirectory(
-  directory: string,
-  projectFileNames: readonly string[],
-): boolean {
-  return projectFileNames.every(
-    fileName =>
-      isInDirectory(directory, fileName) &&
-      !path
-        .relative(directory, path.resolve(fileName))
-        .split(path.sep)
-        .some(isSkippedDirectoryName),
-  );
-}
-
-function isInDirectory(directory: string, fileName: string): boolean {
-  const relativePath = path.relative(directory, path.resolve(fileName));
-  return (
-    relativePath !== '..' &&
-    !relativePath.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(relativePath)
-  );
-}
-
-function isSkippedDirectoryName(name: string): boolean {
-  return name === 'node_modules' || name === '.git';
-}
-
-/**
- * Records the modified time of `directory` and of every directory under it
- * that isn't recorded yet, leaving out `skippedDirectory`. Returns false if
- * the tree can't be watched: it is too large, or holds a link to a directory,
- * whose contents this won't see. The caller doesn't try again after that: a
- * walk that fails is a walk of most of the tree.
- */
-function addDirectoryTree(
-  directory: string,
-  modifiedTimes: Map<string, number>,
-  skippedDirectory: string | undefined,
-): boolean {
-  modifiedTimes.set(directory, getModifiedTime(directory));
-  if (modifiedTimes.size > maxWatchedDirectories) {
-    return false;
-  }
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(directory, { withFileTypes: true });
-  } catch {
-    // gone since it was listed; its parent's time has changed too
-    return true;
-  }
-  for (const entry of entries) {
-    const child = path.join(directory, entry.name);
-    if (entry.isSymbolicLink()) {
-      if (isDirectory(child)) {
-        return false;
-      }
-    } else if (
-      entry.isDirectory() &&
-      !isSkippedDirectoryName(entry.name) &&
-      !modifiedTimes.has(child) &&
-      (skippedDirectory === undefined ||
-        path.relative(skippedDirectory, child) !== '') &&
-      !addDirectoryTree(child, modifiedTimes, skippedDirectory)
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function isDirectory(fileName: string): boolean {
-  try {
-    return fs.statSync(fileName).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-/** -1 for a directory that is gone. */
-function getModifiedTime(directory: string): number {
-  try {
-    return fs.statSync(directory).mtimeMs;
-  } catch {
-    return -1;
-  }
-}
-
-/**
- * The project's files as last classified; `undefined` before then. The
- * orphan program contains the whole primary project too.
- */
+/** The orphan program contains the whole primary project too. */
 function getLastKnownProjectFiles(
   typeScriptInstance: TypeScriptInstance,
 ): ProjectFiles | undefined {
@@ -1278,6 +714,17 @@ function getLastKnownProjectFiles(
     typeScriptInstance.resolvedFilePathCache(
       typeScriptInstance.orphanProgram?.id ?? typeScriptInstance.configFilePath,
     ),
+  );
+}
+
+function isKnownProjectFile(
+  typeScriptInstance: TypeScriptInstance,
+  fileName: string,
+): boolean {
+  return (
+    getLastKnownProjectFiles(typeScriptInstance)?.sourceFileNames.filePaths.has(
+      typeScriptInstance.resolvedFilePathCache(fileName),
+    ) ?? false
   );
 }
 
@@ -1293,23 +740,17 @@ function mapApiFacingFileNames(
 }
 
 /**
- * For one of webpack's names, every name the API may know the file under:
- * its own, if it is of a kind TypeScript reads, and those of its layers - a
- * `.vue` file's blocks each have one (see getVueBlockName).
- *
- * A name ts-loader would make up for the file only counts while a layer has
- * it: a real file can have that name too (see avoidRealFileName), and would
- * be reported as changed or deleted in the other's place.
+ * A made-up name only counts while a layer has it: a real file can have that
+ * name too (see avoidRealFileName), and would be reported in its place.
  */
 function makeApiFacingFileNamesLookup(
   typeScriptInstance: TypeScriptInstance,
 ): (fileName: string) => string[] {
   const { resolvedFilePathCache } = typeScriptInstance;
   const layerFileNames = new Map<FilePath, string[]>();
-  for (const {
-    fileName,
-    resourcePath,
-  } of typeScriptInstance.layeredFiles.values()) {
+  for (const [, { fileName, resourcePath }] of getFileLayers(
+    typeScriptInstance.fileLayers,
+  )) {
     getOrCreate(
       layerFileNames,
       resolvedFilePathCache(resourcePath),
@@ -1326,63 +767,52 @@ function makeApiFacingFileNamesLookup(
   ];
 }
 
-function openPrimaryProject(
+export function openPrimaryProject(
   typeScriptInstance: TypeScriptInstance,
   fileName: string,
   changes: SnapshotChanges,
   changedFileNames?: ReadonlySet<string>,
 ) {
-  const { configFilePath } = typeScriptInstance;
   const snapshot = updateSnapshot(
     typeScriptInstance,
     fileName,
     typeScriptInstance.primaryProjectOpened
       ? changes
-      : { ...changes, openProjects: [configFilePath] },
+      : { ...changes, openProjects: [typeScriptInstance.configFilePath] },
     changedFileNames,
   );
   typeScriptInstance.primaryProjectOpened = true;
 
   return {
     snapshot,
-    primaryProject: snapshot.getConfiguredProject(configFilePath),
+    primaryProject: getPrimaryProject(typeScriptInstance, snapshot),
   };
 }
 
 type CompiledAs = Pick<
   FileLayer,
-  'block' | 'displayFileName' | 'resource' | 'keepsStoredErrors'
+  'blockName' | 'displayFileName' | 'resource' | 'keepsStoredErrors'
 >;
 
 /**
- * Layers `contents` - what webpack handed the loader, which can differ from
- * disk (another loader ran first) or not exist there at all - over the
- * snapshot, so every later snapshot and program sees it.
- *
- * The primary project is refreshed only on the first call of a build (see
- * https://github.com/microsoft/TypeScript/issues/63875#issuecomment-5513828692),
- * in the request that carries the layer.
- *
+ * `contents` can differ from disk (another loader ran first) or not exist
+ * there. The primary project is refreshed only on the first call of a build:
+ * https://github.com/microsoft/TypeScript/issues/63875#issuecomment-5513828692
  * A snapshot update costs time that grows with the project, so a file the
- * API has already read the same text of from disk isn't sent at once: its
- * layer waits for the next update anything else needs.
+ * API has already read the same text of from disk isn't sent at once.
  */
 function layerFileContents(
   typeScriptInstance: TypeScriptInstance,
-  fileName: string,
-  resourcePath: string,
-  compiledAs: CompiledAs,
+  moduleFile: ModuleFile,
   contents: string,
 ): Snapshot {
   const { previousSnapshot, snapshotIsCurrent } = stageFileLayer(
     typeScriptInstance,
-    fileName,
-    resourcePath,
-    compiledAs,
+    moduleFile,
     contents,
   );
   if (previousSnapshot === undefined) {
-    return openPrimaryProject(typeScriptInstance, fileName, {
+    return openPrimaryProject(typeScriptInstance, moduleFile.apiFileName, {
       ensurePrograms: true,
     }).snapshot;
   }
@@ -1394,40 +824,26 @@ function layerFileContents(
 interface StagedFileLayer {
   /** `undefined` if there is none, or webpack has reported changes since. */
   previousSnapshot: Snapshot | undefined;
-  /** Whether `previousSnapshot` already has the file with this text. */
   snapshotIsCurrent: boolean;
 }
 
-/**
- * layerFileContents without the snapshot update: the layer goes with the
- * next one.
- */
-function stageFileLayer(
+export function stageFileLayer(
   typeScriptInstance: TypeScriptInstance,
-  fileName: string,
-  resourcePath: string,
-  compiledAs: CompiledAs,
+  { apiFileName: fileName, resourcePath, compiledAs }: ModuleFile,
   contents: string,
 ): StagedFileLayer {
-  const {
-    resolvedFilePathCache,
-    layeredFiles,
-    virtualResourcePaths,
-    filesSeenOnDisk,
-  } = typeScriptInstance;
+  const { resolvedFilePathCache, fileLayers, virtualResourcePaths } =
+    typeScriptInstance;
   const layerKey = resolvedFilePathCache(fileName);
   const resourceKey = resolvedFilePathCache(resourcePath);
   refreshChangedFileLayers(typeScriptInstance);
-  const previousLayer = layeredFiles.get(layerKey);
-  // A rebuild compiles again every file that imports a changed one, each
-  // with the text it had before. A file that was on disk when it was last
-  // looked at, and that webpack's watcher hasn't reported since, isn't
-  // looked at again: a read of each took 5% or more of such a rebuild on
-  // macOS and Windows.
+  const previousLayer = getFileLayer(fileLayers, layerKey);
+  // A rebuild recompiles every importer of a changed file with unchanged text:
+  // reading each took 5% or more of such a rebuild on macOS and Windows.
   const unchangedOnDisk =
     previousLayer !== undefined &&
     previousLayer.contents === contents &&
-    filesSeenOnDisk.has(layerKey);
+    isSeenOnDisk(fileLayers, layerKey);
   // Only a file that was there can be seen to have gone.
   const wasFile =
     unchangedOnDisk ||
@@ -1444,15 +860,14 @@ function stageFileLayer(
       contents,
     );
   let differsFromDisk: boolean;
+  let seenOnDisk = unchangedOnDisk;
   if (unchangedOnDisk) {
     differsFromDisk = previousLayer.differsFromDisk;
   } else {
-    // Text the API holds without ever having been given it, it read from
-    // disk: reading every compiled file again here would only repeat that.
-    // Not `layeredFiles`: the API keeps the layer of a file that is dropped
-    // from there.
+    // Text the API holds without having been given it, it read from disk. The
+    // API keeps the layer of a file that ts-loader has forgotten the layer of.
     const diskContents =
-      snapshotIsCurrent && !typeScriptInstance.everLayeredFiles.has(layerKey)
+      snapshotIsCurrent && !wasEverLayered(fileLayers, layerKey)
         ? contents
         : readDiskFile(fileName);
     differsFromDisk = diskContents !== contents;
@@ -1464,16 +879,10 @@ function stageFileLayer(
     } else {
       virtualResourcePaths.delete(resourceKey);
     }
-    // Only under the name webpack watches the file by: a change to a file
-    // of a name ts-loader made up (an added suffix, a Vue block's) is never
-    // reported.
-    if (diskContents !== undefined && wasFile && layerKey === resourceKey) {
-      filesSeenOnDisk.add(layerKey);
-    } else {
-      filesSeenOnDisk.delete(layerKey);
-    }
+    // A change to a file of a name ts-loader made up is never reported.
+    seenOnDisk =
+      diskContents !== undefined && wasFile && layerKey === resourceKey;
   }
-  typeScriptInstance.everLayeredFiles.add(layerKey);
   const fileLayer: FileLayer = {
     ...compiledAs,
     fileName,
@@ -1482,32 +891,13 @@ function stageFileLayer(
     wasFile,
     differsFromDisk,
   };
-  typeScriptInstance.unsentFileLayers.set(layerKey, fileLayer);
-  typeScriptInstance.unsentRemovedLayerPaths.delete(layerKey);
-  typeScriptInstance.removedFileLayers.delete(layerKey);
-  layeredFiles.set(layerKey, fileLayer);
+  setFileLayer(fileLayers, layerKey, fileLayer, true, seenOnDisk);
   return { previousSnapshot, snapshotIsCurrent };
 }
 
 /**
- * As the TypeScript process would read it, which is from the disk whatever
- * webpack's input file system holds. `undefined` if it can't be read.
- */
-function readDiskFile(fileName: string): string | undefined {
-  try {
-    // webpack strips a byte order mark before a loader sees the file.
-    return fs.readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '');
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * A layer outlives its file, so a removed file's has to go before the next
- * update or restart hands it to the API. `removedFileNames` are webpack's
- * names, so they are matched with the name webpack compiled each layer
- * under: a layer's own may carry a suffix (see toApiFacingFileName), and
- * one file can have several layers (see getVueBlockName).
+ * A layer outlives its file. `removedFileNames` are webpack's names: a
+ * layer's own may carry a suffix, and one file can have several layers.
  */
 function forgetRemovedFileLayers(
   typeScriptInstance: TypeScriptInstance,
@@ -1526,7 +916,9 @@ function forgetRemovedFileLayers(
   const removedKeys = new Set(
     [...removedFileNames].map(fileName => resolvedFilePathCache(fileName)),
   );
-  for (const [layerKey, layeredFile] of typeScriptInstance.layeredFiles) {
+  for (const [layerKey, layeredFile] of getFileLayers(
+    typeScriptInstance.fileLayers,
+  )) {
     const resourceKey = resolvedFilePathCache(layeredFile.resourcePath);
     if (layerKey === compilingKey || !removedKeys.has(resourceKey)) {
       continue;
@@ -1537,22 +929,13 @@ function forgetRemovedFileLayers(
     if (hasOwnName && refreshFileLayer(typeScriptInstance, layerKey)) {
       continue;
     }
-    forgetFileLayer(typeScriptInstance, layerKey);
-    // The API keeps a layer whatever it is told of the file, and finds it
-    // again when it next lists the directory, so its name is hidden. A name
-    // ts-loader made up only comes back by being compiled, which layers it
-    // anew. A file's own name can come back without that, and is kept for
-    // refreshChangedFileLayers. A made-up name that a real file has too
-    // (see avoidRealFileName) can't be hidden, or the API would miss that
-    // file.
-    if (hasOwnName) {
-      typeScriptInstance.removedFileLayers.set(layerKey, layeredFile);
-    }
+    // A made-up name only comes back by being compiled; a file's own name is
+    // kept for refreshChangedFileLayers. A made-up name that a real file has
+    // too can't be hidden, or the API would miss that file.
     if (hasOwnName || !fs.existsSync(layeredFile.fileName)) {
-      typeScriptInstance.unsentRemovedLayerPaths.set(
-        layerKey,
-        path.resolve(layeredFile.fileName),
-      );
+      hideFileLayer(typeScriptInstance, layerKey, layeredFile, hasOwnName);
+    } else {
+      forgetFileLayer(typeScriptInstance, layerKey);
     }
     // Left over from a build whose recheck failed, it would be the file
     // the next recheck opens the project with.
@@ -1563,11 +946,11 @@ function forgetRemovedFileLayers(
 /**
  * Once it has a layer for a file, the API reads no more of the file itself.
  * A change to one that webpack no longer compiles would never reach it, and
- * a removed one, whose layer is hidden, would stay hidden when put back. So
- * the layer of each file that webpack's watcher reports is brought into step
- * with the disk, to stand until the file is next compiled.
+ * a removed one, whose layer is hidden, would stay hidden when put back.
  */
-function refreshChangedFileLayers(typeScriptInstance: TypeScriptInstance) {
+export function refreshChangedFileLayers(
+  typeScriptInstance: TypeScriptInstance,
+) {
   for (const changedFileName of typeScriptInstance.pendingChangedFiles ?? []) {
     refreshFileLayer(
       typeScriptInstance,
@@ -1576,20 +959,14 @@ function refreshChangedFileLayers(typeScriptInstance: TypeScriptInstance) {
   }
 }
 
-/**
- * Gives the layer the file's text as it is on disk. Returns false if there
- * is nothing to do it with: no layer, or no file to read.
- *
- * Only for a layer of the file's own name: what one of a name ts-loader made
- * up holds is in no file.
- */
+/** Only for a layer of the file's own name: a made-up name is in no file. */
 function refreshFileLayer(
   typeScriptInstance: TypeScriptInstance,
   layerKey: FilePath,
 ): boolean {
-  const { layeredFiles, removedFileLayers } = typeScriptInstance;
-  const removedLayer = removedFileLayers.get(layerKey);
-  const previousLayer = layeredFiles.get(layerKey) ?? removedLayer;
+  const { fileLayers } = typeScriptInstance;
+  const removedLayer = getRemovedFileLayer(fileLayers, layerKey);
+  const previousLayer = getFileLayer(fileLayers, layerKey) ?? removedLayer;
   if (
     previousLayer === undefined ||
     typeScriptInstance.resolvedFilePathCache(previousLayer.resourcePath) !==
@@ -1607,28 +984,47 @@ function refreshFileLayer(
     wasFile: true,
     differsFromDisk: false,
   };
-  layeredFiles.set(layerKey, fileLayer);
-  if (removedLayer !== undefined || contents !== previousLayer.contents) {
-    typeScriptInstance.unsentFileLayers.set(layerKey, fileLayer);
-  }
-  removedFileLayers.delete(layerKey);
-  typeScriptInstance.unsentRemovedLayerPaths.delete(layerKey);
+  // Seen on disk: its compile needn't read it again.
+  setFileLayer(
+    fileLayers,
+    layerKey,
+    fileLayer,
+    removedLayer !== undefined || contents !== previousLayer.contents,
+    true,
+  );
   typeScriptInstance.virtualResourcePaths.delete(layerKey);
-  // Read since the watcher's report, so its compile needn't read it again.
-  typeScriptInstance.filesSeenOnDisk.add(layerKey);
   return true;
 }
 
 function forgetFileLayer(
   typeScriptInstance: TypeScriptInstance,
   layerKey: FilePath,
+  pathToHide?: string,
+  keepForReturn?: boolean,
 ) {
-  typeScriptInstance.unsentFileLayers.delete(layerKey);
-  typeScriptInstance.layeredFiles.delete(layerKey);
-  typeScriptInstance.filesSeenOnDisk.delete(layerKey);
-  // Or it stays a root of the synthetic program, which is then reconfigured
-  // the next time a file is compiled in it.
+  removeFileLayer(
+    typeScriptInstance.fileLayers,
+    layerKey,
+    pathToHide,
+    keepForReturn,
+  );
+  // Or it stays a root of the synthetic program.
   forgetOrphanRoot(typeScriptInstance, layerKey);
+}
+
+/** The API keeps a layer and finds it again when next listing the directory. */
+export function hideFileLayer(
+  typeScriptInstance: TypeScriptInstance,
+  layerKey: FilePath,
+  { fileName }: FileLayer,
+  keepForReturn = false,
+) {
+  forgetFileLayer(
+    typeScriptInstance,
+    layerKey,
+    path.resolve(fileName),
+    keepForReturn,
+  );
 }
 
 function forgetOrphanRoot(
@@ -1640,13 +1036,9 @@ function forgetOrphanRoot(
   }
 }
 
-/**
- * For a new process, when webpack hasn't said which files were removed:
- * drops the layers of files that have gone.
- */
 function forgetMissingFileLayers(typeScriptInstance: TypeScriptInstance) {
-  const { layeredFiles, inputFiles } = typeScriptInstance;
-  for (const [layerKey, layeredFile] of layeredFiles) {
+  const { fileLayers, inputFiles } = typeScriptInstance;
+  for (const [layerKey, layeredFile] of getFileLayers(fileLayers)) {
     if (isMissing(inputFiles, layeredFile)) {
       forgetFileLayer(typeScriptInstance, layerKey);
     }
@@ -1654,32 +1046,22 @@ function forgetMissingFileLayers(typeScriptInstance: TypeScriptInstance) {
   forgetMissingOrphanRoots(typeScriptInstance);
 }
 
-/**
- * A root of the synthetic program that this process has no layer for (one
- * carried over from the process it replaced) is a file it reads from disk,
- * so the disk says whether it is still there.
- */
+/** A root carried over from the replaced process has no layer: it's on disk. */
 function forgetMissingOrphanRoots(typeScriptInstance: TypeScriptInstance) {
-  const { orphanRootFileNames, layeredFiles } = typeScriptInstance;
+  const { orphanRootFileNames, fileLayers } = typeScriptInstance;
   for (const [rootKey, fileName] of orphanRootFileNames) {
-    if (!layeredFiles.has(rootKey) && !fs.existsSync(fileName)) {
+    if (!hasFileLayer(fileLayers, rootKey) && !fs.existsSync(fileName)) {
       forgetOrphanRoot(typeScriptInstance, rootKey);
     }
   }
 }
 
-/**
- * Only what is known counts: a file webpack's file system never had as a
- * file (a virtual resource), or can't tell about now, is taken to be there.
- */
+/** A virtual resource, or a file webpack can't tell about, counts as there. */
 function isMissing({ isFileNow }: InputFiles, layeredFile: FileLayer) {
   return layeredFile.wasFile && isFileNow(layeredFile.resourcePath) === false;
 }
 
-/**
- * Every program that holds the file has to agree: the file is compiled in
- * one of them, and a program can lag behind the snapshot's files.
- */
+/** Every program holding the file has to agree: a program can lag behind. */
 function snapshotHasContents(
   typeScriptInstance: TypeScriptInstance,
   snapshot: Snapshot,
@@ -1702,117 +1084,65 @@ function snapshotHasContents(
     : orphanText === contents;
 }
 
-function getPrimaryProgram(
+export function getPrimaryProject(
   { configFilePath }: TypeScriptInstance,
   snapshot: Snapshot,
-): Program | undefined {
-  return snapshot.getConfiguredProject(configFilePath)?.program;
+): Project | undefined {
+  return snapshot.getConfiguredProject(configFilePath);
 }
 
-function getOrphanProgram(
+export function getPrimaryProgram(
+  typeScriptInstance: TypeScriptInstance,
+  snapshot: Snapshot,
+): Program | undefined {
+  return getPrimaryProject(typeScriptInstance, snapshot)?.program;
+}
+
+export function getOrphanProgram(
   { orphanProgram }: TypeScriptInstance,
   snapshot: Snapshot,
 ): Program | undefined {
   return orphanProgram && snapshot.getProject(orphanProgram.id)?.program;
 }
 
-/**
- * What has been asked of a program, kept for as long as the program lasts:
- * each answer costs a round trip, and a snapshot's programs don't change
- * (a new snapshot has new `Program` objects). Asked for on every compiled
- * file, the file list was over half the time of a 4800-file build.
- */
-interface ProgramInfo {
-  sourceFileNames?: SourceFileNames;
-  configFileParsingDiagnostics?: readonly Diagnostic[];
-  configFileNames?: readonly string[];
-}
-
-const programInfos = new WeakMap<Program, ProgramInfo>();
-
-function getProgramInfo(program: Program): ProgramInfo {
-  return getOrCreate(programInfos, program, (): ProgramInfo => ({}));
-}
-
-function getSourceFileNames(
+export function isCompiledInPrimaryProgram(
   typeScriptInstance: TypeScriptInstance,
-  program: Program,
-): SourceFileNames {
-  const programInfo = getProgramInfo(program);
-  if (programInfo.sourceFileNames === undefined) {
-    const fileNames = program.getSourceFileNames();
-    programInfo.sourceFileNames = {
-      fileNames,
-      comparableFileNames: new Set(
-        fileNames.map(fileName =>
-          toComparablePath(typeScriptInstance, fileName),
-        ),
-      ),
-    };
-  }
-  return programInfo.sourceFileNames;
-}
-
-function getConfigFileParsingDiagnostics(
-  program: Program,
-): readonly Diagnostic[] {
-  return (getProgramInfo(program).configFileParsingDiagnostics ??=
-    program.getConfigFileParsingDiagnostics());
-}
-
-function getConfigFileNames(program: Program): readonly string[] {
-  return (getProgramInfo(program).configFileNames ??=
-    program.getConfigFileNames());
-}
-
-interface FileSnapshot {
-  snapshot: Snapshot;
-  /** Set if the file is compiled in the orphan program. */
-  syntheticProgramId?: SyntheticProjectId;
-}
-
-function prepareSnapshotForFile(
-  typeScriptInstance: TypeScriptInstance,
-  fileName: string,
-  resourcePath: string,
-  compiledAs: CompiledAs,
-  contents: string,
+  primaryProgram: Program | undefined,
   forceSyntheticRoot: boolean,
-  overriddenConfig: ParsedCommandLine | undefined,
-): FileSnapshot {
-  // Layered first: a layered file appears in directory listings, so it can
-  // change what the project's `include` globs match.
-  const snapshot = layerFileContents(
-    typeScriptInstance,
-    fileName,
-    resourcePath,
-    compiledAs,
-    contents,
-  );
-  const primaryProject = snapshot.getConfiguredProject(
-    typeScriptInstance.configFilePath,
-  );
+  isPrimaryProgramFile: (primaryProgram: Program) => boolean,
+): boolean {
   // With config overrides every file is compiled in the synthetic program.
-  if (overriddenConfig === undefined && primaryProject) {
-    if (
-      (!forceSyntheticRoot && primaryProject.program.getSourceFile(fileName)) ||
-      // A broken tsconfig must surface; a synthetic program would hide it.
-      getConfigFileParsingDiagnostics(primaryProject.program).length > 0
-    ) {
-      return { snapshot };
-    }
+  if (
+    primaryProgram === undefined ||
+    getOverriddenConfig(typeScriptInstance) !== undefined
+  ) {
+    return false;
   }
-
-  return ensureOrphanProgram(
-    typeScriptInstance,
-    getPrimaryConfig(typeScriptInstance, primaryProject),
-    fileName,
-    forceSyntheticRoot,
+  return (
+    // A broken tsconfig must surface; a synthetic program would hide it.
+    getConfigFileParsingDiagnostics(primaryProgram).length > 0 ||
+    (!forceSyntheticRoot && isPrimaryProgramFile(primaryProgram))
   );
 }
 
-/** The config the orphan program takes its roots and options from. */
-function getPrimaryConfig(
+/** None with config overrides: the primary program's config isn't used then. */
+export function getPrimaryConfigErrors(
+  typeScriptInstance: TypeScriptInstance,
+  primaryProgram: Program | undefined,
+): readonly Diagnostic[] {
+  return primaryProgram === undefined ||
+    getOverriddenConfig(typeScriptInstance) !== undefined
+    ? []
+    : getConfigFileParsingDiagnostics(primaryProgram);
+}
+
+export function cannotBeUsed(
+  overriddenConfig: ParsedCommandLine | undefined,
+): overriddenConfig is ParsedCommandLine {
+  return overriddenConfig !== undefined && overriddenConfig.errors.length > 0;
+}
+
+export function getPrimaryConfig(
   typeScriptInstance: TypeScriptInstance,
   primaryProject: Project | undefined,
 ): ParsedCommandLine {
@@ -1823,13 +1153,52 @@ function getPrimaryConfig(
   );
 }
 
+interface FileSnapshot {
+  snapshot: Snapshot;
+  /** Set if the file is compiled in the orphan program. */
+  syntheticProgramId?: SyntheticProjectId;
+}
+
+function prepareSnapshotForFile(
+  typeScriptInstance: TypeScriptInstance,
+  moduleFile: ModuleFile,
+  contents: string,
+): FileSnapshot {
+  const { apiFileName, forceSyntheticRoot } = moduleFile;
+  // Layered first: a layered file can change what `include` globs match.
+  const snapshot = layerFileContents(typeScriptInstance, moduleFile, contents);
+  const primaryProject = getPrimaryProject(typeScriptInstance, snapshot);
+  const primaryProgram = primaryProject?.program;
+  if (
+    isCompiledInPrimaryProgram(
+      typeScriptInstance,
+      primaryProgram,
+      forceSyntheticRoot,
+      program =>
+        program.getSourceFile(apiFileName) !== undefined &&
+        !isLinkedLibraryFile(
+          typeScriptInstance,
+          typeScriptInstance.configFilePath,
+          program,
+          apiFileName,
+        ),
+    )
+  ) {
+    return { snapshot };
+  }
+
+  return ensureOrphanProgram(
+    typeScriptInstance,
+    getPrimaryConfig(typeScriptInstance, primaryProject),
+    apiFileName,
+    forceSyntheticRoot,
+  );
+}
+
 /**
- * The one synthetic program shared by every "orphan" file the primary
- * project doesn't include - like classic ts-loader's single program. Its
- * roots are the primary project's, plus each orphan the program doesn't
- * already contain via an import (or always, under `forceRoot` - see
- * getTypeScriptEmit). As a superset of the primary project it's also the
- * full import graph for recheckAllTransitiveDependants.
+ * One synthetic program for every "orphan" file the primary project doesn't
+ * include, like classic ts-loader's single program. A superset of the primary
+ * project, so also the full import graph for recheckAllTransitiveDependants.
  */
 function ensureOrphanProgram(
   typeScriptInstance: TypeScriptInstance,
@@ -1845,8 +1214,22 @@ function ensureOrphanProgram(
         fileName,
       ) !== undefined;
     const snapshot = typeScriptInstance.snapshot!;
+    const orphanProgramId = orphanProgram.id;
+    // Not as a file to emit, if it is a linked package's and no root yet.
+    function hasFileToEmit() {
+      const program = getOrphanProgram(typeScriptInstance, snapshot);
+      return (
+        program?.getSourceFile(fileName) !== undefined &&
+        !isLinkedLibraryFile(
+          typeScriptInstance,
+          orphanProgramId,
+          program,
+          fileName,
+        )
+      );
+    }
     if (
-      forceRoot ? orphanRootFileNames.has(canonicalFileName) : hasFile(snapshot)
+      forceRoot ? orphanRootFileNames.has(canonicalFileName) : hasFileToEmit()
     ) {
       const reconfigured = reconfigureOrphanProgram(
         typeScriptInstance,
@@ -1854,8 +1237,7 @@ function ensureOrphanProgram(
         fileName,
         orphanProgram,
       );
-      // The program may only have had the file as a root that has since been
-      // dropped (the file was deleted, and is back): it is added again below.
+      // A root dropped when the file was deleted is added again below.
       if (
         forceRoot ||
         reconfigured.snapshot === snapshot ||
@@ -1867,45 +1249,93 @@ function ensureOrphanProgram(
   }
 
   addOrphanRoot(typeScriptInstance, primaryConfig, fileName, forceRoot);
-  return orphanProgram
-    ? reconfigureOrphanProgram(
-        typeScriptInstance,
-        primaryConfig,
-        fileName,
-        orphanProgram,
-        true,
-      )
-    : createOrphanProgram(typeScriptInstance, primaryConfig, fileName);
+  if (!orphanProgram) {
+    return createOrphanProgram(typeScriptInstance, primaryConfig, fileName);
+  }
+  const reconfigured = reconfigureOrphanProgram(
+    typeScriptInstance,
+    primaryConfig,
+    fileName,
+    orphanProgram,
+    true,
+  );
+  reclassifyLinkedLibraryFiles(
+    typeScriptInstance,
+    orphanProgram.id,
+    getOrphanProgram(typeScriptInstance, reconfigured.snapshot)!,
+    fileName,
+  );
+  return reconfigured;
 }
 
 /**
- * With config overrides the orphan program holds every file, so the config's
- * own roots arrive here too; they're roots already.
+ * A linked package's file that has become a root is no external library's
+ * file any more, nor are its relative imports; getProjectFiles can't tell.
  */
-function addOrphanRoot(
+export function reclassifyLinkedLibraryFiles(
+  typeScriptInstance: TypeScriptInstance,
+  projectKey: string,
+  program: Program,
+  rootFileName: string,
+) {
+  const projectFiles = getProjectFiles(typeScriptInstance, projectKey, program);
+  const { linkedLibraryFilePaths } = projectFiles;
+  if (
+    !linkedLibraryFilePaths.has(
+      typeScriptInstance.resolvedFilePathCache(rootFileName),
+    )
+  ) {
+    return;
+  }
+  const linkedFileNames = projectFiles.sourceFileNames.fileNames.filter(
+    fileName =>
+      linkedLibraryFilePaths.has(
+        typeScriptInstance.resolvedFilePathCache(fileName),
+      ),
+  );
+  const metadata = batchInChunks(
+    typeScriptInstance.api,
+    linkedFileNames.map(fileName =>
+      program.getSourceFileMetadata.gen(fileName),
+    ),
+  );
+  const fileNames = linkedFileNames.filter(
+    (_fileName, index) => metadata[index]?.isFromExternalLibrary === false,
+  );
+  const filePaths = toFilePaths(typeScriptInstance, fileNames);
+  projectFiles.fileNames = [...projectFiles.fileNames, ...fileNames];
+  projectFiles.dtsFileNames = [
+    ...projectFiles.dtsFileNames,
+    ...fileNames.filter(fileName =>
+      constants.dtsDtsxOrDtsDtsxMapRegex.test(fileName),
+    ),
+  ];
+  projectFiles.linkedLibraryFilePaths = new Set(
+    [...linkedLibraryFilePaths].filter(filePath => !filePaths.has(filePath)),
+  );
+}
+
+/** With config overrides the config's own roots arrive here too. */
+export function addOrphanRoot(
   typeScriptInstance: TypeScriptInstance,
   primaryConfig: ParsedCommandLine,
   fileName: string,
   forceRoot: boolean,
 ) {
-  const comparableFileName = toComparablePath(typeScriptInstance, fileName);
+  const filePath = typeScriptInstance.resolvedFilePathCache(fileName);
   if (
     forceRoot ||
     !primaryConfig.fileNames.some(
       rootFileName =>
-        toComparablePath(typeScriptInstance, rootFileName) ===
-        comparableFileName,
+        typeScriptInstance.resolvedFilePathCache(rootFileName) === filePath,
     )
   ) {
-    typeScriptInstance.orphanRootFileNames.set(
-      typeScriptInstance.resolvedFilePathCache(fileName),
-      fileName,
-    );
+    typeScriptInstance.orphanRootFileNames.set(filePath, fileName);
     typeScriptInstance.orphanProgramParams = undefined;
   }
 }
 
-function createOrphanProgram(
+export function createOrphanProgram(
   typeScriptInstance: TypeScriptInstance,
   primaryConfig: ParsedCommandLine,
   fileName: string,
@@ -1922,12 +1352,7 @@ function createOrphanProgram(
   return { snapshot, syntheticProgramId };
 }
 
-/**
- * Keeps the orphan program's options and the primary project's share of its
- * roots in step with the primary project's own (e.g. after a full rescan).
- * Unless `always`, only if they have changed.
- */
-function reconfigureOrphanProgram(
+export function reconfigureOrphanProgram(
   typeScriptInstance: TypeScriptInstance,
   primaryConfig: ParsedCommandLine,
   fileName: string,
@@ -1952,8 +1377,7 @@ function reconfigureOrphanProgram(
 
 /**
  * Sorting and serializing every root for each file compiled in the program
- * grows with the square of the project, so the result is kept for as long
- * as the config object and the extra roots are the same.
+ * grows with the square of the project, so the result is kept.
  */
 function getOrphanProgramParams(
   typeScriptInstance: TypeScriptInstance,
@@ -1977,11 +1401,53 @@ function getOrphanProgramParams(
   return cached;
 }
 
+export interface ModuleFile {
+  apiFileName: string;
+  filePath: FilePath;
+  /** OS-native. */
+  resourcePath: string;
+  compiledAs: CompiledAs;
+  forceSyntheticRoot: boolean;
+}
+
+/** The same for a compiled file and one restored from webpack's cache. */
+export function getModuleFile(
+  instance: TSInstance,
+  fileName: string,
+  resourcePath: string,
+  blockName: string | undefined,
+  resource: string,
+): ModuleFile {
+  const apiFileName = avoidRealFileName(
+    instance,
+    toApiFacingFileName(fileName, blockName),
+    resourcePath,
+  );
+  return {
+    apiFileName,
+    filePath: instance.resolvedFilePathCache(apiFileName),
+    resourcePath: path.normalize(resourcePath),
+    compiledAs: { blockName, displayFileName: fileName, resource },
+    forceSyntheticRoot: needsSyntheticRoot(instance.loaderOptions, fileName),
+  };
+}
+
 /**
- * The name used for API calls. The API rejects a file whose extension it
- * doesn't know (e.g. a Vue SFC's `<script>` block) and offers no way to set
- * its ScriptKind, so such a file is layered under its name with `.ts`
- * appended - appended, so relative imports still resolve from its directory.
+ * The API skips emit for a node_modules file unless it's an explicit root
+ * (matching classic ts-loader's default refusal to compile .ts there);
+ * `allowTsInNodeModules` opts in via the synthetic program.
+ */
+export function needsSyntheticRoot(
+  loaderOptions: LoaderOptions,
+  fileName: string,
+): boolean {
+  return loaderOptions.allowTsInNodeModules && isInNodeModules(fileName);
+}
+
+/**
+ * The API rejects a file whose extension it doesn't know (e.g. a Vue SFC's
+ * `<script>` block) and offers no way to set its ScriptKind. `.ts` is
+ * appended, so relative imports still resolve from its directory.
  */
 function toApiFacingFileName(fileName: string, blockName?: string) {
   if (blockName !== undefined) {
@@ -1994,17 +1460,28 @@ function toApiFacingFileName(fileName: string, blockName?: string) {
     : `${fileName}.ts`;
 }
 
+export function hasFileNotOnDisk({
+  fileLayers,
+  resolvedFilePathCache,
+  virtualResourcePaths,
+}: TypeScriptInstance) {
+  for (const [layerKey, { resourcePath }] of getFileLayers(fileLayers)) {
+    const resourceKey = resolvedFilePathCache(resourcePath);
+    if (resourceKey !== layerKey || virtualResourcePaths.has(resourceKey)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * A name ts-loader makes up can be one that a real file has
- * (`schema.graphql.ts` beside `schema.graphql`). To TypeScript the two would
- * be one file, and what ts-loader layers under the name would be all it sees
- * of the real one. So the compiled file then gets another name.
- *
- * Only looked for when the file is first layered, and kept from then on: a
- * real file that takes the name later is not noticed.
+ * (`schema.graphql.ts` beside `schema.graphql`); to TypeScript the two would
+ * be one file. Only looked for when the file is first layered: a real file
+ * that takes the name later is not noticed.
  */
 function avoidRealFileName(
-  { layeredFiles, resolvedFilePathCache }: TypeScriptInstance,
+  { fileLayers, resolvedFilePathCache }: TypeScriptInstance,
   apiFileName: string,
   resourcePath: string,
 ): string {
@@ -2014,7 +1491,10 @@ function avoidRealFileName(
   }
   const alternativeFileName = apiFileName.replace(/(\.tsx?)$/, '.ts-loader$1');
   for (const layerFileName of [alternativeFileName, apiFileName]) {
-    const layeredFile = layeredFiles.get(resolvedFilePathCache(layerFileName));
+    const layeredFile = getFileLayer(
+      fileLayers,
+      resolvedFilePathCache(layerFileName),
+    );
     if (
       layeredFile !== undefined &&
       resolvedFilePathCache(layeredFile.resourcePath) === resourceKey
@@ -2026,13 +1506,12 @@ function avoidRealFileName(
 }
 
 /**
- * vue-loader sends each block of a `.vue` file through the loaders as a
- * request for that same file (`App.vue?vue&type=template&ts=true`). Under
- * one name, whichever block is compiled last would be what an import of the
- * file resolves to, and a template has no default export. So the script
- * keeps the file's name and any other block gets a name of its own.
+ * vue-loader sends each block of a `.vue` file as a request for that same
+ * file (`App.vue?vue&type=template&ts=true`). Under one name, the block
+ * compiled last would be what an import resolves to, and a template has no
+ * default export.
  */
-function getVueBlockName(resourceQuery: string): string | undefined {
+export function getVueBlockName(resourceQuery: string): string | undefined {
   if (!/[?&]vue(&|=|$)/.test(resourceQuery)) {
     return undefined;
   }
@@ -2062,1289 +1541,23 @@ function getOutputAndSourceMapFromTypeScriptEmit(emitResult: EmitOutput) {
   return { outputText, sourceMapText };
 }
 
-function registerTypeScriptDependencies(
-  loaderContext: webpack.LoaderContext<LoaderOptions>,
-  program: Program,
-  apiFileName: string,
-  resolvedModules: readonly (ResolvedModule | undefined)[],
-  projectKey: string,
-  configFileNames: readonly string[],
-  instance: TSInstance,
-) {
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  // Added to what the module already depends on: a loader that ran before
-  // this one may have read other files to make the text it handed over.
-  //
-  // Not `fileName`: with a suffix appended it names no file, and the module
-  // would no longer be rebuilt when its own file changes.
-  loaderContext.addDependency(path.normalize(loaderContext.resourcePath));
-
-  // Their versions go into buildMeta below.
-  const dependencyVersionTags: string[] = [];
-  const addDependency = (dependencyFileName: string) => {
-    const watchableFileName = toWatchableFileName(
-      typeScriptInstance,
-      dependencyFileName,
-    );
-    if (watchableFileName === undefined) {
-      return;
-    }
-    loaderContext.addDependency(watchableFileName);
-    dependencyVersionTags.push(
-      getDependencyVersionTag(
-        instance,
-        program,
-        dependencyFileName,
-        watchableFileName,
-        loaderContext.rootContext,
-      ),
-    );
-  };
-
-  // Every .d.ts can affect type-checking without being in webpack's module
-  // graph. Source files are limited to this file's own imports, or every
-  // file would depend on every other.
-  for (const dtsFileName of getProjectFiles(
-    typeScriptInstance,
-    projectKey,
-    program,
-  ).dtsFileNames) {
-    if (dtsFileName !== apiFileName) {
-      // API names are forward-slashed; webpack's addDependency rejects
-      // non-native absolute paths on Windows.
-      addDependency(path.normalize(dtsFileName));
-    }
-  }
-
-  registerResolvedImportDependencies(
-    typeScriptInstance,
-    apiFileName,
-    resolvedModules,
-    getSourceFileNames(typeScriptInstance, program).comparableFileNames,
-    addDependency,
-  );
-
-  for (const configFileName of configFileNames) {
-    // Made native, for the same reason as above.
-    addConfigDependency(loaderContext, path.normalize(configFileName));
-  }
-
-  // A dependency can change this file's diagnostics without changing its
-  // JS; without this, webpack could reuse a cached result with stale
-  // diagnostics. Same buildMeta key as classic ts-loader.
-  if (loaderContext._module?.buildMeta !== undefined) {
-    loaderContext._module.buildMeta.tsLoaderDefinitionFileVersions =
-      dependencyVersionTags;
-  }
-}
-
-/**
- * A project's source files, without default-lib and external-library files.
- * Kept per project for as long as the program's file list has the same names
- * in it: content-only edits leave it unchanged, adding or removing a file
- * doesn't.
- */
-function getProjectFiles(
-  typeScriptInstance: TypeScriptInstance,
-  projectKey: string,
-  program: Program,
-): ProjectFiles {
-  const cacheKey = typeScriptInstance.resolvedFilePathCache(projectKey);
-  const sourceFileNames = getSourceFileNames(typeScriptInstance, program);
-  const cached = typeScriptInstance.projectFilesCache.get(cacheKey);
-  if (
-    cached &&
-    sameFileNames(cached.sourceFileNames.fileNames, sourceFileNames.fileNames)
-  ) {
-    // So that the next comparison is of an array with itself.
-    cached.sourceFileNames = sourceFileNames;
-    return cached;
-  }
-
-  // From the files' metadata, not `getSourceFile`: that sends each file's
-  // syntax tree, which nothing needs of a default-lib or node_modules file.
-  const metadata = batchInChunks(
-    typeScriptInstance.api,
-    sourceFileNames.fileNames.map(fileName =>
-      program.getSourceFileMetadata.gen(fileName),
-    ),
-  );
-  const fileNames = sourceFileNames.fileNames.filter((_fileName, index) => {
-    const fileMetadata = metadata[index];
-    return (
-      fileMetadata !== undefined &&
-      !fileMetadata.isDefaultLibrary &&
-      !fileMetadata.isFromExternalLibrary
-    );
-  });
-  const projectFiles: ProjectFiles = {
-    sourceFileNames,
-    fileNames,
-    dtsFileNames: fileNames.filter(fileName =>
-      constants.dtsDtsxOrDtsDtsxMapRegex.test(fileName),
-    ),
-  };
-  typeScriptInstance.projectFilesCache.set(cacheKey, projectFiles);
-  return projectFiles;
-}
-
-/** Order-insensitive. */
-function sameFileNames(a: readonly string[], b: readonly string[]): boolean {
-  if (a === b) {
-    return true;
-  }
-  if (a.length !== b.length) {
-    return false;
-  }
-  const bSet = new Set(b);
-  return a.every(name => bSet.has(name));
-}
-
-/**
- * Content hashes by source file: the API hands back the same object for as
- * long as a file's text is unchanged.
- */
-const contentVersionTags = new WeakMap<object, string>();
-
-/**
- * `"<file>@<hash of its text>"`. webpack hashes these into the names it
- * gives the output files, so the same sources have to give the same tags:
- * in any folder (the file is named relative to `context`, webpack's own),
- * and whichever of the files this process has compiled so far (the text is
- * the one on disk, of the file webpack watches for the dependency).
- */
-function getDependencyVersionTag(
-  instance: TSInstance,
-  program: Program,
-  dependencyFileName: string,
-  watchableFileName: string,
-  context: string,
-): string {
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  const { dependencyVersionTags } = typeScriptInstance;
-  const watchedFilePath = instance.resolvedFilePathCache(watchableFileName);
-  let versionTag = dependencyVersionTags.get(watchedFilePath);
-  if (versionTag === undefined) {
-    const diskContents = getDiskContents(
-      typeScriptInstance,
-      program,
-      dependencyFileName,
-      watchableFileName,
-    );
-    if (diskContents === undefined) {
-      // Only webpack's input file system holds it (a virtual module).
-      versionTag = getVirtualFileVersionTag(
-        instance,
-        program,
-        dependencyFileName,
-      );
-    } else {
-      versionTag = toContentVersionTag(diskContents);
-      dependencyVersionTags.set(watchedFilePath, versionTag);
-    }
-  }
-  return `${toForwardSlashPath(
-    path.relative(context, dependencyFileName),
-  )}@${versionTag}`;
-}
-
-/**
- * The text of a dependency on disk, read only if nothing has it: a read of
- * every file of the project shows in a cold build on macOS.
- */
-function getDiskContents(
-  typeScriptInstance: TypeScriptInstance,
-  program: Program,
-  dependencyFileName: string,
-  watchableFileName: string,
-): string | undefined {
-  const { everLayeredFiles, filesSeenOnDisk, layeredFiles } =
-    typeScriptInstance;
-  const filePath = typeScriptInstance.resolvedFilePathCache(watchableFileName);
-  // A compiled file that had its text on disk when it was last looked at
-  // (see stageFileLayer).
-  const fileLayer = layeredFiles.get(filePath);
-  if (
-    fileLayer !== undefined &&
-    !fileLayer.differsFromDisk &&
-    filesSeenOnDisk.has(filePath)
-  ) {
-    return fileLayer.contents;
-  }
-  // A file TypeScript was never given the text of, it read from disk.
-  if (
-    !everLayeredFiles.has(filePath) &&
-    typeScriptInstance.resolvedFilePathCache(dependencyFileName) === filePath
-  ) {
-    const text = (
-      program.getSourceFile(dependencyFileName) as { text?: string } | undefined
-    )?.text;
-    if (text !== undefined) {
-      return text;
-    }
-  }
-  return readDiskFile(watchableFileName);
-}
-
-/** From the text TypeScript was given for a file that isn't on disk. */
-function getVirtualFileVersionTag(
-  instance: TSInstance,
-  program: Program,
-  fileName: string,
-): string {
-  const compiledText = instance.files.get(
-    instance.resolvedFilePathCache(fileName),
-  )?.text;
-  if (compiledText !== undefined) {
-    return toContentVersionTag(compiledText);
-  }
-  const sourceFile = program.getSourceFile(fileName);
-  let versionTag = sourceFile && contentVersionTags.get(sourceFile);
-  if (versionTag === undefined) {
-    const text = (sourceFile as { text?: string } | undefined)?.text;
-    versionTag = text === undefined ? '?' : toContentVersionTag(text);
-    if (sourceFile) {
-      contentVersionTags.set(sourceFile, versionTag);
-    }
-  }
-  return versionTag;
-}
-
-/**
- * Makes `fileName` depend on the project files it imports. A type-only
- * import is erased before webpack sees it, so this is the only thing that
- * rebuilds `fileName` when such a file changes.
- *
- * `resolvedModules` come with the file's compile, since `fileName` may have
- * just been edited.
- */
-function registerResolvedImportDependencies(
-  typeScriptInstance: TypeScriptInstance,
-  fileName: string,
-  resolvedModules: readonly (ResolvedModule | undefined)[],
-  comparableSourceFileNames: ReadonlySet<string>,
-  addDependency: (dependencyFileName: string) => void,
-) {
-  const resolvedImports = toProjectImports(
-    typeScriptInstance,
-    fileName,
-    resolvedModules,
-    comparableSourceFileNames,
-  );
-  typeScriptInstance.directImportsCache.set(
-    typeScriptInstance.resolvedFilePathCache(fileName),
-    resolvedImports,
-  );
-
-  for (const dependencyFileName of resolvedImports) {
-    addDependency(dependencyFileName);
-  }
-}
-
-/**
- * `getDirectResolvedImports` through `directImportsCache`. Its keys go
- * through `resolvedFilePathCache`: a compile writes an entry under
- * webpack's spelling of the name and this reads it under the API's, which
- * differ on Windows.
- */
-function getCachedDirectResolvedImports(
-  typeScriptInstance: TypeScriptInstance,
-  program: Program,
-  fileNames: readonly string[],
-  comparableSourceFileNames: ReadonlySet<string>,
-): (readonly string[])[] {
-  const { directImportsCache } = typeScriptInstance;
-  const uncachedFileNames = fileNames.filter(
-    fileName =>
-      !directImportsCache.has(
-        typeScriptInstance.resolvedFilePathCache(fileName),
-      ),
-  );
-  if (uncachedFileNames.length > 0) {
-    const resolvedImports = getDirectResolvedImports(
-      typeScriptInstance,
-      program,
-      uncachedFileNames,
-      comparableSourceFileNames,
-    );
-    uncachedFileNames.forEach((fileName, index) =>
-      directImportsCache.set(
-        typeScriptInstance.resolvedFilePathCache(fileName),
-        resolvedImports[index],
-      ),
-    );
-  }
-  return fileNames.map(fileName =>
-    directImportsCache.get(typeScriptInstance.resolvedFilePathCache(fileName))!,
-  );
-}
-
-/**
- * The other project files each of `fileNames` imports - see toProjectImports.
- */
-function getDirectResolvedImports(
-  typeScriptInstance: TypeScriptInstance,
-  program: Program,
-  fileNames: readonly string[],
-  comparableSourceFileNames: ReadonlySet<string>,
-): string[][] {
-  const { api } = typeScriptInstance;
-  const sourceFiles = batchInChunks(
-    api,
-    fileNames.map(fileName => program.getSourceFile.gen(fileName)),
-  );
-  // Resolved as one flat list, not file by file, so that a batch holds a
-  // bounded number of imports however many each file has.
-  const requestsByFile = sourceFiles.map((sourceFile, index) =>
-    getImportResolutionRequests(program, fileNames[index], sourceFile),
-  );
-  const resolvedModules = batchInChunks(api, requestsByFile.flat());
-
-  let start = 0;
-  return fileNames.map((fileName, index) => {
-    const end = start + requestsByFile[index].length;
-    const projectImports = toProjectImports(
-      typeScriptInstance,
-      fileName,
-      resolvedModules.slice(start, end),
-      comparableSourceFileNames,
-    );
-    start = end;
-    return projectImports;
-  });
-}
-
-/**
- * What each import of `fileName` resolves to, as one request to go beside
- * the file's other requests in `api.batch`: there it costs no round trip of
- * its own, once the API has sent the file's syntax tree. For one file only -
- * `all` takes the imports as arguments, so there can't be more of them than
- * Node.js can pass (see batchInChunks), which no one file has.
- */
-function* resolveImports(
-  { all }: TypeScriptInstance,
-  program: Program,
-  fileName: string,
-): APIRequestGenerator<(ResolvedModule | undefined)[]> {
-  const sourceFile = yield* program.getSourceFile.gen(fileName);
-  return yield* all(
-    ...getImportResolutionRequests(program, fileName, sourceFile),
-  );
-}
-
-/**
- * A request for each import of `fileName`, to be resolved as the program
- * resolves it - so `paths`, `baseUrl`, package `exports` etc. count.
- */
-function getImportResolutionRequests(
-  program: Program,
-  fileName: string,
-  sourceFile: ReturnType<Program['getSourceFile']>,
-) {
-  return (sourceFile?.imports ?? []).map(specifierNode =>
-    program.getResolvedModuleFromModuleSpecifier.gen(
-      specifierNode as StringLiteralLikeNode,
-      fileName,
-    ),
-  );
-}
-
-/**
- * The other project files among what `fileName`'s imports resolve to
- * (OS-native names). Unresolved imports and ones outside the project (e.g.
- * node_modules) are left out (see the aliasResolution test).
- */
-function toProjectImports(
-  typeScriptInstance: TypeScriptInstance,
-  fileName: string,
-  resolvedModules: readonly (ResolvedModule | undefined)[],
-  comparableSourceFileNames: ReadonlySet<string>,
-): string[] {
-  const comparableFileName = toComparablePath(typeScriptInstance, fileName);
-  const projectImports: string[] = [];
-  for (const resolvedModule of resolvedModules) {
-    if (!resolvedModule || resolvedModule.isExternalLibraryImport) {
-      continue;
-    }
-    const comparableResolvedFileName = toComparablePath(
-      typeScriptInstance,
-      resolvedModule.resolvedFileName,
-    );
-    if (
-      comparableSourceFileNames.has(comparableResolvedFileName) &&
-      comparableResolvedFileName !== comparableFileName
-    ) {
-      projectImports.push(path.normalize(resolvedModule.resolvedFileName));
-    }
-  }
-  return projectImports;
-}
-
-/**
- * The end-of-build type-check pass, matching classic ts-loader's afterCompile
- * re-check. Stores fresh diagnostics for:
- *
- * - every project file that directly or transitively imports a file changed
- *   in this build. webpack only rebuilds a module whose own dependencies
- *   changed, and a file doesn't register what its imports import.
- * - every project file webpack doesn't bundle (one the tsconfig includes, or
- *   only reached via a type-only import): all of them when webpack can't say
- *   what changed, otherwise just the changed ones.
- *
- * Once per build, not per compiled file: each call scans the project, and
- * per file it was over 80% of a 300-file rebuild with a wide fan-out. Twice
- * in a build that restores files - see restoreCachedFileLayers.
- */
-export function recheckAllTransitiveDependants(
-  instance: TSInstance,
-  compilation: webpack.Compilation,
-  getModulesByFile: () => ModulesByFile,
-) {
-  if (instance.loaderOptions.transpileOnly) {
-    return;
-  }
-  const changedFileNames = recheckChangedFiles(
-    instance,
-    compilation,
-    getModulesByFile,
-  );
-  if (changedFileNames === undefined) {
-    return;
-  }
-  // In two steps - see restoreCachedFileLayers.
-  for (const madeUpNames of [false, true]) {
-    if (restoreCachedFileLayers(instance, compilation, madeUpNames)) {
-      // For the restored files (see there for which), and the files whose
-      // imports they satisfy.
-      recheckChangedFiles(
-        instance,
-        compilation,
-        getModulesByFile,
-        changedFileNames,
-      );
-    }
-  }
-}
-
-/**
- * Returns the files that had changed, or `undefined` if there was nothing
- * to check, or no way to.
- *
- * `changedBeforeRestore` is what the build's first recheck returned, when
- * files were restored since - see restoreCachedFileLayers.
- */
-function recheckChangedFiles(
-  instance: TSInstance,
-  compilation: webpack.Compilation,
-  getModulesByFile: () => ModulesByFile,
-  changedBeforeRestore?: readonly string[],
-): readonly string[] | undefined {
-  // For a build in which no file was compiled, and so nothing has looked.
-  restartTypeScriptApiIfLayeredFileIsGone(instance);
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  // Nothing else has webpack report a removed file that is put back, when
-  // no module imports it.
-  for (const removedLayer of typeScriptInstance.removedFileLayers.values()) {
-    compilation.missingDependencies.add(removedLayer.resourcePath);
-  }
-  const changedFileNames = typeScriptInstance.changedFilesThisBuild;
-  const watcherChangedFiles = typeScriptInstance.watcherChangedFiles;
-  const hadSnapshot = typeScriptInstance.snapshot !== undefined;
-  if (
-    (!hadSnapshot && !typeScriptInstance.recheckWithoutSnapshot) ||
-    (changedFileNames.size === 0 && watcherChangedFiles?.size === 0)
-  ) {
-    return undefined;
-  }
-  const anchorFileName = findRecheckAnchor(
-    typeScriptInstance,
-    changedFileNames,
-    hadSnapshot,
-  );
-  if (anchorFileName === undefined) {
-    // What changed stays owed to a build that has a file to check.
-    return undefined;
-  }
-  // Consumed up front so a later throw here can't replay the same recheck
-  // (with a now-stale program) on the next build.
-  typeScriptInstance.changedFilesThisBuild = new Set();
-  typeScriptInstance.watcherChangedFiles = new Set();
-  const { recheckEverything } = typeScriptInstance;
-  typeScriptInstance.recheckEverything = false;
-
-  const programs = refreshRecheckPrograms(
-    typeScriptInstance,
-    anchorFileName,
-    changedFileNames,
-  );
-  if (programs === undefined) {
-    return undefined;
-  }
-  const modulesByFile = getModulesByFile();
-  const { filesToCheck, changed } = collectFilesToRecheck(
-    instance,
-    compilation,
-    modulesByFile,
-    programs,
-    changedFileNames,
-    watcherChangedFiles,
-    recheckEverything,
-    changedBeforeRestore,
-  );
-  recordRecheckDiagnostics(
-    instance,
-    // No per-file loaderContext here; given to the error formatter.
-    compilation.compiler.context,
-    modulesByFile,
-    programs,
-    filesToCheck,
-  );
-  recordStaleDeclarationFiles(
-    instance,
-    compilation.compiler.context,
-    modulesByFile,
-    programs,
-    changedFileNames,
-    filesToCheck,
-  );
-  forgetGoneFiles(
-    instance,
-    compilation,
-    modulesByFile,
-    programs.comparableSourceFileNames,
-  );
-  return changed;
-}
-
-/**
- * The file the recheck updates the snapshot for (see updateSnapshot). Any
- * real project file will do. A build that compiled nothing through ts-loader
- * (e.g. only an unbundled file changed) falls back to one still on disk. So
- * does a new process: a file compiled before it was started may belong to
- * the synthetic program, which it doesn't have yet.
- */
-function findRecheckAnchor(
-  typeScriptInstance: TypeScriptInstance,
-  changedFileNames: ReadonlySet<string>,
-  hadSnapshot: boolean,
-): string | undefined {
-  const { orphanRootFileNames, layeredFiles, resolvedFilePathCache } =
-    typeScriptInstance;
-  return (
-    (hadSnapshot
-      ? [...changedFileNames].find(fileName => {
-          const filePath = resolvedFilePathCache(fileName);
-          return (
-            (typeScriptInstance.orphanProgram !== undefined ||
-              !orphanRootFileNames.has(filePath)) &&
-            // One left over from a build whose recheck failed may have been
-            // removed since.
-            (layeredFiles.has(filePath) || fs.existsSync(fileName))
-          );
-        })
-      : undefined) ??
-    findExistingProjectFile(typeScriptInstance) ??
-    // The config may list no file at all.
-    [...orphanRootFileNames.values()].find(fileName => fs.existsSync(fileName))
-  );
-}
-
-interface RecheckPrograms {
-  primaryProgram: Program;
-  /**
-   * The orphan program if there is one, else the primary: the complete
-   * import graph - see ensureOrphanProgram.
-   */
-  graphProgram: Program;
-  /** The files compiled in `primaryProgram`, by comparable name. */
-  primaryFileNames: ReadonlySet<string>;
-  /** `graphProgram`'s - see getProjectFiles. */
-  projectFileNames: readonly string[];
-  comparableSourceFileNames: ReadonlySet<string>;
-}
-
-/**
- * Brings the snapshot and its programs up to date with the build.
- * `undefined` if there is no project to check, or its config has errors.
- */
-function refreshRecheckPrograms(
-  typeScriptInstance: TypeScriptInstance,
-  anchorFileName: string,
-  changedFileNames: ReadonlySet<string>,
-): RecheckPrograms | undefined {
-  const { configFilePath, orphanRootFileNames } = typeScriptInstance;
-  refreshChangedFileLayers(typeScriptInstance);
-  // Re-read every file compiled this build: if fileA imports fileB and both
-  // changed, fileA's compile may have seen fileB's old content. A targeted
-  // list rather than a full rescan, so directImportsCache survives.
-  let { primaryProject } = openPrimaryProject(
-    typeScriptInstance,
-    anchorFileName,
-    // The orphan program would otherwise keep serving its pre-notification
-    // content.
-    { ensurePrograms: true },
-    changedFileNames,
-  );
-  if (primaryProject && typeScriptInstance.unsentRemovedLayerPaths.size > 0) {
-    // The update above told the API of the removals, so it didn't hide their
-    // layers (see updateSnapshot). This one replaces the snapshot
-    // `primaryProject` came from.
-    primaryProject = updateSnapshot(typeScriptInstance, anchorFileName, {
-      ensurePrograms: true,
-    }).getConfiguredProject(configFilePath);
-  }
-  if (!primaryProject) {
-    return undefined;
-  }
-  const overriddenConfig = getOverriddenConfig(typeScriptInstance);
-  if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
-    return undefined;
-  }
-  const primaryConfig = getPrimaryConfig(typeScriptInstance, primaryProject);
-  if (
-    typeScriptInstance.orphanProgram === undefined &&
-    (overriddenConfig !== undefined || orphanRootFileNames.size > 0)
-  ) {
-    // A new process, in a build that compiled no file that would make it.
-    createOrphanProgram(typeScriptInstance, primaryConfig, anchorFileName);
-  }
-  const { orphanProgram } = typeScriptInstance;
-  if (orphanProgram !== undefined) {
-    // No file may have been compiled in it this build to pick up a changed
-    // config, or a root that was dropped because its file is gone.
-    reconfigureOrphanProgram(
-      typeScriptInstance,
-      primaryConfig,
-      anchorFileName,
-      orphanProgram,
-    );
-  }
-  // `primaryProject` may belong to a snapshot that has been replaced since.
-  const snapshot = typeScriptInstance.snapshot!;
-  const primaryProgram = getPrimaryProgram(typeScriptInstance, snapshot)!;
-  const orphanProjectProgram = getOrphanProgram(typeScriptInstance, snapshot);
-  const graphProgram = orphanProjectProgram ?? primaryProgram;
-  return {
-    primaryProgram,
-    graphProgram,
-    primaryFileNames:
-      overriddenConfig !== undefined
-        ? new Set<string>()
-        : getSourceFileNames(typeScriptInstance, primaryProgram)
-            .comparableFileNames,
-    projectFileNames: getProjectFiles(
-      typeScriptInstance,
-      orphanProjectProgram ? orphanProgram!.id : configFilePath,
-      graphProgram,
-    ).fileNames,
-    comparableSourceFileNames: getSourceFileNames(
-      typeScriptInstance,
-      graphProgram,
-    ).comparableFileNames,
-  };
-}
-
-/**
- * Each file is checked in the program it's compiled in (see
- * prepareSnapshotForFile), so its diagnostics match a direct compile's.
- */
-function getCheckProgram(
-  { primaryFileNames, primaryProgram, graphProgram }: RecheckPrograms,
-  comparableFileName: string,
-): Program {
-  return primaryFileNames.has(comparableFileName)
-    ? primaryProgram
-    : graphProgram;
-}
-
-/**
- * By any instance of ts-loader: where two instances share a project, each
- * reports the files it compiled.
- */
-function isCompiledByTSLoader(module: webpack.Module): boolean {
-  return module.buildInfo?.tsLoaderInstance !== undefined;
-}
-
-interface FilesToRecheck {
-  /** Comparable name -> the name to check the file under. */
-  filesToCheck: Map<string, string>;
-  /** The files whose dependants are among them. */
-  changed: readonly string[];
-}
-
-/**
- * The files to check again. Also has webpack watch the project files that
- * it doesn't bundle.
- */
-function collectFilesToRecheck(
-  instance: TSInstance,
-  compilation: webpack.Compilation,
-  modulesByFile: ModulesByFile,
-  {
-    graphProgram,
-    projectFileNames,
-    comparableSourceFileNames,
-  }: RecheckPrograms,
-  changedFileNames: ReadonlySet<string>,
-  watcherChangedFiles: ReadonlySet<string> | undefined,
-  recheckEverything: boolean,
-  changedBeforeRestore: readonly string[] | undefined,
-): FilesToRecheck {
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  const { resolvedFilePathCache } = typeScriptInstance;
-  // A file compiled before its import's layer was hidden was checked with
-  // the layer still there.
-  const hiddenLayerPaths = [...typeScriptInstance.hiddenLayerPaths];
-  typeScriptInstance.hiddenLayerPaths.clear();
-  const comparableWatcherChangedFiles =
-    watcherChangedFiles &&
-    toComparablePaths(typeScriptInstance, watcherChangedFiles);
-
-  forgetImportsNewFilesMaySatisfy(typeScriptInstance);
-  const changed = [
-    ...changedFileNames,
-    ...(comparableWatcherChangedFiles ?? []),
-    ...hiddenLayerPaths,
-  ];
-  const findDependants = (fileNames: readonly string[]) =>
-    findTransitiveDependants(
-      typeScriptInstance,
-      graphProgram,
-      fileNames,
-      projectFileNames,
-      comparableSourceFileNames,
-    );
-  const filesToCheck = findDependants(changed);
-
-  // A `keepsStoredErrors` file (see restoreCachedFileLayers) is checked only
-  // if what changed before it was restored reaches it: the first recheck
-  // didn't have it to check.
-  const reachedBeforeRestore =
-    changedBeforeRestore && findDependants(changedBeforeRestore);
-  for (const changedFileName of changedFileNames) {
-    const changedFilePath = resolvedFilePathCache(changedFileName);
-    if (
-      typeScriptInstance.layeredFiles.get(changedFilePath)?.keepsStoredErrors
-    ) {
-      const comparableFileName = toForwardSlashPath(changedFilePath);
-      const projectFileName = reachedBeforeRestore?.get(comparableFileName);
-      if (projectFileName === undefined) {
-        filesToCheck.delete(comparableFileName);
-      } else {
-        filesToCheck.set(comparableFileName, projectFileName);
-      }
-    }
-  }
-
-  for (const projectFileName of projectFileNames) {
-    const projectFilePath = resolvedFilePathCache(projectFileName);
-    const comparableFileName = toForwardSlashPath(projectFilePath);
-    const neverChecked = !instance.pendingDiagnostics.has(projectFilePath);
-    const fileModules = modulesByFile.get(
-      getPendingModuleKey(
-        instance,
-        getCompiledFile(instance, projectFilePath) ?? {
-          fileName: projectFileName,
-        },
-      ),
-    );
-    // A file that only other loaders bundle (a `.js` file of an `allowJs`
-    // project, where the rule for ts-loader is for `.ts` files) is checked
-    // by no loader call, so it is checked here, as an unbundled file is.
-    const bundledWithoutTSLoader =
-      fileModules !== undefined && !fileModules.some(isCompiledByTSLoader);
-    if (fileModules !== undefined && !bundledWithoutTSLoader) {
-      // A module webpack restored from its persistent cache was last checked
-      // by an earlier process. Its errors may no longer hold, and a file it
-      // reaches only through type-only imports may have changed since
-      // without webpack seeing a reason to rebuild it.
-      // Not a `keepsStoredErrors` file, which is settled above.
-      if (
-        recheckEverything ||
-        (neverChecked &&
-          !typeScriptInstance.layeredFiles.get(projectFilePath)
-            ?.keepsStoredErrors &&
-          fileModules.some(fileModule =>
-            isRestoredModuleOfInstance(
-              compilation,
-              fileModule,
-              instance.loaderOptions,
-            ),
-          ))
-      ) {
-        filesToCheck.set(comparableFileName, projectFileName);
-      }
-      continue;
-    }
-    if (!bundledWithoutTSLoader) {
-      // No loader call ever registers an unbundled file with webpack's
-      // watcher, so its edits would otherwise never trigger a rebuild.
-      const watchableFileName = toWatchableFileName(
-        typeScriptInstance,
-        path.normalize(projectFileName),
-      );
-      if (watchableFileName !== undefined) {
-        compilation.fileDependencies.add(watchableFileName);
-      }
-    }
-    if (
-      recheckEverything ||
-      !comparableWatcherChangedFiles ||
-      comparableWatcherChangedFiles.has(comparableFileName) ||
-      // A file created since the last build that the config includes.
-      // Nothing watched it yet, so the watcher didn't report it.
-      neverChecked
-    ) {
-      filesToCheck.set(comparableFileName, projectFileName);
-    }
-  }
-  return { filesToCheck, changed };
-}
-
-function recordRecheckDiagnostics(
-  instance: TSInstance,
-  context: string,
-  modulesByFile: ModulesByFile,
-  programs: RecheckPrograms,
-  filesToCheck: ReadonlyMap<string, string>,
-) {
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  const { resolvedFilePathCache } = typeScriptInstance;
-  const checks = [...filesToCheck].map(([comparableFileName, fileName]) => ({
-    fileName,
-    program: getCheckProgram(programs, comparableFileName),
-  }));
-  for (const chunk of toChunks(checks)) {
-    const chunkDiagnostics = typeScriptInstance.api.batch(
-      ...chunk.flatMap(({ fileName, program }) => [
-        program.getSyntacticDiagnostics.gen(fileName),
-        program.getSemanticDiagnostics.gen(fileName),
-      ]),
-    );
-    chunk.forEach(({ fileName }, index) => {
-      const diagnostics = [
-        ...chunkDiagnostics[2 * index],
-        ...chunkDiagnostics[2 * index + 1],
-      ];
-      const filePath = resolvedFilePathCache(fileName);
-      recordMissingImports(typeScriptInstance, filePath, diagnostics);
-
-      // A file a loader call compiled stays as its compile reported it:
-      // TypeScript's name for it may be one nobody can open, and its module
-      // is not always found by that name.
-      const compiled = getCompiledFile(instance, filePath);
-      const pending: PendingTypeScriptDiagnostics = {
-        fileName: compiled?.fileName ?? fileName,
-        resource: compiled?.resource,
-        errors: [],
-      };
-      pending.errors = buildTypeScriptErrors(
-        instance,
-        diagnostics,
-        context,
-        getErrorModule(
-          modulesByFile.get(getPendingModuleKey(instance, pending)) ?? [],
-          instance.loaderOptions,
-        ),
-        { displayFileName: compiled?.fileName },
-      );
-      instance.pendingDiagnostics.set(filePath, pending);
-    });
-  }
-}
-
-/**
- * How a loader call last compiled the file, if one did. Its layer knows as
- * well as its stored errors, which are dropped while the file is in neither
- * the build nor the program: webpack can bring its module back from its
- * cache without compiling it again.
- */
-function getCompiledFile(
-  instance: TSInstance,
-  filePath: FilePath,
-): Pick<PendingTypeScriptDiagnostics, 'fileName' | 'resource'> | undefined {
-  const pending = instance.pendingDiagnostics.get(filePath);
-  if (pending?.resource !== undefined) {
-    return pending;
-  }
-  const layeredFile = instance.typeScriptApiInstance.layeredFiles.get(filePath);
-  return (
-    layeredFile && {
-      fileName: layeredFile.displayFileName,
-      resource: layeredFile.resource,
-    }
-  );
-}
-
-/**
- * Emits the declarations that may have changed: a dependant's can change
- * with the types it imports, so every rechecked file is emitted again, along
- * with the files compiled this build and those not emitted yet.
- */
-function recordStaleDeclarationFiles(
-  instance: TSInstance,
-  context: string,
-  modulesByFile: ModulesByFile,
-  programs: RecheckPrograms,
-  changedFileNames: ReadonlySet<string>,
-  filesToCheck: ReadonlyMap<string, string>,
-) {
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  const { layeredFiles, resolvedFilePathCache } = typeScriptInstance;
-  const { primaryProgram, graphProgram } = programs;
-  const compilerOptions = graphProgram.getCompilerOptions();
-  // Recorded declarations were emitted with the options of the time; a
-  // tsconfig.json change can move or reword all of them, or turn them off.
-  const declarationOptions = JSON.stringify(compilerOptions);
-  if (instance.declarationOptions !== declarationOptions) {
-    instance.pendingDeclarationFiles.clear();
-    instance.declarationOptions = declarationOptions;
-  }
-  if (!compilerOptions.declaration && !compilerOptions.composite) {
-    return;
-  }
-  const declarationFilePathRegex = compilerOptions.allowJs
-    ? constants.dtsTsTsxJsJsxRegex
-    : constants.dtsTsTsxRegex;
-  const comparableChangedFileNames = toComparablePaths(
-    typeScriptInstance,
-    changedFileNames,
-  );
-  const staleFileNames = new Map<Program, string[]>([
-    [primaryProgram, []],
-    [graphProgram, []],
-  ]);
-  for (const projectFileName of programs.projectFileNames) {
-    if (!declarationFilePathRegex.test(projectFileName)) {
-      continue;
-    }
-    const projectFilePath = resolvedFilePathCache(projectFileName);
-    const comparableFileName = toForwardSlashPath(projectFilePath);
-    if (
-      // A block is a part of a file whose script has the declarations.
-      !layeredFiles.get(projectFilePath)?.block &&
-      (comparableChangedFileNames.has(comparableFileName) ||
-        filesToCheck.has(comparableFileName) ||
-        !instance.pendingDeclarationFiles.has(projectFilePath))
-    ) {
-      staleFileNames
-        .get(getCheckProgram(programs, comparableFileName))!
-        .push(projectFileName);
-    }
-  }
-  for (const [program, fileNames] of staleFileNames) {
-    recordDeclarationFiles(
-      instance,
-      context,
-      modulesByFile,
-      program,
-      fileNames,
-    );
-  }
-}
-
-/**
- * Drops the stored diagnostics and declaration files of files that are
- * neither in the program nor a webpack module any more (e.g. deleted).
- *
- * A file that only other loaders bundle goes when it leaves the program,
- * though it is still a module: it was only checked as a project file (see
- * collectFilesToRecheck), and nothing checks it again. Its module keeps the
- * errors it was given, in memory and in webpack's persistent cache, so they
- * are taken off it too.
- */
-function forgetGoneFiles(
-  instance: TSInstance,
-  compilation: webpack.Compilation,
-  modulesByFile: ModulesByFile,
-  comparableSourceFileNames: ReadonlySet<string>,
-) {
-  const isInProgram = (filePath: FilePath) =>
-    comparableSourceFileNames.has(toForwardSlashPath(filePath));
-  const isGone = (filePath: FilePath, moduleKey = filePath) =>
-    !isInProgram(filePath) &&
-    !modulesByFile.get(moduleKey)?.some(isCompiledByTSLoader);
-  for (const [filePath, pending] of instance.pendingDiagnostics) {
-    if (isGone(filePath, getPendingModuleKey(instance, pending))) {
-      instance.pendingDiagnostics.delete(filePath);
-    }
-  }
-  for (const filePath of instance.pendingDeclarationFiles.keys()) {
-    if (isGone(filePath)) {
-      instance.pendingDeclarationFiles.delete(filePath);
-    }
-  }
-  const modulesOfGoneFiles: webpack.Module[] = [];
-  for (const [filePath, fileModules] of modulesByFile) {
-    if (!isInProgram(filePath) && !fileModules.some(isCompiledByTSLoader)) {
-      modulesOfGoneFiles.push(...fileModules);
-    }
-  }
-  removeTSLoaderErrorsOfModules(
-    compilation,
-    modulesOfGoneFiles,
-    instance.loaderOptions,
-  );
-}
-
-/** Bounds the size of a batched request and of its response. */
-function toChunks<T>(items: readonly T[], size = 1000): T[][] {
-  const chunks: T[][] = [];
-  for (let start = 0; start < items.length; start += size) {
-    chunks.push(items.slice(start, start + size));
-  }
-  return chunks;
-}
-
-/**
- * `api.batch` for any number of requests, a chunk at a time. `batch` takes
- * its requests as arguments, and Node.js can't pass much over 100,000 of
- * those.
- */
-function batchInChunks<Request extends AnyAPIRequestGenerator>(
-  api: API,
-  requests: readonly Request[],
-): ExecutedGeneratorsResults<Request[]> {
-  const results: unknown[] = [];
-  for (const chunk of toChunks(requests)) {
-    results.push(...api.batch(...chunk));
-  }
-  return results as ExecutedGeneratorsResults<Request[]>;
-}
-
-/**
- * Keeps what TypeScript was given of the file in the module's `buildInfo`,
- * and so in webpack's persistent cache, if TypeScript can't read it from
- * disk - see restoreCachedFileLayers.
- */
+/** Kept in webpack's persistent cache if TypeScript can't read it from disk. */
 function keepFileLayerWithModule(
-  { layeredFiles }: TypeScriptInstance,
+  { fileLayers }: TypeScriptInstance,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   filePath: FilePath,
   cachedFileLayer: CachedFileLayer,
 ) {
   const buildInfo = loaderContext._module?.buildInfo;
-  if (buildInfo !== undefined && layeredFiles.get(filePath)?.differsFromDisk) {
+  if (
+    buildInfo !== undefined &&
+    getFileLayer(fileLayers, filePath)?.differsFromDisk
+  ) {
     buildInfo.tsLoaderFileLayer = cachedFileLayer;
   }
 }
 
-/**
- * Gives TypeScript again the files it can't read from disk (a `.vue` file's
- * script, a file another loader changed first) whose modules webpack took
- * from its persistent cache without running the loaders. A process that
- * didn't compile them has nothing else of them: an import of one was not
- * found (TS2307), or got the types of the text on disk.
- *
- * After the recheck, and followed by another, so that the files that import
- * them are checked as in a build that compiles everything, where a file is
- * compiled before the ones it imports: only an importer whose import was
- * not found is checked again (see recordMissingImports), and one that a
- * `declare module '*.vue'` answers keeps the declared type.
- *
- * In two steps, by `madeUpNames`. A file that is on disk under its own name
- * is checked in every new process, like any other whose module comes from
- * the cache (see collectFilesToRecheck): something it reaches may have
- * changed without webpack compiling anything for it. The first recheck had
- * the text on disk for it, so it is checked again with its own.
- *
- * A file of a name ts-loader made up (a Vue block, an added suffix) is
- * restored after those, and is itself checked only if what changed in this
- * build reaches it, as in any rebuild. Otherwise it has the errors of the
- * build that compiled it stored with its module, and here it would be
- * checked with every other restored file there, which that build may have
- * compiled after it: its import of a `.vue` file would swap types likewise.
- *
- * Returns false if there was nothing to restore.
- */
-function restoreCachedFileLayers(
-  instance: TSInstance,
-  compilation: webpack.Compilation,
-  madeUpNames: boolean,
-): boolean {
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  const { resolvedFilePathCache } = typeScriptInstance;
-  const overriddenConfig = getOverriddenConfig(typeScriptInstance);
-  if (overriddenConfig !== undefined && overriddenConfig.errors.length > 0) {
-    return false;
-  }
-  const restoredFileNames: [apiFileName: string, forceRoot: boolean][] = [];
-  forEachModule(compilation, module => {
-    const { resource, buildInfo } = module as webpack.NormalModule;
-    const cachedFileLayer: CachedFileLayer | undefined =
-      buildInfo?.tsLoaderFileLayer;
-    if (
-      !resource ||
-      cachedFileLayer === undefined ||
-      buildInfo?.tsLoaderInstance !== instance.loaderOptions.instance ||
-      wasModuleBuilt(compilation, module)
-    ) {
-      return;
-    }
-    const { fileName, resourcePath, blockName, contents, directImports } =
-      cachedFileLayer;
-    const apiFileName = avoidRealFileName(
-      typeScriptInstance,
-      toApiFacingFileName(fileName, blockName),
-      resourcePath,
-    );
-    const filePath = resolvedFilePathCache(apiFileName);
-    const hasMadeUpName =
-      filePath !== resolvedFilePathCache(path.normalize(resourcePath));
-    if (
-      hasMadeUpName !== madeUpNames ||
-      typeScriptInstance.layeredFiles.has(filePath)
-    ) {
-      return;
-    }
-    // As its compile left them: an import of a `.vue` file that a
-    // declaration answered then would resolve to the restored file now.
-    if (directImports !== undefined) {
-      typeScriptInstance.directImportsCache.set(filePath, directImports);
-    }
-    stageFileLayer(
-      typeScriptInstance,
-      apiFileName,
-      path.normalize(resourcePath),
-      {
-        block: blockName === undefined ? undefined : { name: blockName },
-        displayFileName: fileName,
-        resource,
-        keepsStoredErrors: madeUpNames,
-      },
-      contents,
-    );
-    restoredFileNames.push([
-      apiFileName,
-      instance.loaderOptions.allowTsInNodeModules &&
-        fileName.indexOf('node_modules') !== -1,
-    ]);
-  });
-  if (restoredFileNames.length === 0) {
-    return false;
-  }
-
-  // One update for them all: each costs time that grows with the project.
-  const snapshot = replaceSnapshot(typeScriptInstance, {
-    ensurePrograms: true,
-  });
-  const primaryProject = snapshot.getConfiguredProject(
-    typeScriptInstance.configFilePath,
-  );
-  // Which program each is in, as prepareSnapshotForFile has it.
-  const primaryFileNames =
-    overriddenConfig === undefined && primaryProject
-      ? getSourceFileNames(typeScriptInstance, primaryProject.program)
-          .comparableFileNames
-      : undefined;
-  const configIsBroken =
-    primaryFileNames !== undefined &&
-    getConfigFileParsingDiagnostics(primaryProject!.program).length > 0;
-  const primaryConfig = getPrimaryConfig(typeScriptInstance, primaryProject);
-  for (const [apiFileName, forceRoot] of restoredFileNames) {
-    if (
-      !configIsBroken &&
-      (forceRoot ||
-        !primaryFileNames?.has(
-          toComparablePath(typeScriptInstance, apiFileName),
-        ))
-    ) {
-      // The recheck makes the synthetic program of them, or adds them to it.
-      addOrphanRoot(typeScriptInstance, primaryConfig, apiFileName, forceRoot);
-    }
-    // What the first recheck found of one was of the text on disk.
-    instance.pendingDiagnostics.delete(resolvedFilePathCache(apiFileName));
-    // So that the recheck checks the files that import it.
-    typeScriptInstance.changedFilesThisBuild.add(apiFileName);
-  }
-  return true;
-}
-
-/**
- * Forgets the blocks their `.vue` file no longer has. Nothing compiles such
- * a block again, and nothing says it has gone, so it would stay a file of
- * the program for good.
- *
- * A block is only certain to have gone when the module of the file itself
- * (vue-loader's, whose resource has no query) was built in this compilation
- * and no module asks for the block. One whose file is merely out of the
- * build is kept: webpack can bring its module back from its cache without
- * running the loaders, and nothing would give TypeScript its text again.
- */
-export function forgetRemovedBlocks(
-  instance: TSInstance,
-  compilation: webpack.Compilation,
-) {
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  const blockLayers: [FilePath, FileLayer][] = [];
-  for (const layer of typeScriptInstance.layeredFiles) {
-    if (layer[1].block !== undefined) {
-      blockLayers.push(layer);
-    }
-  }
-  if (blockLayers.length === 0) {
-    return;
-  }
-  const toBlockKey = (resourcePath: string, blockName: string) =>
-    `${instance.resolvedFilePathCache(resourcePath)}?${blockName}`;
-  const requestedBlocks = new Set<string>();
-  const builtFiles = new Set<FilePath>();
-  forEachModule(compilation, module => {
-    const { resource } = module as webpack.NormalModule;
-    if (resource === undefined) {
-      return;
-    }
-    const queryStart = resource.indexOf('?');
-    if (queryStart === -1) {
-      if (wasModuleBuilt(compilation, module)) {
-        builtFiles.add(instance.resolvedFilePathCache(resource));
-      }
-      return;
-    }
-    const blockName = getVueBlockName(resource.slice(queryStart));
-    if (blockName !== undefined) {
-      requestedBlocks.add(toBlockKey(resource.slice(0, queryStart), blockName));
-    }
-  });
-  for (const [layerKey, { fileName, resourcePath, block }] of blockLayers) {
-    if (
-      !builtFiles.has(instance.resolvedFilePathCache(resourcePath)) ||
-      requestedBlocks.has(toBlockKey(resourcePath, block!.name))
-    ) {
-      continue;
-    }
-    forgetFileLayer(typeScriptInstance, layerKey);
-    // As for a removed file's - see forgetRemovedFileLayers.
-    typeScriptInstance.unsentRemovedLayerPaths.set(
-      layerKey,
-      path.resolve(fileName),
-    );
-    instance.pendingDiagnostics.delete(layerKey);
-  }
-}
-
-/**
- * A file TypeScript can only get from ts-loader (a virtual module) isn't
- * there for an importer compiled before it, whose import fails and so isn't
- * in its import list. Dropping that list has the importer found as a
- * dependant of the new file, and checked again.
- */
-function forgetImportsNewFilesMaySatisfy(
-  typeScriptInstance: TypeScriptInstance,
-) {
-  if (!typeScriptInstance.layerOnlyFileAdded) {
-    return;
-  }
-  typeScriptInstance.layerOnlyFileAdded = false;
-  for (const filePath of typeScriptInstance.filesWithMissingImports) {
-    typeScriptInstance.directImportsCache.delete(filePath);
-  }
-}
-
-/**
- * TS2307 and TS2792, "Cannot find module", and TS2882, the same for an
- * import of nothing but the file's side effects.
- */
+/** "Cannot find module"; TS2882 for an import of nothing but side effects. */
 const missingImportDiagnosticCodes = [2307, 2792, 2882];
 
 /**
@@ -3352,7 +1565,7 @@ const missingImportDiagnosticCodes = [2307, 2792, 2882];
  * answers (`declare module '*.vue'`) has no file either, but checking its
  * importer again would swap the declared type for the layered file's.
  */
-function recordMissingImports(
+export function recordMissingImports(
   typeScriptInstance: TypeScriptInstance,
   filePath: FilePath,
   diagnostics: readonly Diagnostic[],
@@ -3365,264 +1578,5 @@ function recordMissingImports(
     typeScriptInstance.filesWithMissingImports.add(filePath);
   } else {
     typeScriptInstance.filesWithMissingImports.delete(filePath);
-  }
-}
-
-/**
- * Errors about where `tsc` would write its output (TS5011, TS5055, TS5056,
- * TS6059). ts-loader hands its output to webpack instead, and classic
- * didn't report them when type checking. (transpileOnly does report them,
- * all but TS5011.)
- */
-const emitLayoutDiagnosticCodes = [
-  commonSourceDirectoryDiagnosticCode,
-  5055,
-  5056,
-  6059,
-];
-
-/**
- * Records compiler option errors (e.g. a removed option). They belong to no
- * source file, so no per-file call returns them; classic reported them via
- * `getCompilerOptionsDiagnostics`. They go on the compilation, not a module:
- * webpack keeps a module's errors until that module is rebuilt.
- *
- * `getGlobalDiagnostics()` is deliberately not called: it checks the whole
- * program (about 200ms per rebuild of a 300-file project).
- */
-export function recordProgramDiagnostics(
-  instance: TSInstance,
-  compilation: webpack.Compilation,
-) {
-  const typeScriptInstance = instance.typeScriptApiInstance;
-  const { snapshot, configFilePath } = typeScriptInstance;
-  const { transpileOnly } = instance.loaderOptions;
-  // What the errors are read from; they only change when it does.
-  const source = transpileOnly ? typeScriptInstance.transpileConfig : snapshot;
-  if (source === undefined) {
-    return;
-  }
-
-  if (typeScriptInstance.programErrorsSource !== source) {
-    typeScriptInstance.programErrors = buildTypeScriptErrors(
-      instance,
-      transpileOnly
-        ? (typeScriptInstance.transpileConfigDiagnostics ?? [])
-        : getTypeCheckProgramDiagnostics(snapshot!, typeScriptInstance),
-      compilation.compiler.context,
-      undefined,
-      { fallbackFile: configFilePath },
-    );
-    typeScriptInstance.programErrorsSource = source;
-  }
-
-  // Set every build: forgetGoneFiles drops entries for files that are
-  // neither a module nor a source file.
-  const key = instance.resolvedFilePathCache(configFilePath);
-  const errors = typeScriptInstance.programErrors ?? [];
-  if (errors.length > 0) {
-    instance.pendingDiagnostics.set(key, { fileName: configFilePath, errors });
-  } else {
-    instance.pendingDiagnostics.delete(key);
-  }
-}
-
-function getTypeCheckProgramDiagnostics(
-  snapshot: Snapshot,
-  typeScriptInstance: TypeScriptInstance,
-): Diagnostic[] {
-  // With config overrides, the synthetic program is the one with the
-  // overridden options.
-  const program =
-    typeScriptInstance.configOverrides === undefined
-      ? getPrimaryProgram(typeScriptInstance, snapshot)
-      : getOrphanProgram(typeScriptInstance, snapshot);
-  // A config that fails to parse is already reported as a hard failure.
-  if (!program || getConfigFileParsingDiagnostics(program).length > 0) {
-    return [];
-  }
-  return program
-    .getProgramDiagnostics()
-    .filter(diagnostic => !emitLayoutDiagnosticCodes.includes(diagnostic.code));
-}
-
-/**
- * A project file (api-facing name) that still exists on disk, taken from the
- * instance's current, pre-refresh snapshot, or from the config if it has
- * none - see findRecheckAnchor.
- */
-function findExistingProjectFile(
-  typeScriptInstance: TypeScriptInstance,
-): string | undefined {
-  const { snapshot, configFilePath } = typeScriptInstance;
-  // With config overrides the project opened from tsconfig.json isn't the
-  // one compiled, and under `context` it may hold no files at all.
-  const config =
-    snapshot === undefined
-      ? parseProjectConfig(typeScriptInstance)
-      : getOverriddenConfig(typeScriptInstance);
-  const program = snapshot && getPrimaryProgram(typeScriptInstance, snapshot);
-  const fileNames =
-    config?.fileNames ??
-    (program &&
-      getProjectFiles(typeScriptInstance, configFilePath, program).fileNames);
-  return fileNames?.find(fileName => fs.existsSync(fileName));
-}
-
-/**
- * Every project file that directly or transitively imports a file in
- * `changedFileNames`, by its comparable name, in the order a breadth-first
- * search finds them (within a level, the project's order).
- */
-function findTransitiveDependants(
-  typeScriptInstance: TypeScriptInstance,
-  program: Program,
-  changedFileNames: readonly string[],
-  projectFileNames: readonly string[],
-  comparableSourceFileNames: ReadonlySet<string>,
-): Map<string, string> {
-  // Importers by imported file, as indexes into `projectFileNames`. Keyed by
-  // comparable name: resolved imports are OS-native and those names aren't,
-  // so multi-hop dependants were missed on Windows.
-  const importers = new Map<string, number[]>();
-  getCachedDirectResolvedImports(
-    typeScriptInstance,
-    program,
-    projectFileNames,
-    comparableSourceFileNames,
-  ).forEach((directImports, index) => {
-    for (const importedFileName of directImports) {
-      getOrCreate(
-        importers,
-        toComparablePath(typeScriptInstance, importedFileName),
-        () => [],
-      ).push(index);
-    }
-  });
-
-  const dependants = new Map<string, string>();
-  const found = new Set<number>();
-  // Changed files can also be found as dependants: one that imports another
-  // changed file may have been checked against its old content.
-  let frontier: Iterable<string> = toComparablePaths(
-    typeScriptInstance,
-    changedFileNames,
-  );
-  for (;;) {
-    const level: number[] = [];
-    for (const fileName of frontier) {
-      for (const index of importers.get(fileName) ?? []) {
-        if (!found.has(index)) {
-          found.add(index);
-          level.push(index);
-        }
-      }
-    }
-    if (level.length === 0) {
-      return dependants;
-    }
-    const nextFrontier: string[] = [];
-    for (const index of level.sort((a, b) => a - b)) {
-      const comparableFileName = toComparablePath(
-        typeScriptInstance,
-        projectFileNames[index],
-      );
-      dependants.set(comparableFileName, projectFileNames[index]);
-      nextFrontier.push(comparableFileName);
-    }
-    frontier = nextFrontier;
-  }
-}
-
-/**
- * The file webpack should watch for `fileName`. A layer's own name can be one
- * that only TypeScript knows (see toApiFacingFileName): watched, it is
- * reported as removed on the next rebuild, and TypeScript told to forget it.
- *
- * `undefined` for the name of a layer whose file has been removed, which an
- * import still resolves to until the layer is hidden (see updateSnapshot):
- * there is nothing to watch.
- */
-function toWatchableFileName(
-  typeScriptInstance: TypeScriptInstance,
-  fileName: string,
-): string | undefined {
-  const filePath = typeScriptInstance.resolvedFilePathCache(fileName);
-  const layeredFile = typeScriptInstance.layeredFiles.get(filePath);
-  if (layeredFile !== undefined) {
-    return layeredFile.resourcePath;
-  }
-  return typeScriptInstance.unsentRemovedLayerPaths.has(filePath)
-    ? undefined
-    : fileName;
-}
-
-/**
- * The form to use when comparing against API file names: forward-slashed and
- * case-canonicalized, since API and webpack names for the same file can
- * differ in both on Windows / case-insensitive filesystems.
- */
-function toComparablePath(
-  { resolvedFilePathCache }: TypeScriptInstance,
-  fileName: string,
-): string {
-  return toForwardSlashPath(resolvedFilePathCache(fileName));
-}
-
-function toComparablePaths(
-  typeScriptInstance: TypeScriptInstance,
-  fileNames: Iterable<string>,
-): Set<string> {
-  const comparablePaths = new Set<string>();
-  for (const fileName of fileNames) {
-    comparablePaths.add(toComparablePath(typeScriptInstance, fileName));
-  }
-  return comparablePaths;
-}
-
-/**
- * Called from the end-of-build recheck, not per compiled file: an allowJs
- * .js file never reaches the loader, and emitting every project file on
- * each loader call took a 300-file build with `declaration` from 1.2s to 16s.
- */
-function recordDeclarationFiles(
-  instance: TSInstance,
-  context: string,
-  modulesByFile: ModulesByFile,
-  program: Program,
-  fileNames: readonly string[],
-) {
-  for (const chunk of toChunks(fileNames)) {
-    const declarationEmits = instance.typeScriptApiInstance.api.batch(
-      ...chunk.map(fileName => program.getDeclarationEmit.gen([fileName])),
-    );
-    chunk.forEach((fileName, index) => {
-      const filePath = instance.resolvedFilePathCache(fileName);
-      const { outputFiles, diagnostics } = declarationEmits[index];
-      const compiled = getCompiledFile(instance, filePath);
-      instance.pendingDeclarationFiles.set(filePath, {
-        files: [...outputFiles].map(
-          ([declarationFileName, declarationOutputFile]) => ({
-            fileName: declarationFileName,
-            text: declarationOutputFile.text,
-          }),
-        ),
-        errors: buildTypeScriptErrors(
-          instance,
-          diagnostics,
-          context,
-          getErrorModule(
-            modulesByFile.get(
-              getPendingModuleKey(instance, {
-                fileName: compiled?.fileName ?? fileName,
-                resource: compiled?.resource,
-              }),
-            ) ?? [],
-            instance.loaderOptions,
-          ),
-          { displayFileName: compiled?.fileName },
-        ),
-      });
-    });
   }
 }

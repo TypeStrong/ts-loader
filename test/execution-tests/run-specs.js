@@ -164,8 +164,21 @@ async function runSpecs(bundlePath) {
     // addSpecFile takes the path as it is; execute([path]) would treat it as a glob,
     // which fails to match if the temp directory's path contains `[` or `{`
     runner.addSpecFile(bundlePath);
+    let specsRun = 0;
+    runner.env.addReporter({
+        specDone(spec) {
+            if (spec.status === 'passed' || spec.status === 'failed') {
+                specsRun++;
+            }
+        },
+    });
     const result = await runner.execute();
-    // 'incomplete' means no specs ran, or a focused spec (fit/fdescribe) skipped the rest
+    if (specsRun === 0) {
+        // Jasmine's status is 'passed' when every spec is disabled (xit/xdescribe)
+        console.log('No specs ran');
+        return false;
+    }
+    // 'incomplete' means no specs were found, or a focused spec (fit/fdescribe) skipped the rest
     return result.overallStatus === 'passed';
 }
 

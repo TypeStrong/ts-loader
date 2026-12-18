@@ -13,7 +13,7 @@ class CloseTypeScriptApiBeforeSecondBuild {
         let builds = 0;
         compiler.hooks.watchRun.tap('CloseTypeScriptApiBeforeSecondBuild', () => {
             if (++builds === 2) {
-                getTSInstanceFromCache(compiler, 'restart').typeScriptApiInstance.api.close();
+                getTSInstanceFromCache(compiler, 'restart').api.close();
             }
         });
     }

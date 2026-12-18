@@ -1,0 +1,5 @@
+{
+  "minWebpack": 5,
+  "newCompilerPerPatch": true,
+  "transpileOnly": false
+}

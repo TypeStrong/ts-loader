@@ -106,7 +106,13 @@ function createTest(test, testPath, options) {
 
 
         setTimeout(() => {
-            testState.config = createWebpackConfig(paths, options);
+            try {
+                testState.config = createWebpackConfig(paths, options);
+            } catch (error) {
+                // Thrown from this timer, it would only fail the test when it timed out
+                done(error);
+                return;
+            }
             testState.startWatching = () => {
                 const compiler = webpack(testState.config);
                 if (!compiler) {
@@ -199,10 +205,9 @@ function removeTranspileSnapshotsIfSame() {
 function createWebpackConfig(paths, optionsOriginal) {
     let config;
     let subFolder = "";
-    try {
+    // Not in a try: an error thrown by the test's config is why the test fails
+    if (pathExists(path.join(paths.testStagingPath, 'webpack.config.js'))) {
         config = require(path.join(paths.testStagingPath, 'webpack.config'));
-    }
-    catch {
     }
 
     if (!config) {
@@ -502,7 +507,10 @@ function cleanHashFromOutput(stats, webpackOutput) {
                 // Ignore complete paths
                 .replaceAll(escapedStagingPath, '')
                 // turn \\ to /
-                .replaceAll('\\\\', '/');
+                .replaceAll('\\\\', '/')
+                // webpack writes a `#` of a path as NUL and `#`. A NUL makes a
+                // file binary to git, which then shows no diff of it.
+                .replaceAll('\0', '\\0');
 
             fs.writeFileSync(path.join(webpackOutput, file), content);
         });

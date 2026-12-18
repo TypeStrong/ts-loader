@@ -6,19 +6,23 @@ var path = require('path');
 var webpackVersion = require('webpack/package.json').version;
 var typescript = require('typescript');
 var spawnSync = require('child_process').spawnSync;
+var NO_TEST_MATCHED_EXIT_CODE = require('./testConfig').NO_TEST_MATCHED_EXIT_CODE;
 
 console.log('Using webpack version --' + webpackVersion);
 console.log('Using typescript version ' + typescript.version);
 
 var testArgs = process.argv.slice(2);
 
-var passed = [
+var exitCodes = [
     // link-test-lib.js sets up the comparison tests' npmLink test
-    run('comparison-tests/link-test-lib.js', []) && run('comparison-tests/run-tests.js', testArgs),
+    run('comparison-tests/link-test-lib.js', []) || run('comparison-tests/run-tests.js', testArgs),
     run('execution-tests/run-tests.js', testArgs),
 ];
 
-if (passed.includes(false)) {
+// --match-test may match tests in only one of the packs, but not in neither
+var failed = exitCodes.some(function (exitCode) { return exitCode !== 0 && exitCode !== NO_TEST_MATCHED_EXIT_CODE; });
+var nothingMatched = exitCodes.every(function (exitCode) { return exitCode === NO_TEST_MATCHED_EXIT_CODE; });
+if (failed || nothingMatched) {
     process.exit(1);
 }
 
@@ -27,9 +31,9 @@ if (passed.includes(false)) {
  * through a shell, so a --match-test regex needs no extra quoting.
  * @param {string} script path from this folder
  * @param {string[]} args
- * @returns {boolean} whether it succeeded
+ * @returns {number} its exit code: 0 if it succeeded
  */
 function run(script, args) {
     var result = spawnSync(process.execPath, [path.join(__dirname, script)].concat(args), { stdio: 'inherit' });
-    return result.status === 0;
+    return result.status === null ? 1 : result.status;
 }

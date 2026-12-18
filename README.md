@@ -8,23 +8,23 @@
 
 `ts-loader` lets webpack compile your TypeScript files. It type checks your code and reports TypeScript errors as part of your webpack build.
 
-This README covers **v10**, which is a release candidate. v10 uses TypeScript 7's native compiler API. If you are on TypeScript 6 or earlier, use v9 (`npm install ts-loader --save-dev`) and see the [v9 README](https://github.com/TypeStrong/ts-loader/tree/main#readme).
+This README covers **v10**, which uses TypeScript 7's native compiler API. If you are on TypeScript 6 or earlier, use v9 (`npm install ts-loader@9 --save-dev`) and see the [v9 README](https://github.com/TypeStrong/ts-loader/tree/v9.6.2#readme).
 
 ## Getting started
 
 ### 1. Install
 
 ```
-npm install --save-dev ts-loader@next typescript@rc webpack webpack-cli html-webpack-plugin
+npm install --save-dev ts-loader typescript webpack webpack-cli html-webpack-plugin
 ```
 
 or
 
 ```
-pnpm add --save-dev ts-loader@next typescript@rc webpack webpack-cli html-webpack-plugin
+pnpm add --save-dev ts-loader typescript webpack webpack-cli html-webpack-plugin
 ```
 
-`ts-loader` v10 needs TypeScript 7.1 or later. Until TypeScript 7.1 and `ts-loader` v10 have stable releases, install them from the `rc` and `next` tags as above.
+`ts-loader` v10 needs TypeScript 7.1 or later.
 
 ### 2. Configure webpack
 
@@ -367,13 +367,17 @@ Use `appendTsxSuffixTo` the same way for `<script lang="tsx">` blocks, with a `.
 
 ##### Content mappers
 
-TypeScript 7.1 can type check files such as `.vue` itself, through [content mappers](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-rc/#content-mappers) registered under `contentMappers` in `tsconfig.json`. `ts-loader` doesn't run them. If the config it uses has that setting, the build fails with:
+TypeScript 7.1 can type check files such as `.vue` itself, through [content mappers](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/#content-mappers) registered under `contentMappers` in `tsconfig.json`. `ts-loader` doesn't support content mappers yet. They are new in TypeScript 7.1 and some of the mappers are only published as pre-releases, so support may come in a later release, once it is clearer what shape it should take.
+
+Until then, `ts-loader` doesn't run them. If the config it uses has that setting, and the project has a file that one of the mappers handles (a `.vue` file that `include` matches or that another file imports, say), the type check fails the build with:
 
 ```
 TS18068: Content mappers require the '--runExternalCode' command line flag to be enabled.
 ```
 
-To keep content mappers for `tsc` and your editor, give `ts-loader` a config of its own that extends yours and leaves them out:
+With [`transpileOnly`](#transpileonly) there is no type check, and so no `TS18068`. The build passes, unless `allowJs` is on and `include` matches a file that a mapper handles: then it fails with `TS6054`, which says that the file has an unsupported extension.
+
+To keep content mappers for `tsc` and your editor, and to clear either error, give `ts-loader` a config of its own that extends yours and leaves them out:
 
 ```json
 {
@@ -437,7 +441,7 @@ The `error` object looks like this:
 }
 ```
 
-`file` is the absolute path of the file the error is in (empty if the error isn't tied to a file), and `context` is the folder of the module being compiled.
+`file` is the absolute path of the file the error is in (empty if the error isn't tied to a file). `context` is webpack's [`context`](https://webpack.js.org/configuration/entry-context/#context) for a type error. For an error that ts-loader reports while it compiles a file, it is the folder of that file, as in v9: any error with `transpileOnly`, and an error in a `tsconfig.json` that can't be used. (A rebuild in watch mode that compiles no file reports the errors of such a `tsconfig.json` with webpack's `context`.)
 
 #### colors
 
@@ -519,6 +523,9 @@ See also: [microsoft/TypeScript#12358](https://github.com/Microsoft/TypeScript/i
 `ts-loader` v10 rejects these v9 options with an "unexpected loader option" error. A build that needs one of them should stay on v9.
 
 - **`getCustomTransformers`** - custom TypeScript transformers. TypeScript's native API doesn't support custom transformers.
+- **`happyPackMode`** - for running ts-loader in worker processes, with [thread-loader](https://github.com/webpack/thread-loader) or HappyPack. v10 can't run in thread-loader's workers: it needs webpack's compiler, which a loader in a worker doesn't have, so a build with thread-loader in front of ts-loader fails. For faster builds, see [Faster builds](#faster-builds).
+- **`experimentalWatchApi`** and **`experimentalFileCaching`** - TypeScript's native API takes the place of the classic watch API, and does its own caching.
+- **`onlyCompileBundledFiles`** - TypeScript's native API always loads the files your `tsconfig.json` names, so v10 type checks them all. To leave files out, narrow `files`, `include` or `exclude` in the `tsconfig.json` that ts-loader uses (see [`configFile`](#configfile)).
 - **`resolveModuleName` and `resolveTypeReferenceDirective`** - custom module resolution functions (used for things like Yarn Plug'n'Play). TypeScript's native API can take custom resolvers ([microsoft/TypeScript#64299](https://github.com/microsoft/TypeScript/pull/64299)), but ts-loader doesn't pass any to it yet. [#1715](https://github.com/TypeStrong/ts-loader/pull/1715) is an experiment in bringing `resolveModuleName` back on that API, with a new signature. It will only land if there is a real need for it; if you have one, please say so on that pull request.
 
 One v9 option is still accepted and has no effect:

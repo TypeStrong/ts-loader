@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const spawn = require('child_process').spawn;
 const getProgram = require('./getProgram');
-const { getSkipReason } = require('../testConfig');
+const { getSkipReason, NO_TEST_MATCHED_EXIT_CODE } = require('../testConfig');
 
 const program = getProgram.getProgram(path.resolve(__dirname, 'tsconfig.json'));
 const diagnostics = getProgram.getPreEmitDiagnostics(program);
@@ -95,15 +95,21 @@ async function runTests() {
       }
     }
   } else {
-    /** @type {string[]} */
-    const availableTests = fs
+    const matchingTests = fs
       .readdirSync(testDir)
       // First, so skip messages are only logged for the selected tests
       .filter(
         /**
          * @param {string} testName
          */ testName => (testCriteria ? !!testName.match(testCriteria) : true)
-      )
+      );
+    if (testCriteria && !matchingTests.some(isTestDirectory)) {
+      console.log(`No test matches --match-test ${testCriteria}`);
+      process.exit(NO_TEST_MATCHED_EXIT_CODE);
+    }
+
+    /** @type {string[]} */
+    const availableTests = matchingTests
       .filter(
         /**
          * @param {string} testName
@@ -196,8 +202,7 @@ function isRunnableTest(testName) {
   if (!fs.existsSync(testPath)) {
     return true;
   }
-  // testLib is the library the npmLink test links to, not a test
-  if (!fs.statSync(testPath).isDirectory() || testName === 'testLib') {
+  if (!isTestDirectory(testName)) {
     return false;
   }
   let skipReason;
@@ -213,6 +218,15 @@ function isRunnableTest(testName) {
     return false;
   }
   return true;
+}
+
+/** @param {string} testName */
+function isTestDirectory(testName) {
+  // testLib is the library the npmLink test links to, not a test
+  return (
+    testName !== 'testLib' &&
+    fs.statSync(path.join(__dirname, testName)).isDirectory()
+  );
 }
 
 /** @param {string} testNameOrPath */

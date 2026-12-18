@@ -14,7 +14,7 @@ class ListTypeScriptProjects {
             compilation.hooks.processAssets.tap(
                 { name: 'ListTypeScriptProjects', stage: webpack.Compilation.PROCESS_ASSETS_STAGE_SUMMARIZE },
                 () => {
-                    const { snapshot } = getTSInstanceFromCache(compiler, 'config-file').typeScriptApiInstance;
+                    const { snapshot } = getTSInstanceFromCache(compiler, 'config-file');
                     const projects = snapshot.getProjects()
                         .map(project => require('path').basename(project.configFileName || 'a project with no config file'))
                         .sort();

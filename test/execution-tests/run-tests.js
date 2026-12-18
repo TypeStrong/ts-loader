@@ -7,7 +7,7 @@ const { spawn } = require('child_process');
 const webpack = require('webpack');
 const { findSpecFiles } = require('./findSpecFiles');
 const { expectedErrorsFileName, hasExpectedErrors } = require('./expectedErrors');
-const { getSkipReason } = require('../testConfig');
+const { getSkipReason, NO_TEST_MATCHED_EXIT_CODE } = require('../testConfig');
 
 process.env.NODE_ENV = 'test';
 
@@ -33,6 +33,8 @@ const concurrency = interactive
 
 // A suite takes about a second; one still running after this long has hung
 const SUITE_TIMEOUT_MS = 5 * 60 * 1000;
+// How long a process that was asked to stop has to do so, before it is killed
+const KILL_AFTER_MS = 5 * 1000;
 // `pnpm install` takes a few seconds. It fetches from the registry, and has been
 // seen to stall there on a CI runner, so it is stopped early and tried again.
 const INSTALL_TIMEOUT_MS = 60 * 1000;
@@ -65,13 +67,17 @@ async function runTests() {
 
     // The same skips for a single test as for a full run, so --watch, --debug and
     // the VS Code launch config respect them too
-    const testNames = singleTestToRun
-        ? [getTestNameFromPath(singleTestToRun)].filter(isRunnableTest)
+    const matchingTestNames = singleTestToRun
+        ? [getTestNameFromPath(singleTestToRun)]
         : fs.readdirSync(testDir)
             .filter(isTestDirectory)
-            .filter((testName) => (testCriteria ? !!testName.match(testCriteria) : true))
-            // After --match-test, so only the selected tests' test.json can skip or fail them
-            .filter(isRunnableTest);
+            .filter((testName) => (testCriteria ? !!testName.match(testCriteria) : true));
+    if (testCriteria && !singleTestToRun && matchingTestNames.length === 0) {
+        console.log('No test matches --match-test ' + testCriteria);
+        process.exit(NO_TEST_MATCHED_EXIT_CODE);
+    }
+    // After --match-test, so only the selected tests' test.json can skip or fail them
+    const testNames = matchingTestNames.filter(isRunnableTest);
 
     /** @type {Suite[]} */
     const suites = [];
@@ -280,11 +286,16 @@ function runProcess(args, cwd, inheritStdio, timeoutMs = SUITE_TIMEOUT_MS) {
             child.stderr.on('data', (data) => (output += data));
         }
         let timedOut = false;
+        /** @type {NodeJS.Timeout | undefined} */
+        let killTimeout;
         const timeout = inheritStdio
             ? undefined
             : setTimeout(() => {
                 timedOut = true;
                 child.kill();
+                // run-specs.js handles SIGTERM in JavaScript, to tidy up, which a
+                // spec stuck in synchronous code never gets to run
+                killTimeout = setTimeout(() => child.kill('SIGKILL'), KILL_AFTER_MS);
             }, timeoutMs);
         let finished = false;
         /** @param {boolean} passed */
@@ -294,6 +305,7 @@ function runProcess(args, cwd, inheritStdio, timeoutMs = SUITE_TIMEOUT_MS) {
             }
             finished = true;
             clearTimeout(timeout);
+            clearTimeout(killTimeout);
             if (timedOut) {
                 output += `\nStopped, as it was still running after ${timeoutMs / 1000} seconds`;
             }

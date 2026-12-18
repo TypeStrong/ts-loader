@@ -1,0 +1,10 @@
+asset bundle.js 3.61 KiB [emitted] (name: main)
+modules by path ./common/*.ts 497 bytes
+  ./common/index.ts 210 bytes [built] [code generated]
+  ./common/mid.ts 161 bytes [built] [code generated]
+  ./common/util.ts 126 bytes [built] [code generated]
+modules by path ./*.ts 321 bytes
+  ./app.ts 201 bytes [built] [code generated]
+  ./extra.ts 120 bytes [built] [code generated]
+./lib/index.ts 278 bytes [built] [code generated]
+webpack compiled successfully

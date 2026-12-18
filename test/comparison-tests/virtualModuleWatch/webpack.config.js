@@ -18,7 +18,7 @@ class CloseTypeScriptApiBeforeThirdBuild {
         let builds = 0;
         compiler.hooks.watchRun.tap('CloseTypeScriptApiBeforeThirdBuild', () => {
             if (++builds === 3) {
-                getTSInstanceFromCache(compiler, 'virtual').typeScriptApiInstance.api.close();
+                getTSInstanceFromCache(compiler, 'virtual').api.close();
             }
         });
     }

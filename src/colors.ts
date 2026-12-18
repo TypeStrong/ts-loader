@@ -39,7 +39,6 @@ function buildColors(base: PicocolorsInstance): Colors {
   };
 }
 
-// Each variant is built once and shared.
 const colorsEnabled = buildColors(pc);
 let colorsDisabled: Colors | undefined;
 
