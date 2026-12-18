@@ -20,6 +20,7 @@ import {
   emitAsset,
   getModuleErrors,
   getOrCreate,
+  isWebpack5,
   makeError,
   parseResource,
   setModuleErrors,
@@ -91,6 +92,10 @@ export function reportPendingTypeScriptDiagnostics(
     removeCompilationTSLoaderErrors(compilation, instance);
   }
 
+  // What each module webpack didn't build held before - see
+  // storeModulesWithChangedErrors.
+  const errorsBefore = new Map<webpack.Module, string[]>();
+
   for (const [filePath, pending] of instance.pendingDiagnostics) {
     const declarationErrors =
       instance.pendingDeclarationFiles.get(filePath)?.errors ?? [];
@@ -111,8 +116,14 @@ export function reportPendingTypeScriptDiagnostics(
       continue;
     }
 
-    // Also with no errors to report: the module may hold ones since fixed.
     for (const module of associatedModules) {
+      if (!wasModuleBuilt(compilation, module) && !errorsBefore.has(module)) {
+        errorsBefore.set(
+          module,
+          getTSLoaderErrorKeys(module, instance.loaderOptions),
+        );
+      }
+      // Also with no errors to report: the module may hold ones since fixed.
       removeModuleTSLoaderErrors(module, instance.loaderOptions);
     }
 
@@ -130,6 +141,96 @@ export function reportPendingTypeScriptDiagnostics(
 
     compilation.errors.push(...errors);
   }
+
+  for (const [module, keys] of errorsBefore) {
+    const keysNow = getTSLoaderErrorKeys(module, instance.loaderOptions);
+    if (
+      keysNow.length !== keys.length ||
+      keysNow.some((key, index) => key !== keys[index])
+    ) {
+      noteChangedErrors(compilation, module);
+    }
+  }
+
+  updateConcatenatedModuleErrors(compilation, instance.loaderOptions);
+}
+
+/**
+ * A concatenated module has the errors its modules had when webpack made
+ * it, which is before ts-loader reports. webpack's stats count them
+ * (`[1 error]`), so they are made to follow.
+ */
+function updateConcatenatedModuleErrors(
+  compilation: webpack.Compilation,
+  loaderOptions: LoaderOptions,
+) {
+  if (!isWebpack5) {
+    return;
+  }
+  compilation.modules.forEach(module => {
+    const { modules } = module as Partial<ConcatenatedModule>;
+    if (modules === undefined) {
+      return;
+    }
+    removeModuleTSLoaderErrors(module, loaderOptions);
+    for (const concatenated of modules) {
+      for (const error of getModuleErrors(concatenated)) {
+        if (isTSLoaderModuleError(error, loaderOptions)) {
+          addErrorToModule(module, error);
+        }
+      }
+    }
+  });
+}
+
+/**
+ * The modules whose errors ts-loader changed in a compilation that didn't
+ * build them: the end-of-build check found other errors in a file than the
+ * ones webpack restored with its module.
+ */
+const modulesWithChangedErrors = new WeakMap<
+  webpack.Compilation,
+  Set<webpack.Module>
+>();
+
+function noteChangedErrors(
+  compilation: webpack.Compilation,
+  module: webpack.Module,
+) {
+  getOrCreate(modulesWithChangedErrors, compilation, () => new Set()).add(
+    module,
+  );
+}
+
+/**
+ * webpack writes a module to its persistent cache when it builds it, and a
+ * module it restored from there is only written again by chance (when the
+ * file it is stored in is rewritten). So a module whose errors changed
+ * without a build is stored here, as webpack stores one it built. Otherwise
+ * the next build that takes it from the cache reports what the cache has:
+ * errors since fixed, or none where there are some now.
+ *
+ * `Compilation/modules` is the name webpack keeps its modules under.
+ */
+export function storeModulesWithChangedErrors(
+  compilation: webpack.Compilation,
+  callback: (error?: Error | null) => void,
+) {
+  const modules = modulesWithChangedErrors.get(compilation);
+  if (modules === undefined) {
+    callback();
+    return;
+  }
+  modulesWithChangedErrors.delete(compilation);
+  const modulesCache = compilation.getCache('Compilation/modules');
+  Promise.all(
+    Array.from(modules, module =>
+      modulesCache.storePromise(module.identifier(), null, module),
+    ),
+  ).then(
+    () => callback(),
+    (error: Error) => callback(error),
+  );
 }
 
 /**
@@ -353,7 +454,7 @@ export function determineModulesByFile(
 ): ModulesByFile {
   const modulesByFile = new Map<FilePath, webpack.Module[]>();
 
-  compilation.modules.forEach(module => {
+  forEachModule(compilation, module => {
     const resource = (module as webpack.NormalModule).resource;
     if (!resource) {
       return;
@@ -370,6 +471,34 @@ export function determineModulesByFile(
   });
 
   return modulesByFile;
+}
+
+/**
+ * Every module of the build, by the time ts-loader reports. webpack 5 lists
+ * a concatenated module in place of its root (in production mode, an entry
+ * file with ES module imports); the modules joined to the root stay listed.
+ * The root is the module of its file still: the one webpack keeps in its
+ * persistent cache, errors and all.
+ *
+ * Not on webpack 4, which has no such cache.
+ */
+export function forEachModule(
+  compilation: webpack.Compilation,
+  callback: (module: webpack.Module) => void,
+) {
+  compilation.modules.forEach(module => {
+    callback(module);
+    const { rootModule } = module as Partial<ConcatenatedModule>;
+    if (isWebpack5 && rootModule) {
+      callback(rootModule);
+    }
+  });
+}
+
+interface ConcatenatedModule {
+  rootModule: webpack.Module;
+  /** The root among them. */
+  modules: webpack.Module[];
 }
 
 /**
@@ -441,6 +570,24 @@ function moduleHasTSLoaderErrors(
   return false;
 }
 
+/**
+ * What webpack's cache keeps of each of the module's ts-loader errors: two
+ * lists that are the same need no storing again. The position is not always
+ * in the message: an `errorFormatter` can leave it out.
+ */
+function getTSLoaderErrorKeys(
+  module: webpack.Module,
+  loaderOptions: LoaderOptions,
+): string[] {
+  const keys: string[] = [];
+  for (const error of getModuleErrors(module)) {
+    if (isTSLoaderModuleError(error, loaderOptions)) {
+      keys.push(JSON.stringify([error.message, error.loc]));
+    }
+  }
+  return keys;
+}
+
 /** Returns whether the module held any. */
 function removeModuleTSLoaderErrors(
   module: webpack.Module,
@@ -473,6 +620,11 @@ export function removeTSLoaderErrorsOfModules(
   }
   if (modulesWithErrors.size === 0) {
     return;
+  }
+  for (const module of modulesWithErrors) {
+    if (!wasModuleBuilt(compilation, module)) {
+      noteChangedErrors(compilation, module);
+    }
   }
   compilation.errors = compilation.errors.filter(
     error =>

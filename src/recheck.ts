@@ -13,6 +13,7 @@ import {
 } from './fileLayers';
 import {
   buildTypeScriptErrors,
+  forEachModule,
   getErrorModule,
   getPendingModuleKey,
   hasModuleErrorNaming,
@@ -738,8 +739,7 @@ export function forgetRemovedBlocks(
     `${instance.resolvedFilePathCache(resourcePath)}?${blockName}`;
   const requestedBlocks = new Set<string>();
   const builtFiles = new Set<FilePath>();
-  // A module that has been concatenated into another is still listed here.
-  compilation.modules.forEach(module => {
+  forEachModule(compilation, module => {
     const { resource } = module as webpack.NormalModule;
     if (resource === undefined) {
       return;

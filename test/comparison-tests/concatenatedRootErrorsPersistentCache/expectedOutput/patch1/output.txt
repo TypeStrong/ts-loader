@@ -1,0 +1,5 @@
+asset bundle.js 434 bytes [compared for emit] (name: main)
+orphan modules 48 bytes [orphan] 2 modules
+cached modules 30 bytes [cached] 1 module
+./app.ts + 1 modules 101 bytes [built] [code generated]
+webpack compiled successfully

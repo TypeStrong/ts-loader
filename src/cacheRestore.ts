@@ -3,7 +3,7 @@ import type * as webpack from 'webpack';
 import type { ParsedCommandLine, Program } from 'typescript/sync';
 
 import { hasFileLayer } from './fileLayers';
-import { isModuleOfInstance } from './diagnostics';
+import { forEachModule, isModuleOfInstance } from './diagnostics';
 import type { CachedFileLayer, TypeScriptInstance, TSInstance } from './types';
 import { parseResource, wasModuleBuilt } from './loaderUtils';
 import { isLinkedLibraryFile } from './moduleDependencies';
@@ -45,7 +45,7 @@ export function restoreCachedFileLayers(
     return false;
   }
   const restoredFiles: ModuleFile[] = [];
-  compilation.modules.forEach(module => {
+  forEachModule(compilation, module => {
     const { resource, buildInfo } = module as webpack.NormalModule;
     const cachedFileLayer: CachedFileLayer | undefined =
       buildInfo?.tsLoaderFileLayer;
@@ -178,7 +178,7 @@ export function restoreOrphanRoots(
   const orphanProjectProgram = getOrphanProgram(instance, snapshot);
   let primaryConfig: ParsedCommandLine | undefined;
   let restored = false;
-  compilation.modules.forEach(module => {
+  forEachModule(compilation, module => {
     const { buildInfo } = module as webpack.NormalModule;
     const resourcePath = getModuleResourcePath(module);
     if (

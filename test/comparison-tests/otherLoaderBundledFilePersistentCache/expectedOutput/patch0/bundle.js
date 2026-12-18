@@ -77,11 +77,14 @@ const count = 'not a number';
 var __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
 (() => {
+var exports = {};
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/
 
-console.log('no import of util.js');
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const util_1 = __webpack_require__(/*! ./util */ "./util.js");
+console.log(util_1.count.toFixed(1));
 
 })();
 

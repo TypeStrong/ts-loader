@@ -1,0 +1,9 @@
+asset bundle.js 3.03 KiB [emitted] (name: main)
+cached modules 1.09 KiB [cached] 3 modules
+./other.js 30 bytes [built] [code generated]
+
+ERROR in ./app.ts 5:13-14
+TS2322: Type 'string' is not assignable to type 'number'.
+ts-loader-default_41b328e3008c8861
+
+webpack compiled with 1 error
