@@ -6,8 +6,7 @@ on:
     inputs:
       base:
         description: The branch, tag or commit to compare against
-        # This file's own branch: `main` has the same file with `main` here.
-        default: next
+        default: main
 
 # Without this, two runs racing on the same PR can both find no existing
 # marker comment and each create their own duplicate (post-benchmark-comment.js
