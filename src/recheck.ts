@@ -984,12 +984,18 @@ function recordDeclarationFiles(
   fileNames.forEach((fileName, index) => {
     const filePath = instance.resolvedFilePathCache(fileName);
     const { outputFiles, diagnostics } = declarationEmits[index];
+    const previousFiles =
+      instance.pendingDeclarationFiles.get(filePath)?.files ?? [];
     instance.pendingDeclarationFiles.set(filePath, {
       files: [...outputFiles].map(
-        ([declarationFileName, declarationOutputFile]) => ({
-          fileName: declarationFileName,
-          text: declarationOutputFile.text,
-        }),
+        ([declarationFileName, { text }]) =>
+          // With its asset: a file emitted again with the same text, as a
+          // dependant of a changed file often is, isn't written again.
+          previousFiles.find(
+            previous =>
+              previous.fileName === declarationFileName &&
+              previous.text === text,
+          ) ?? { fileName: declarationFileName, text },
       ),
       errors: buildCheckedFileDiagnostics(
         instance,
