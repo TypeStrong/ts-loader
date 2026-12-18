@@ -128,20 +128,32 @@ interface Webpack4Asset {
   size(): number;
 }
 
+export type Asset = webpack.sources.Source | Webpack4Asset;
+
+export function createAsset(text: string): Asset {
+  return isWebpack5
+    ? new webpack.sources.RawSource(text)
+    : {
+        source: () => text,
+        size: () => Buffer.byteLength(text, 'utf8'),
+      };
+}
+
+/**
+ * webpack only skips writing a file when it is given the asset it wrote there
+ * before. Given a new one, it writes the file again without comparing the two.
+ */
 export function emitAsset(
   compilation: webpack.Compilation,
   assetPath: string,
-  text: string,
+  asset: Asset,
 ) {
   if (isWebpack5) {
-    compilation.emitAsset(assetPath, new webpack.sources.RawSource(text));
+    compilation.emitAsset(assetPath, asset as webpack.sources.Source);
   } else {
-    (
-      compilation as unknown as { assets: Record<string, Webpack4Asset> }
-    ).assets[assetPath] = {
-      source: () => text,
-      size: () => Buffer.byteLength(text, 'utf8'),
-    };
+    (compilation as unknown as { assets: Record<string, Asset> }).assets[
+      assetPath
+    ] = asset;
   }
 }
 

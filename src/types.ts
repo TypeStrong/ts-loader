@@ -1,4 +1,5 @@
 import type { Colors } from './colors';
+import type { Asset } from './loaderUtils';
 import type {
   all,
   API,
@@ -353,6 +354,8 @@ export interface PendingTypeScriptDiagnostics {
 interface PendingDeclarationFile {
   fileName: string;
   text: string;
+  /** What webpack was given for it, kept so an unchanged file isn't written again. */
+  asset?: Asset;
 }
 
 interface PendingDeclarationEmit {

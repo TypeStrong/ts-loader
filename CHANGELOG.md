@@ -25,13 +25,15 @@ Install it with `npm install --save-dev ts-loader typescript`.
 - With `allowTsInNodeModules`, every `.ts` file in `node_modules` that webpack sends to ts-loader is compiled. In v9 the file also had to be in the `files` or `include` of `tsconfig.json`.
 - With `logLevel: 'info'`, ts-loader's info messages are written to stderr, which is what the default of `logInfoToStdOut` has always documented. v9 wrote them to stdout whatever that option said. Set `logInfoToStdOut: true` to get them on stdout.
 - Content mappers, new in TypeScript 7.1, are not supported yet. With the type check on, a `tsconfig.json` that registers them fails the build with `TS18068` when the project has a file that one of them handles. See [Content mappers](README.md#content-mappers) for what to do.
-- Builds that type check are faster. In a run of this repository's benchmark on Linux, macOS and Windows, with a generated project of 300 files, a cold build took 35% to 54% less time than ts-loader 9 with TypeScript 6, and a rebuild after a change to a widely imported file 44% to 51% less. One case was slower: with `declaration` on, a rebuild after a change to a file that few others import took 10% to 24% longer on Linux and macOS, and about two and a half times as long on Windows.
+- Builds that type check are faster. In a run of this repository's benchmark on Linux, macOS and Windows, with a generated project of 300 files, a cold build took 31% to 45% less time than ts-loader 9 with TypeScript 6, and a rebuild after a change to a widely imported file 42% to 53% less. One case was not faster: with `declaration` on, a rebuild after a change to a file that few others import took about the same time on Linux, 8% longer on macOS and 19% longer on Windows.
 
 ### Since the prereleases
 
 - [Move to TypeScript 7.1.2, its stable release](https://github.com/TypeStrong/ts-loader/pull/1805) - thanks @johnnyreilly
+- [Don't write every declaration file again on every rebuild](https://github.com/TypeStrong/ts-loader/pull/1809) - thanks @johnnyreilly
 
-- The loader's own code is as it was in 10.0.0-rc.2. ts-loader is now built and tested against TypeScript 7.1.2, in place of the release candidate.
+- ts-loader is now built and tested against TypeScript 7.1.2, in place of the release candidate.
+- With `declaration` on, a rebuild only writes the declaration files whose text has changed. The prereleases wrote every declaration file of the project again on every rebuild, which gave each a new modification time and made a rebuild after a small change slow, most of all on Windows. This is the one change to the loader's own code since 10.0.0-rc.2.
 - The `typescript` peer dependency range is `>=7.1.2 || >=7.2.0-0` (was `>=7.1.1-rc || >=7.2.0-0`), so the 7.1 release candidate is no longer supported; move to TypeScript 7.1.2.
 - The `next` and `rc` tags are no longer needed to install ts-loader and TypeScript.
 - The prereleases, 10.0.0-beta.0 to 10.0.0-rc.2, each had a section here, most of it fixes to the prereleases themselves. They are in [the changelog as it was at 10.0.0-rc.2](https://github.com/TypeStrong/ts-loader/blob/v10.0.0-rc.2/CHANGELOG.md).

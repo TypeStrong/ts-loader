@@ -16,6 +16,7 @@ import type {
 } from './types';
 import {
   addErrorToModule,
+  createAsset,
   emitAsset,
   getModuleErrors,
   getOrCreate,
@@ -188,10 +189,13 @@ export function emitPendingDeclarationFiles(
   compilation: webpack.Compilation,
 ) {
   for (const { files } of instance.pendingDeclarationFiles.values()) {
-    for (const { fileName, text } of files) {
-      const assetPath = toAssetPath(compilation.compiler.outputPath, fileName);
-
-      emitAsset(compilation, assetPath, text);
+    for (const file of files) {
+      file.asset ??= createAsset(file.text);
+      emitAsset(
+        compilation,
+        toAssetPath(compilation.compiler.outputPath, file.fileName),
+        file.asset,
+      );
     }
   }
 }
