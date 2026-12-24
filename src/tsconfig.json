@@ -1,11 +1,17 @@
 {
   "compilerOptions": {
-    "lib": ["es2022"],
-    "types": ["node"],
+    "lib": [
+      "es2022"
+    ],
+    "types": [
+      "node"
+    ],
     "target": "es2022",
+    "exactOptionalPropertyTypes": false,
     "noImplicitReturns": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
+    "noUncheckedIndexedAccess": false,
     "strict": true,
     "module": "node20",
     "declaration": true,
