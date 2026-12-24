@@ -1,11 +1,7 @@
 {
   "compilerOptions": {
-    "lib": [
-      "es2022"
-    ],
-    "types": [
-      "node"
-    ],
+    "lib": ["es2022"],
+    "types": ["node"],
     "target": "es2022",
     "exactOptionalPropertyTypes": false,
     "noImplicitReturns": true,
