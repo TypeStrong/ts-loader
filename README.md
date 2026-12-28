@@ -248,6 +248,11 @@ module.exports = {
 
 Skips type checking, which makes compilation much faster. You lose type errors, so consider pairing it with fork-ts-checker-webpack-plugin (see [Faster builds](#faster-builds)). When you add fork-ts-checker-webpack-plugin to your webpack config, `transpileOnly` defaults to `true`.
 
+Each file is compiled on its own, without knowledge of the other files, so the value of a `const enum` that is declared in another file can't be inlined:
+
+- A `const enum` in a `.ts` file still works: it is compiled to an ordinary enum, and the file that uses it reads the value from that module when the code runs.
+- A `const enum` that only exists as a declaration (in a `.d.ts` file, or with `declare`) doesn't work: nothing is emitted for it, the reference to it is left as it is, and the code fails when it runs with an error such as `MyModule is not defined`. Change it to an ordinary `enum` in a `.ts` file, or leave `transpileOnly` off for that project. The [`isolatedModules`](https://www.typescriptlang.org/tsconfig/#isolatedModules) compiler option makes TypeScript report such a use as an error (in your editor, or with fork-ts-checker-webpack-plugin).
+
 With webpack 4, this option causes "export not found" warnings when you re-export a type:
 
 ```
