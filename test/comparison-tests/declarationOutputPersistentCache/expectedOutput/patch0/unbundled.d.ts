@@ -1,1 +1,1 @@
-export declare const unbundled = "unbundled";
+export declare const unbundled = "one";

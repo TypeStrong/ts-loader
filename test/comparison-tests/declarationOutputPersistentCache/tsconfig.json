@@ -3,5 +3,5 @@
 		"module": "commonjs",
 		"declaration": true
 	},
-	"files": ["app.ts", "unbundled.ts"]
+	"files": ["a.ts", "b.ts", "unbundled.ts"]
 }

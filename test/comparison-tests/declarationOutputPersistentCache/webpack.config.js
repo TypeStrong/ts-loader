@@ -1,16 +1,20 @@
 var path = require('path');
 
 // With `declaration`, the .d.ts files are assets of every build, also of one
-// that compiles nothing. unbundled.ts is a project file that no module is of.
+// that compiles nothing. unbundled.ts is a project file that no module is of,
+// and its declarations follow b.ts. They are kept with the module of a.ts.
 // - patch0: nothing ts-loader compiles changes, so a new compiler takes every
 //   module from webpack's persistent cache and ts-loader doesn't run. The
 //   .d.ts files come from the cache with the modules.
-// - patch1: dep.ts changes, and with it the declarations of app.ts, whose
-//   module is taken from the cache with the app.d.ts of before.
-// - patch2: nothing changes again, and the app.d.ts of patch1 is restored.
+// - patch1: b.ts changes and is built. The module of a.ts is taken from the
+//   cache with the unbundled.d.ts of before, which is replaced.
+// - patch2: nothing changes again, and the unbundled.d.ts of patch1 is
+//   restored.
+// - patch3: only unbundled.ts changes. No module is of it, so a.ts is built
+//   again for it, or its .d.ts file would be the one of patch1.
 module.exports = {
     mode: 'development',
-    entry: './app.ts',
+    entry: ['./a.ts', './b.ts'],
     output: {
         filename: 'bundle.js'
     },

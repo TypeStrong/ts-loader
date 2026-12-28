@@ -987,6 +987,7 @@ function recordDeclarationFiles(
     const previousFiles =
       instance.pendingDeclarationFiles.get(filePath)?.files ?? [];
     instance.pendingDeclarationFiles.set(filePath, {
+      fileName,
       files: [...outputFiles].map(
         ([declarationFileName, { text }]) =>
           // With its asset: a file emitted again with the same text, as a

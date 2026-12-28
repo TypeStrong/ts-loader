@@ -1,1 +1,3 @@
-export const unbundled = 'unbundled';
+import { b } from './b';
+
+export const unbundled = b;

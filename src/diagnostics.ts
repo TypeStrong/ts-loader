@@ -94,7 +94,7 @@ export function reportPendingTypeScriptDiagnostics(
   }
 
   // What each module webpack didn't build held before - see
-  // storeModulesWithChangedErrors.
+  // storeChangedModules.
   const errorsBefore = new Map<webpack.Module, string[]>();
 
   for (const [filePath, pending] of instance.pendingDiagnostics) {
@@ -201,32 +201,95 @@ function noteChangedModule(
 /**
  * webpack writes a module to its persistent cache when it builds it, and a
  * module it restored from there is only written again by chance (when the
- * file it is stored in is rewritten). So a module whose errors changed
- * without a build is stored here, as webpack stores one it built. Otherwise
- * the next build that takes it from the cache reports what the cache has:
- * errors since fixed, or none where there are some now.
+ * file it is stored in is rewritten). So a module whose errors or declaration
+ * files changed without a build is stored here, as webpack stores one it
+ * built. Otherwise the next build that takes it from the cache has what the
+ * cache has: errors since fixed, or none where there are some now, and the
+ * declaration files of before.
  *
  * `Compilation/modules` is the name webpack keeps its modules under.
  */
-export function storeModulesWithChangedErrors(
+export function storeChangedModules(
   compilation: webpack.Compilation,
   callback: (error?: Error | null) => void,
 ) {
-  const modules = modulesToStore.get(compilation);
-  if (modules === undefined) {
-    callback();
-    return;
+  const watched = filesToWatch.get(compilation);
+  filesToWatch.delete(compilation);
+  (watched === undefined
+    ? Promise.resolve()
+    : watchFiles(compilation, watched.module, watched.fileNames)
+  )
+    .then(() => {
+      const modules = modulesToStore.get(compilation);
+      modulesToStore.delete(compilation);
+      const modulesCache = compilation.getCache('Compilation/modules');
+      return Promise.all(
+        Array.from(modules ?? [], module =>
+          modulesCache.storePromise(module.identifier(), null, module),
+        ),
+      );
+    })
+    .then(
+      () => callback(),
+      (error: Error) => callback(error),
+    );
+}
+
+interface FilesToWatch {
+  module: webpack.Module;
+  fileNames: string[];
+}
+
+/** See `watchFiles`. */
+const filesToWatch = new WeakMap<webpack.Compilation, FilesToWatch>();
+
+/**
+ * Has webpack build a module again when one of these files changes or goes,
+ * as it does for the files the module's loaders named. They are added to the
+ * snapshot webpack took of those when it built the module, which is what it
+ * checks before it takes the module from its cache.
+ *
+ * For the module that holds the declaration files of the project files that
+ * no module is of: with no module built, no loader runs, and nothing would
+ * emit them anew. A file added to the project is not seen this way.
+ */
+function watchFiles(
+  compilation: webpack.Compilation,
+  module: webpack.Module,
+  fileNames: string[],
+): Promise<void> {
+  const buildInfo = module.buildInfo!;
+  const snapshotOptions = compilation.options.snapshot.module;
+  const snapshotBefore = buildInfo.snapshot;
+  // Neither is there for a module webpack doesn't cache.
+  if (!snapshotBefore || !snapshotOptions) {
+    return Promise.resolve();
   }
-  modulesToStore.delete(compilation);
-  const modulesCache = compilation.getCache('Compilation/modules');
-  Promise.all(
-    Array.from(modules, module =>
-      modulesCache.storePromise(module.identifier(), null, module),
-    ),
-  ).then(
-    () => callback(),
-    (error: Error) => callback(error),
-  );
+  const { fileSystemInfo } = compilation;
+  return new Promise((resolve, reject) => {
+    fileSystemInfo.createSnapshot(
+      compilation.compiler.fsStartTime ?? Date.now(),
+      fileNames,
+      null,
+      null,
+      snapshotOptions,
+      (error, snapshot) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        if (snapshot) {
+          buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
+            snapshotBefore,
+            snapshot,
+          );
+          buildInfo.tsLoaderWatchedFiles = fileNames;
+          noteChangedModule(compilation, module);
+        }
+        resolve();
+      },
+    );
+  });
 }
 
 /**
@@ -313,17 +376,21 @@ export function emitPendingDeclarationFiles(
   >();
   const unhostedFiles = new Map<string, PendingDeclarationFile>();
 
-  for (const [filePath, { files }] of instance.pendingDeclarationFiles) {
+  const unbundledFileNames: string[] = [];
+  for (const [filePath, emit] of instance.pendingDeclarationFiles) {
+    const { files } = emit;
     const pending = instance.pendingDiagnostics.get(filePath);
-    const host =
-      modulesByFile
-        ?.get(
-          pending === undefined
-            ? filePath
-            : getPendingModuleKey(instance, pending),
-        )
-        ?.find(module => isModuleOfInstance(module, instance.loaderOptions)) ??
-      fallbackHost;
+    const ownHost = modulesByFile
+      ?.get(
+        pending === undefined
+          ? filePath
+          : getPendingModuleKey(instance, pending),
+      )
+      ?.find(module => isModuleOfInstance(module, instance.loaderOptions));
+    const host = ownHost ?? fallbackHost;
+    if (ownHost === undefined && files.length > 0) {
+      unbundledFileNames.push(emit.fileName);
+    }
     const hostFiles =
       host === undefined
         ? unhostedFiles
@@ -384,6 +451,21 @@ export function emitPendingDeclarationFiles(
     noteChangedModule(compilation, host);
   }
 
+  if (fallbackHost !== undefined && unbundledFileNames.length > 0) {
+    const watchedBefore: readonly string[] =
+      fallbackHost.buildInfo!.tsLoaderWatchedFiles ?? [];
+    unbundledFileNames.sort();
+    if (
+      watchedBefore.length !== unbundledFileNames.length ||
+      unbundledFileNames.some((name, index) => name !== watchedBefore[index])
+    ) {
+      filesToWatch.set(compilation, {
+        module: fallbackHost,
+        fileNames: unbundledFileNames,
+      });
+    }
+  }
+
   // webpack emitted what the modules held before this build's check.
   const emittedFiles = new Map(unhostedFiles);
   for (const hostFiles of filesByHost.values()) {
@@ -398,7 +480,12 @@ export function emitPendingDeclarationFiles(
   }
   for (const [assetPath, file] of emittedFiles) {
     file.asset ??= createAsset(file.text);
-    emitAsset(compilation, assetPath, file.asset);
+    emitAsset(
+      compilation,
+      assetPath,
+      file.asset,
+      assetPathsBefore.has(assetPath),
+    );
   }
 }
 

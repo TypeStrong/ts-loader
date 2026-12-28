@@ -359,6 +359,8 @@ export interface PendingDeclarationFile {
 }
 
 interface PendingDeclarationEmit {
+  /** The source file, by the name TypeScript knows it under. */
+  fileName: string;
   files: PendingDeclarationFile[];
   /**
    * What emitting them reported, such as an exported type that can't be written
