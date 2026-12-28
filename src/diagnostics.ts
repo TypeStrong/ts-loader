@@ -215,24 +215,20 @@ export function storeChangedModules(
 ) {
   const watched = filesToWatch.get(compilation);
   filesToWatch.delete(compilation);
-  (watched === undefined
-    ? Promise.resolve()
-    : watchFiles(compilation, watched.module, watched.fileNames)
-  )
-    .then(() => {
-      const modules = modulesToStore.get(compilation);
-      modulesToStore.delete(compilation);
-      const modulesCache = compilation.getCache('Compilation/modules');
-      return Promise.all(
-        Array.from(modules ?? [], module =>
-          modulesCache.storePromise(module.identifier(), null, module),
-        ),
-      );
-    })
-    .then(
-      () => callback(),
-      (error: Error) => callback(error),
+  const store = async () => {
+    if (watched !== undefined) {
+      await watchFiles(compilation, watched.module, watched.fileNames);
+    }
+    const modules = modulesToStore.get(compilation) ?? [];
+    modulesToStore.delete(compilation);
+    const modulesCache = compilation.getCache('Compilation/modules');
+    await Promise.all(
+      Array.from(modules, module =>
+        modulesCache.storePromise(module.identifier(), null, module),
+      ),
     );
+  };
+  store().then(() => callback(), callback);
 }
 
 interface FilesToWatch {
@@ -358,27 +354,17 @@ export function emitPendingDeclarationFiles(
   const hosts = isWebpack5 ? getInstanceModules(instance, compilation) : [];
   // The files of no module (a project file that webpack doesn't bundle) go
   // with the first of them.
-  const fallbackHost = hosts.reduce<webpack.Module | undefined>(
-    (first, module) =>
-      first === undefined || module.identifier() < first.identifier()
-        ? module
-        : first,
-    undefined,
-  );
+  const fallbackHost = hosts[0];
   // Not asked for with nothing to place, as in every transpileOnly build.
   const modulesByFile =
     hosts.length === 0 || instance.pendingDeclarationFiles.size === 0
       ? undefined
       : getModulesByFile();
-  const filesByHost = new Map<
-    webpack.Module,
-    Map<string, PendingDeclarationFile>
-  >();
-  const unhostedFiles = new Map<string, PendingDeclarationFile>();
+  const emittedFiles = new Map<string, PendingDeclarationFile>();
+  const pathsByHost = new Map<webpack.Module, string[]>();
+  const watchedFileNames: string[] = [];
 
-  const unbundledFileNames: string[] = [];
   for (const [filePath, emit] of instance.pendingDeclarationFiles) {
-    const { files } = emit;
     const pending = instance.pendingDiagnostics.get(filePath);
     const ownHost = modulesByFile
       ?.get(
@@ -388,16 +374,15 @@ export function emitPendingDeclarationFiles(
       )
       ?.find(module => isModuleOfInstance(module, instance.loaderOptions));
     const host = ownHost ?? fallbackHost;
-    if (ownHost === undefined && files.length > 0) {
-      // TypeScript's name has forward slashes; webpack wants the native path.
-      unbundledFileNames.push(path.normalize(emit.fileName));
+    if (ownHost === undefined && emit.files.length > 0) {
+      watchedFileNames.push(emit.fileName);
     }
-    const hostFiles =
-      host === undefined
-        ? unhostedFiles
-        : getOrCreate(filesByHost, host, () => new Map());
-    for (const file of files) {
-      hostFiles.set(toAssetPath(outputPath, file.fileName), file);
+    for (const file of emit.files) {
+      const assetPath = toAssetPath(outputPath, file.fileName);
+      emittedFiles.set(assetPath, file);
+      if (host !== undefined) {
+        getOrCreate(pathsByHost, host, () => []).push(assetPath);
+      }
     }
   }
 
@@ -405,15 +390,17 @@ export function emitPendingDeclarationFiles(
   const concatenatedModules = getConcatenatedModules(compilation);
   for (const host of hosts) {
     const buildInfo = host.buildInfo!;
-    const hostFiles = filesByHost.get(host);
-    const keysBefore = new Set<string>(buildInfo.tsLoaderDeclarationAssets);
-    let changed = keysBefore.size !== (hostFiles?.size ?? 0);
-    for (const [assetPath, file] of hostFiles ?? []) {
-      const key = toModuleAssetKey(assetPath);
-      const assetBefore: webpack.sources.Source | undefined = keysBefore.has(
-        key,
-      )
-        ? buildInfo.assets?.[key]
+    const assets: Record<string, webpack.sources.Source> = (buildInfo.assets ??=
+      Object.create(null));
+    const hostPaths = pathsByHost.get(host) ?? [];
+    const keysBefore: readonly string[] =
+      buildInfo.tsLoaderDeclarationAssets ?? [];
+    const keys = hostPaths.map(toModuleAssetKey);
+    let changed = keys.length !== keysBefore.length;
+    hostPaths.forEach((assetPath, index) => {
+      const file = emittedFiles.get(assetPath)!;
+      const assetBefore = keysBefore.includes(keys[index])
+        ? assets[keys[index]]
         : undefined;
       // The one a new process restored with the module, if it is the same.
       file.asset ??=
@@ -421,63 +408,45 @@ export function emitPendingDeclarationFiles(
           ? assetBefore
           : createAsset(file.text);
       changed ||= assetBefore !== file.asset;
-    }
-    for (const key of keysBefore) {
-      assetPathsBefore.add(compilation.getPath(key, {}));
-    }
+    });
     // As webpack lists an asset it emits for a module, so that the stats of
     // a build don't depend on what came from the cache.
     for (const chunk of compilation.chunkGraph.getModuleChunksIterable(
       concatenatedModules.get(host) ?? host,
     )) {
-      for (const assetPath of hostFiles?.keys() ?? []) {
-        chunk.auxiliaryFiles.add(assetPath);
+      hostPaths.forEach(assetPath => chunk.auxiliaryFiles.add(assetPath));
+    }
+    for (const key of keysBefore) {
+      assetPathsBefore.add(compilation.getPath(key, {}));
+      if (changed) {
+        delete assets[key];
       }
     }
-    if (!changed) {
-      continue;
+    if (changed) {
+      hostPaths.forEach((assetPath, index) => {
+        assets[keys[index]] = emittedFiles.get(assetPath)!
+          .asset as webpack.sources.Source;
+      });
+      buildInfo.tsLoaderDeclarationAssets =
+        keys.length === 0 ? undefined : keys;
+      noteChangedModule(compilation, host);
     }
-    const assets: Record<string, webpack.sources.Source> = (buildInfo.assets ??=
-      Object.create(null));
-    for (const key of keysBefore) {
-      delete assets[key];
-    }
-    const keys: string[] = [];
-    for (const [assetPath, file] of hostFiles ?? []) {
-      const key = toModuleAssetKey(assetPath);
-      assets[key] = file.asset as webpack.sources.Source;
-      keys.push(key);
-    }
-    buildInfo.tsLoaderDeclarationAssets = keys.length === 0 ? undefined : keys;
-    noteChangedModule(compilation, host);
   }
 
-  if (fallbackHost !== undefined && unbundledFileNames.length > 0) {
-    const watchedBefore: readonly string[] =
-      fallbackHost.buildInfo!.tsLoaderWatchedFiles ?? [];
-    // What an unbundled file imports that no module is of either.
-    for (const fileName of instance.declarationInputFileNames ?? []) {
-      unbundledFileNames.push(path.normalize(fileName));
-    }
-    unbundledFileNames.sort();
-    if (
-      watchedBefore.length !== unbundledFileNames.length ||
-      unbundledFileNames.some((name, index) => name !== watchedBefore[index])
-    ) {
-      filesToWatch.set(compilation, {
-        module: fallbackHost,
-        fileNames: unbundledFileNames,
-      });
+  if (watchedFileNames.length > 0 && fallbackHost !== undefined) {
+    // And what those files import that has no declarations of its own.
+    // TypeScript's names have forward slashes; webpack wants native paths.
+    const fileNames = watchedFileNames
+      .concat(instance.declarationInputFileNames ?? [])
+      .map(fileName => path.normalize(fileName))
+      .sort();
+    const watchedBefore = fallbackHost.buildInfo!.tsLoaderWatchedFiles;
+    if (fileNames.join('\n') !== watchedBefore?.join('\n')) {
+      filesToWatch.set(compilation, { module: fallbackHost, fileNames });
     }
   }
 
   // webpack emitted what the modules held before this build's check.
-  const emittedFiles = new Map(unhostedFiles);
-  for (const hostFiles of filesByHost.values()) {
-    for (const [assetPath, file] of hostFiles) {
-      emittedFiles.set(assetPath, file);
-    }
-  }
   for (const assetPath of assetPathsBefore) {
     if (!emittedFiles.has(assetPath) && compilation.getAsset(assetPath)) {
       compilation.deleteAsset(assetPath);
@@ -494,6 +463,7 @@ export function emitPendingDeclarationFiles(
   }
 }
 
+/** Sorted, so that the first is the same one in every build. */
 function getInstanceModules(
   instance: TSInstance,
   compilation: webpack.Compilation,
@@ -504,7 +474,9 @@ function getInstanceModules(
       modules.add(module);
     }
   });
-  return Array.from(modules);
+  return Array.from(modules).sort((a, b) =>
+    a.identifier() < b.identifier() ? -1 : 1,
+  );
 }
 
 /** A concatenated module has the assets, and the chunks, of its modules. */

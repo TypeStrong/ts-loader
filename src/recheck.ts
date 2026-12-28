@@ -643,11 +643,8 @@ function recordStaleDeclarationFiles(
   const declarationFilePathRegex = compilerOptions.allowJs
     ? constants.dtsTsTsxJsJsxRegex
     : constants.dtsTsTsxRegex;
-  // Not the .d.ts files, which every module depends on.
   instance.declarationInputFileNames = programs.projectFileNames.filter(
-    fileName =>
-      !declarationFilePathRegex.test(fileName) &&
-      !constants.dtsDtsxOrDtsDtsxMapRegex.test(fileName),
+    fileName => !declarationFilePathRegex.test(fileName),
   );
   const changedFilePaths = toFilePaths(instance, changedFileNames);
   const staleFileNames = new Map<Program, string[]>([
