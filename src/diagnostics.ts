@@ -389,7 +389,8 @@ export function emitPendingDeclarationFiles(
       ?.find(module => isModuleOfInstance(module, instance.loaderOptions));
     const host = ownHost ?? fallbackHost;
     if (ownHost === undefined && files.length > 0) {
-      unbundledFileNames.push(emit.fileName);
+      // TypeScript's name has forward slashes; webpack wants the native path.
+      unbundledFileNames.push(path.normalize(emit.fileName));
     }
     const hostFiles =
       host === undefined
