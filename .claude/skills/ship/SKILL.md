@@ -60,6 +60,16 @@ Each round:
    before asking for a review. A red build is not reviewed. For a failure on
    Windows only, AGENTS.md says where to look first and how to re-run the
    comparison tests there without a full CI run.
+
+   Don't wait on jobs that have no runner yet. If no job has failed, the
+   jobs that are left are all `queued` (none is running), and lint, format,
+   knip and the comparison and execution tests have each passed on at least
+   one operating system, start the review once 15 minutes have gone by with
+   no job finishing. The macOS runners are the usual cause. Say in the final
+   report which jobs the round didn't wait for. This starts the review
+   early and nothing else: if one of those jobs fails later, fix it as any
+   red build, and **Ready** still needs every job green on the approved
+   commit.
 2. Use the `pr-reviewer` subagent, a new one each round. Give it only:
    the PR number, the task exactly as written above, and the round number.
    Do not give it your reasoning, your plan, or your view of the diff: its
