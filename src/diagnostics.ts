@@ -302,7 +302,11 @@ export function emitPendingDeclarationFiles(
         : first,
     undefined,
   );
-  const modulesByFile = hosts.length === 0 ? undefined : getModulesByFile();
+  // Not asked for with nothing to place, as in every transpileOnly build.
+  const modulesByFile =
+    hosts.length === 0 || instance.pendingDeclarationFiles.size === 0
+      ? undefined
+      : getModulesByFile();
   const filesByHost = new Map<
     webpack.Module,
     Map<string, PendingDeclarationFile>
