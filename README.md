@@ -253,6 +253,15 @@ Each file is compiled on its own, without knowledge of the other files, so the v
 - A `const enum` in a `.ts` file still works: it is compiled to an ordinary enum, and the file that uses it reads the value from that module when the code runs.
 - A `const enum` that only exists as a declaration (in a `.d.ts` file, or with `declare`) doesn't work: nothing is emitted for it, the reference to it is left as it is, and the code fails when it runs with an error such as `MyModule is not defined`. Change it to an ordinary `enum` in a `.ts` file, or leave `transpileOnly` off for that project. The [`isolatedModules`](https://www.typescriptlang.org/tsconfig/#isolatedModules) compiler option makes TypeScript report such a use as an error (in your editor, or with fork-ts-checker-webpack-plugin).
 
+For the same reason, an import that is only used as a type has to be recognisable as one from the file alone. This matters with [`emitDecoratorMetadata`](https://www.typescriptlang.org/tsconfig/#emitDecoratorMetadata): when a decorated class has a constructor parameter (or a decorated property or method) whose type is an imported interface, TypeScript emits a reference to that import at runtime, and webpack warns that it doesn't exist:
+
+```
+WARNING in ./src/index.ts
+export 'IFoo' (imported as 'IFoo') was not found in './foo' (possible exports: Foo)
+```
+
+Import the interface with `import type { IFoo } from './foo'` and the warning goes. With `isolatedModules` on as well, TypeScript reports each such import as error `TS1272`.
+
 With webpack 4, this option causes "export not found" warnings when you re-export a type:
 
 ```
