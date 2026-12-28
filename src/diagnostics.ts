@@ -215,7 +215,7 @@ export function storeChangedModules(
 ) {
   const watched = filesToWatch.get(compilation);
   filesToWatch.delete(compilation);
-  const store = async () => {
+  async function store() {
     if (watched !== undefined) {
       await watchFiles(compilation, watched.module, watched.fileNames);
     }
@@ -227,7 +227,7 @@ export function storeChangedModules(
         modulesCache.storePromise(module.identifier(), null, module),
       ),
     );
-  };
+  }
   store().then(() => callback(), callback);
 }
 
@@ -390,17 +390,16 @@ export function emitPendingDeclarationFiles(
   const concatenatedModules = getConcatenatedModules(compilation);
   for (const host of hosts) {
     const buildInfo = host.buildInfo!;
-    const assets: Record<string, webpack.sources.Source> = (buildInfo.assets ??=
-      Object.create(null));
     const hostPaths = pathsByHost.get(host) ?? [];
-    const keysBefore: readonly string[] =
-      buildInfo.tsLoaderDeclarationAssets ?? [];
+    const keysBefore = new Set<string>(buildInfo.tsLoaderDeclarationAssets);
     const keys = hostPaths.map(toModuleAssetKey);
-    let changed = keys.length !== keysBefore.length;
+    let changed = keys.length !== keysBefore.size;
     hostPaths.forEach((assetPath, index) => {
       const file = emittedFiles.get(assetPath)!;
-      const assetBefore = keysBefore.includes(keys[index])
-        ? assets[keys[index]]
+      const assetBefore: webpack.sources.Source | undefined = keysBefore.has(
+        keys[index],
+      )
+        ? buildInfo.assets?.[keys[index]]
         : undefined;
       // The one a new process restored with the module, if it is the same.
       file.asset ??=
@@ -418,11 +417,11 @@ export function emitPendingDeclarationFiles(
     }
     for (const key of keysBefore) {
       assetPathsBefore.add(compilation.getPath(key, {}));
-      if (changed) {
-        delete assets[key];
-      }
     }
     if (changed) {
+      const assets: Record<string, webpack.sources.Source> =
+        (buildInfo.assets ??= Object.create(null));
+      keysBefore.forEach(key => delete assets[key]);
       hostPaths.forEach((assetPath, index) => {
         assets[keys[index]] = emittedFiles.get(assetPath)!
           .asset as webpack.sources.Source;
