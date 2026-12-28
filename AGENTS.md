@@ -14,7 +14,7 @@ Prefer `interface` over `type` for object shapes when possible, as interfaces ha
 
 ## Comments
 
-Comment in `src/` only where it is necessary: the non-obvious _why_ that the code can't show (a Windows-only path quirk, an undocumented API behavior, a deliberate divergence from classic ts-loader). Keep it as short as it can be.
+Prefer a name that says what a variable or function is for over a comment above it that says so: rename first, and comment only what a name can't carry. Comment in `src/` only where it is necessary: the non-obvious _why_ that the code can't show (a Windows-only path quirk, an undocumented API behavior, a deliberate divergence from classic ts-loader). Keep it as short as it can be.
 
 Don't delete an existing comment that records a hard-won finding; shorten it instead.
 

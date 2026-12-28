@@ -637,13 +637,13 @@ function recordStaleDeclarationFiles(
     instance.declarationOptions = declarationOptions;
   }
   if (!compilerOptions.declaration && !compilerOptions.composite) {
-    instance.declarationInputFileNames = undefined;
+    instance.fileNamesWithoutDeclarationOutput = undefined;
     return;
   }
   const declarationFilePathRegex = compilerOptions.allowJs
     ? constants.dtsTsTsxJsJsxRegex
     : constants.dtsTsTsxRegex;
-  instance.declarationInputFileNames = programs.projectFileNames.filter(
+  instance.fileNamesWithoutDeclarationOutput = programs.projectFileNames.filter(
     fileName => !declarationFilePathRegex.test(fileName),
   );
   const changedFilePaths = toFilePaths(instance, changedFileNames);
@@ -991,7 +991,7 @@ function recordDeclarationFiles(
     const previousFiles =
       instance.pendingDeclarationFiles.get(filePath)?.files ?? [];
     instance.pendingDeclarationFiles.set(filePath, {
-      fileName,
+      sourceFileName: fileName,
       files: [...outputFiles].map(
         ([declarationFileName, { text }]) =>
           // With its asset: a file emitted again with the same text, as a

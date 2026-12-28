@@ -359,8 +359,7 @@ export interface PendingDeclarationFile {
 }
 
 interface PendingDeclarationEmit {
-  /** The source file, as TypeScript names it. */
-  fileName: string;
+  sourceFileName: string;
   files: PendingDeclarationFile[];
   /**
    * What emitting them reported, such as an exported type that can't be written
@@ -386,6 +385,5 @@ export interface TSInstance extends TypeScriptInstance {
   pendingDeclarationFiles: Map<FilePath, PendingDeclarationEmit>;
   /** The compiler options `pendingDeclarationFiles` was emitted with, serialized. */
   declarationOptions?: string;
-  /** Project files with no declaration output, such as imported JSON. */
-  declarationInputFileNames?: string[];
+  fileNamesWithoutDeclarationOutput?: string[];
 }
