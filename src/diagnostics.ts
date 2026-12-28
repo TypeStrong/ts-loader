@@ -239,43 +239,38 @@ const filesToWatch = new WeakMap<webpack.Compilation, FilesToWatch>();
  * Adds files to the snapshot webpack checks before it takes a module from its
  * cache, so that the module is built again when one of them changes.
  */
-function watchFiles(
+async function watchFiles(
   compilation: webpack.Compilation,
   module: webpack.Module,
   fileNames: string[],
-): Promise<void> {
+) {
+  const { fileSystemInfo } = compilation;
   const buildInfo = module.buildInfo!;
   const snapshotOptions = compilation.options.snapshot.module;
   const snapshotBefore = buildInfo.snapshot;
   // Missing for a module webpack doesn't cache.
   if (!snapshotBefore || !snapshotOptions) {
-    return Promise.resolve();
+    return;
   }
-  const { fileSystemInfo } = compilation;
-  return new Promise((resolve, reject) => {
-    fileSystemInfo.createSnapshot(
-      compilation.compiler.fsStartTime ?? Date.now(),
-      fileNames,
-      null,
-      null,
-      snapshotOptions,
-      (error, snapshot) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-        if (snapshot) {
-          buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
-            snapshotBefore,
-            snapshot,
-          );
-          buildInfo.tsLoaderWatchedFiles = fileNames;
-          noteChangedModule(compilation, module);
-        }
-        resolve();
-      },
+  const snapshot = await new Promise<typeof snapshotBefore | null | undefined>(
+    (resolve, reject) =>
+      fileSystemInfo.createSnapshot(
+        compilation.compiler.fsStartTime ?? Date.now(),
+        fileNames,
+        null,
+        null,
+        snapshotOptions,
+        (error, result) => (error ? reject(error) : resolve(result)),
+      ),
+  );
+  if (snapshot) {
+    buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
+      snapshotBefore,
+      snapshot,
     );
-  });
+    buildInfo.tsLoaderWatchedFiles = fileNames;
+    noteChangedModule(compilation, module);
+  }
 }
 
 /**
@@ -380,14 +375,14 @@ export function emitPendingDeclarationFiles(
     const buildInfo = host.buildInfo!;
     const hostPaths = Array.from(pathsByHost.get(host) ?? []);
     const keysBefore = new Set<string>(buildInfo.tsLoaderDeclarationAssets);
-    const keys = hostPaths.map(toModuleAssetKey);
-    let changed = keys.length !== keysBefore.size;
-    hostPaths.forEach((assetPath, index) => {
+    let changed = hostPaths.length !== keysBefore.size;
+    const assetsNow = hostPaths.map(assetPath => {
+      const key = toModuleAssetKey(assetPath);
       const file = emittedFiles.get(assetPath)!;
       const assetBefore: webpack.sources.Source | undefined = keysBefore.has(
-        keys[index],
+        key,
       )
-        ? buildInfo.assets?.[keys[index]]
+        ? buildInfo.assets?.[key]
         : undefined;
       // Reuse the cached asset if unchanged, so webpack doesn't rewrite it.
       file.asset ??=
@@ -395,6 +390,7 @@ export function emitPendingDeclarationFiles(
           ? assetBefore
           : createAsset(file.text);
       changed ||= assetBefore !== file.asset;
+      return [key, file.asset] as const;
     });
     // webpack does this for assets it emits from the cache; keep stats alike.
     for (const chunk of compilation.chunkGraph.getModuleChunksIterable(
@@ -406,15 +402,11 @@ export function emitPendingDeclarationFiles(
       assetPathsBefore.add(compilation.getPath(key, {}));
     }
     if (changed) {
-      const assets: Record<string, webpack.sources.Source> =
-        (buildInfo.assets ??= Object.create(null));
+      const assets = (buildInfo.assets ??= Object.create(null));
       keysBefore.forEach(key => delete assets[key]);
-      hostPaths.forEach((assetPath, index) => {
-        assets[keys[index]] = emittedFiles.get(assetPath)!
-          .asset as webpack.sources.Source;
-      });
+      Object.assign(assets, Object.fromEntries(assetsNow));
       buildInfo.tsLoaderDeclarationAssets =
-        keys.length === 0 ? undefined : keys;
+        assetsNow.length === 0 ? undefined : assetsNow.map(([key]) => key);
       noteChangedModule(compilation, host);
     }
   }
