@@ -143,9 +143,8 @@ export function createAsset(text: string): Asset {
  * webpack only skips writing a file when it is given the asset it wrote there
  * before. Given a new one, it writes the file again without comparing the two.
  *
- * `replace` is for an asset that webpack emitted in this build from what a
- * module held: a second emitAsset with other content is reported as a
- * conflict, as it should be for a path that something else emits to.
+ * `replace` an asset webpack already emitted from a module. Otherwise a
+ * second emit with other content is reported as a conflict.
  */
 export function emitAsset(
   compilation: webpack.Compilation,
