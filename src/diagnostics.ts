@@ -10,6 +10,7 @@ import type {
   FileLocation,
   FilePath,
   LoaderOptions,
+  PendingDeclarationFile,
   PendingTypeScriptDiagnostics,
   Severity,
   TSInstance,
@@ -148,7 +149,7 @@ export function reportPendingTypeScriptDiagnostics(
       keysNow.length !== keys.length ||
       keysNow.some((key, index) => key !== keys[index])
     ) {
-      noteChangedErrors(compilation, module);
+      noteChangedModule(compilation, module);
     }
   }
 
@@ -184,22 +185,17 @@ function updateConcatenatedModuleErrors(
 }
 
 /**
- * The modules whose errors ts-loader changed in a compilation that didn't
- * build them: the end-of-build check found other errors in a file than the
- * ones webpack restored with its module.
+ * The modules whose errors or declaration files ts-loader changed in a
+ * compilation that didn't build them: the end-of-build check found others for
+ * a file than the ones webpack restored with its module.
  */
-const modulesWithChangedErrors = new WeakMap<
-  webpack.Compilation,
-  Set<webpack.Module>
->();
+const modulesToStore = new WeakMap<webpack.Compilation, Set<webpack.Module>>();
 
-function noteChangedErrors(
+function noteChangedModule(
   compilation: webpack.Compilation,
   module: webpack.Module,
 ) {
-  getOrCreate(modulesWithChangedErrors, compilation, () => new Set()).add(
-    module,
-  );
+  getOrCreate(modulesToStore, compilation, () => new Set()).add(module);
 }
 
 /**
@@ -216,12 +212,12 @@ export function storeModulesWithChangedErrors(
   compilation: webpack.Compilation,
   callback: (error?: Error | null) => void,
 ) {
-  const modules = modulesWithChangedErrors.get(compilation);
+  const modules = modulesToStore.get(compilation);
   if (modules === undefined) {
     callback();
     return;
   }
-  modulesWithChangedErrors.delete(compilation);
+  modulesToStore.delete(compilation);
   const modulesCache = compilation.getCache('Compilation/modules');
   Promise.all(
     Array.from(modules, module =>
@@ -284,21 +280,156 @@ function getResourceKey(instance: TSInstance, resource: string): FilePath {
 /**
  * `pendingDeclarationFiles` is never cleared, so a rebuild that doesn't touch a
  * file keeps its assets.
+ *
+ * On webpack 5 each file's are also kept with its module, as `emitFile` would
+ * keep them: a build that takes every module from webpack's persistent cache
+ * runs no loader, so nothing of ts-loader is there to emit them, and webpack
+ * emits what the modules hold.
  */
 export function emitPendingDeclarationFiles(
   instance: TSInstance,
   compilation: webpack.Compilation,
+  getModulesByFile: () => ModulesByFile,
 ) {
-  for (const { files } of instance.pendingDeclarationFiles.values()) {
+  const { outputPath } = compilation.compiler;
+  const hosts = isWebpack5 ? getInstanceModules(instance, compilation) : [];
+  // The files of no module (a project file that webpack doesn't bundle) go
+  // with the first of them.
+  const fallbackHost = hosts.reduce<webpack.Module | undefined>(
+    (first, module) =>
+      first === undefined || module.identifier() < first.identifier()
+        ? module
+        : first,
+    undefined,
+  );
+  const modulesByFile = hosts.length === 0 ? undefined : getModulesByFile();
+  const filesByHost = new Map<
+    webpack.Module,
+    Map<string, PendingDeclarationFile>
+  >();
+  const unhostedFiles = new Map<string, PendingDeclarationFile>();
+
+  for (const [filePath, { files }] of instance.pendingDeclarationFiles) {
+    const pending = instance.pendingDiagnostics.get(filePath);
+    const host =
+      modulesByFile
+        ?.get(
+          pending === undefined
+            ? filePath
+            : getPendingModuleKey(instance, pending),
+        )
+        ?.find(module => isModuleOfInstance(module, instance.loaderOptions)) ??
+      fallbackHost;
+    const hostFiles =
+      host === undefined
+        ? unhostedFiles
+        : getOrCreate(filesByHost, host, () => new Map());
     for (const file of files) {
-      file.asset ??= createAsset(file.text);
-      emitAsset(
-        compilation,
-        toAssetPath(compilation.compiler.outputPath, file.fileName),
-        file.asset,
-      );
+      hostFiles.set(toAssetPath(outputPath, file.fileName), file);
     }
   }
+
+  const assetPathsBefore = new Set<string>();
+  const concatenatedModules = getConcatenatedModules(compilation);
+  for (const host of hosts) {
+    const buildInfo = host.buildInfo!;
+    const hostFiles = filesByHost.get(host);
+    const keysBefore = new Set<string>(buildInfo.tsLoaderDeclarationAssets);
+    let changed = keysBefore.size !== (hostFiles?.size ?? 0);
+    for (const [assetPath, file] of hostFiles ?? []) {
+      const key = toModuleAssetKey(assetPath);
+      const assetBefore: webpack.sources.Source | undefined = keysBefore.has(
+        key,
+      )
+        ? buildInfo.assets?.[key]
+        : undefined;
+      // The one a new process restored with the module, if it is the same.
+      file.asset ??=
+        assetBefore !== undefined && String(assetBefore.source()) === file.text
+          ? assetBefore
+          : createAsset(file.text);
+      changed ||= assetBefore !== file.asset;
+    }
+    for (const key of keysBefore) {
+      assetPathsBefore.add(compilation.getPath(key, {}));
+    }
+    // As webpack lists an asset it emits for a module, so that the stats of
+    // a build don't depend on what came from the cache.
+    for (const chunk of compilation.chunkGraph.getModuleChunksIterable(
+      concatenatedModules.get(host) ?? host,
+    )) {
+      for (const assetPath of hostFiles?.keys() ?? []) {
+        chunk.auxiliaryFiles.add(assetPath);
+      }
+    }
+    if (!changed) {
+      continue;
+    }
+    const assets: Record<string, webpack.sources.Source> = (buildInfo.assets ??=
+      Object.create(null));
+    for (const key of keysBefore) {
+      delete assets[key];
+    }
+    const keys: string[] = [];
+    for (const [assetPath, file] of hostFiles ?? []) {
+      const key = toModuleAssetKey(assetPath);
+      assets[key] = file.asset as webpack.sources.Source;
+      keys.push(key);
+    }
+    buildInfo.tsLoaderDeclarationAssets = keys.length === 0 ? undefined : keys;
+    noteChangedModule(compilation, host);
+  }
+
+  // webpack emitted what the modules held before this build's check.
+  const emittedFiles = new Map(unhostedFiles);
+  for (const hostFiles of filesByHost.values()) {
+    for (const [assetPath, file] of hostFiles) {
+      emittedFiles.set(assetPath, file);
+    }
+  }
+  for (const assetPath of assetPathsBefore) {
+    if (!emittedFiles.has(assetPath) && compilation.getAsset(assetPath)) {
+      compilation.deleteAsset(assetPath);
+    }
+  }
+  for (const [assetPath, file] of emittedFiles) {
+    file.asset ??= createAsset(file.text);
+    emitAsset(compilation, assetPath, file.asset);
+  }
+}
+
+function getInstanceModules(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+): webpack.Module[] {
+  const modules = new Set<webpack.Module>();
+  forEachModule(compilation, module => {
+    if (isModuleOfInstance(module, instance.loaderOptions)) {
+      modules.add(module);
+    }
+  });
+  return Array.from(modules);
+}
+
+/** A concatenated module has the assets, and the chunks, of its modules. */
+function getConcatenatedModules(
+  compilation: webpack.Compilation,
+): Map<webpack.Module, webpack.Module> {
+  const concatenatedModules = new Map<webpack.Module, webpack.Module>();
+  for (const module of compilation.modules) {
+    for (const part of (module as Partial<ConcatenatedModule>).modules ?? []) {
+      concatenatedModules.set(part, module);
+    }
+  }
+  return concatenatedModules;
+}
+
+/**
+ * webpack reads the name a module holds an asset under as a template, in
+ * which `[name]` or `[id]` in a file's path would be replaced.
+ */
+function toModuleAssetKey(assetPath: string): string {
+  return assetPath.replace(/\[([\w:]+)\]/g, '[\\$1\\]');
 }
 
 export function buildTypeScriptErrors(
@@ -623,7 +754,7 @@ export function removeTSLoaderErrorsOfModules(
   }
   for (const module of modulesWithErrors) {
     if (!wasModuleBuilt(compilation, module)) {
-      noteChangedErrors(compilation, module);
+      noteChangedModule(compilation, module);
     }
   }
   compilation.errors = compilation.errors.filter(

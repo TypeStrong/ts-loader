@@ -280,7 +280,7 @@ function addPostCompileHooks(
         compilation,
         getModulesByFile,
       );
-      emitPendingDeclarationFiles(instance, compilation);
+      emitPendingDeclarationFiles(instance, compilation, getModulesByFile);
     }
   };
 

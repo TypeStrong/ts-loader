@@ -2,18 +2,16 @@
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./lib/double.ts":
-/*!***********************!*\
-  !*** ./lib/double.ts ***!
-  \***********************/
+/***/ "./dep.ts":
+/*!****************!*\
+  !*** ./dep.ts ***!
+  \****************/
 /***/ ((__unused_webpack_module, exports) => {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.double = double;
-function double(value) {
-    return value * 2;
-}
+exports.value = void 0;
+exports.value = 2;
 
 
 /***/ })
@@ -54,9 +52,9 @@ var exports = __webpack_exports__;
   \****************/
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.four = void 0;
-const double_1 = __webpack_require__(/*! ./lib/double */ "./lib/double.ts");
-exports.four = (0, double_1.double)(2);
+exports.app = void 0;
+const dep_1 = __webpack_require__(/*! ./dep */ "./dep.ts");
+exports.app = dep_1.value;
 
 })();
 

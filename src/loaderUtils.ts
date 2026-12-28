@@ -149,7 +149,14 @@ export function emitAsset(
   asset: Asset,
 ) {
   if (isWebpack5) {
-    compilation.emitAsset(assetPath, asset as webpack.sources.Source);
+    const source = asset as webpack.sources.Source;
+    const emitted = compilation.getAsset(assetPath);
+    if (emitted === undefined) {
+      compilation.emitAsset(assetPath, source);
+    } else if (emitted.source !== source) {
+      // A second emitAsset with other content is reported as a conflict.
+      compilation.updateAsset(assetPath, source);
+    }
   } else {
     (compilation as unknown as { assets: Record<string, Asset> }).assets[
       assetPath
