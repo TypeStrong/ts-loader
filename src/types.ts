@@ -386,4 +386,9 @@ export interface TSInstance extends TypeScriptInstance {
   pendingDeclarationFiles: Map<FilePath, PendingDeclarationEmit>;
   /** The compiler options `pendingDeclarationFiles` was emitted with, serialized. */
   declarationOptions?: string;
+  /**
+   * Project files with no declaration output of their own, such as an
+   * imported JSON file, that the declarations of other files can follow.
+   */
+  declarationInputFileNames?: string[];
 }

@@ -1,7 +1,9 @@
 {
 	"compilerOptions": {
 		"module": "commonjs",
-		"declaration": true
+		"declaration": true,
+		"resolveJsonModule": true,
+		"esModuleInterop": true
 	},
 	"files": ["a.ts", "b.ts", "unbundled.ts"]
 }

@@ -455,6 +455,10 @@ export function emitPendingDeclarationFiles(
   if (fallbackHost !== undefined && unbundledFileNames.length > 0) {
     const watchedBefore: readonly string[] =
       fallbackHost.buildInfo!.tsLoaderWatchedFiles ?? [];
+    // What an unbundled file imports that no module is of either.
+    for (const fileName of instance.declarationInputFileNames ?? []) {
+      unbundledFileNames.push(path.normalize(fileName));
+    }
     unbundledFileNames.sort();
     if (
       watchedBefore.length !== unbundledFileNames.length ||

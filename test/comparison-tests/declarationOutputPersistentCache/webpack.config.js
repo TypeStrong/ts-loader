@@ -12,6 +12,8 @@ var path = require('path');
 //   restored.
 // - patch3: only unbundled.ts changes. No module is of it, so a.ts is built
 //   again for it, or its .d.ts file would be the one of patch1.
+// - patch4: only data.json changes, which unbundled.ts imports and which has
+//   no .d.ts file of its own. a.ts is built again for it too.
 module.exports = {
     mode: 'development',
     entry: ['./a.ts', './b.ts'],
