@@ -71,6 +71,13 @@ Look for, in this order:
   CI-only and test-only changes need neither.
 - **House style**: the Style and Comments sections of AGENTS.md.
 - **Clarity**: code or comments a maintainer would misread.
+- **Simplicity**: could the change do the same with less? Look in every
+  round, over the whole diff and not only what changed since the last one,
+  for logic written twice (in the diff, or beside a helper the codebase
+  already has), state or parameters that a different order of steps would
+  make unnecessary, a comment that a better name would replace, and code the
+  task doesn't need. The PR is done when you can find nothing more to take
+  out.
 
 ## Severity
 
@@ -78,12 +85,16 @@ Mark every finding as one of:
 
 - **blocking**: a bug, a regression, a missing or weakened test, a task
   requirement not met, or a release-hygiene gap. Give the input or state that
-  goes wrong and what happens.
+  goes wrong and what happens. Also a simplification that leaves behaviour
+  as it is and makes the diff smaller or removes a duplicate: name the lines
+  and say what would replace them, concretely enough to do. A matter of
+  taste, or a rewrite that is no shorter, is a nit at most.
 - **nit**: anything else. The author may decline a nit with a reason, and a
   declined nit is closed: do not raise it again.
 
 From round 2 on, raise a new nit only on code that changed since the last
-round. A new blocking finding is always in order, on any line.
+round. A new blocking finding, a simplification included, is always in
+order, on any line.
 
 Do not pad. No findings is a valid review.
 
