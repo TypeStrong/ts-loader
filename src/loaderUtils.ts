@@ -142,24 +142,18 @@ export function createAsset(text: string): Asset {
 /**
  * webpack only skips writing a file when it is given the asset it wrote there
  * before. Given a new one, it writes the file again without comparing the two.
- *
- * A second emit with other content is reported as a conflict, unless
- * `replaceEmitted`.
  */
 export function emitAsset(
   compilation: webpack.Compilation,
   assetPath: string,
   asset: Asset,
-  replaceEmitted = false,
 ) {
-  if (!isWebpack5) {
+  if (isWebpack5) {
+    compilation.emitAsset(assetPath, asset as webpack.sources.Source);
+  } else {
     (compilation as unknown as { assets: Record<string, Asset> }).assets[
       assetPath
     ] = asset;
-  } else if (replaceEmitted && compilation.getAsset(assetPath) !== undefined) {
-    compilation.updateAsset(assetPath, asset as webpack.sources.Source);
-  } else {
-    compilation.emitAsset(assetPath, asset as webpack.sources.Source);
   }
 }
 

@@ -210,16 +210,10 @@ export function storeChangedModules(
   compilation: webpack.Compilation,
   callback: (error?: Error | null) => void,
 ) {
-  const watched = filesToWatch.get(compilation);
-  filesToWatch.delete(compilation);
+  const beforeStoring = snapshotUpdates.get(compilation);
+  snapshotUpdates.delete(compilation);
   async function store() {
-    if (watched !== undefined) {
-      await rebuildModuleWhenFilesChange(
-        compilation,
-        watched.module,
-        watched.fileNames,
-      );
-    }
+    await beforeStoring?.();
     const modules = modulesToStore.get(compilation) ?? [];
     modulesToStore.delete(compilation);
     const modulesCache = compilation.getCache('Compilation/modules');
@@ -232,12 +226,7 @@ export function storeChangedModules(
   store().then(() => callback(), callback);
 }
 
-interface FilesToWatch {
-  module: webpack.Module;
-  fileNames: string[];
-}
-
-const filesToWatch = new WeakMap<webpack.Compilation, FilesToWatch>();
+const snapshotUpdates = new WeakMap<webpack.Compilation, () => Promise<void>>();
 
 /** By adding them to the snapshot webpack checks before it uses its cache. */
 async function rebuildModuleWhenFilesChange(
@@ -371,7 +360,14 @@ export function emitPendingDeclarationFiles(
     }
   }
 
-  const alreadyEmittedPaths = new Set<string>();
+  // webpack has emitted what the modules held. Emitting other content to the
+  // same path would be reported as a conflict.
+  for (const host of hosts) {
+    for (const key of host.buildInfo!.tsLoaderDeclarationAssets ?? []) {
+      compilation.deleteAsset(compilation.getPath(key, {}));
+    }
+  }
+
   const concatenatedModules = getConcatenatedModuleByInnerModule(compilation);
   for (const host of hosts) {
     const buildInfo = host.buildInfo!;
@@ -400,9 +396,6 @@ export function emitPendingDeclarationFiles(
     )) {
       hostPaths.forEach(assetPath => chunk.auxiliaryFiles.add(assetPath));
     }
-    for (const key of keysBefore) {
-      alreadyEmittedPaths.add(compilation.getPath(key, {}));
-    }
     if (changed) {
       const assets = (buildInfo.assets ??= Object.create(null));
       keysBefore.forEach(key => delete assets[key]);
@@ -421,23 +414,19 @@ export function emitPendingDeclarationFiles(
       .sort();
     const watchedBefore = unbundledFilesHost.buildInfo!.tsLoaderWatchedFiles;
     if (fileNames.join('\n') !== watchedBefore?.join('\n')) {
-      filesToWatch.set(compilation, { module: unbundledFilesHost, fileNames });
+      snapshotUpdates.set(compilation, () =>
+        rebuildModuleWhenFilesChange(
+          compilation,
+          unbundledFilesHost,
+          fileNames,
+        ),
+      );
     }
   }
 
-  for (const assetPath of alreadyEmittedPaths) {
-    if (!emittedFiles.has(assetPath) && compilation.getAsset(assetPath)) {
-      compilation.deleteAsset(assetPath);
-    }
-  }
   for (const [assetPath, file] of emittedFiles) {
     file.asset ??= createAsset(file.text);
-    emitAsset(
-      compilation,
-      assetPath,
-      file.asset,
-      alreadyEmittedPaths.has(assetPath),
-    );
+    emitAsset(compilation, assetPath, file.asset);
   }
 }
 
