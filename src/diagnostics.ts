@@ -198,11 +198,9 @@ function noteChangedModule(
 }
 
 /**
- * webpack writes a module to its persistent cache when it builds it, and a
- * module it restored from there is only written again by chance (when the
- * file it is stored in is rewritten). So a module whose errors or declaration
- * files changed without a build is stored here. Otherwise the next build that
- * takes it from the cache gets the old ones.
+ * webpack only writes a module to its persistent cache when it builds it. So
+ * a module whose errors or declaration files changed without a build is
+ * written here, or the next build would restore the old ones.
  *
  * `Compilation/modules` is the name webpack keeps its modules under.
  */
@@ -273,8 +271,8 @@ function getResourceKey(instance: TSInstance, resource: string): FilePath {
  * file keeps its assets.
  *
  * On webpack 5 a bundled file's declarations are also stored in its module
- * (`buildInfo.assets`, as `emitFile` does), so that webpack emits them in a
- * build it takes from its persistent cache, where no loader runs.
+ * (`buildInfo.assets`). webpack emits them from there in a build it takes
+ * from its persistent cache, where no loader runs.
  */
 export function emitPendingDeclarationFiles(
   instance: TSInstance,
@@ -285,7 +283,7 @@ export function emitPendingDeclarationFiles(
   const hosts = isWebpack5
     ? getInstanceModules(instance, compilation)
     : new Set<webpack.Module>();
-  // Costly, so skipped when there is nothing to store.
+  // Costly, so only done when there are declarations to store.
   const modulesByFile =
     hosts.size === 0 || instance.pendingDeclarationFiles.size === 0
       ? undefined
@@ -306,8 +304,8 @@ export function emitPendingDeclarationFiles(
     }
   }
 
-  // webpack has already emitted what the cached modules held, and reports a
-  // conflict if a path is emitted again with other content.
+  // Remove what webpack emitted from the cache: emitting a path again with
+  // different content is reported as a conflict.
   for (const host of hosts) {
     for (const key of host.buildInfo!.tsLoaderDeclarationAssets ?? []) {
       compilation.deleteAsset(compilation.getPath(key, {}));
@@ -328,7 +326,7 @@ export function emitPendingDeclarationFiles(
       )
         ? buildInfo.assets?.[key]
         : undefined;
-      // Reuse the cached asset if unchanged, so webpack doesn't rewrite it.
+      // An unchanged asset is reused, so webpack doesn't write the file again.
       file.asset ??=
         assetBefore !== undefined && String(assetBefore.source()) === file.text
           ? assetBefore
@@ -337,7 +335,7 @@ export function emitPendingDeclarationFiles(
       return [key, file.asset] as const;
     });
     // List the files under the module's chunks, as webpack does for a cached
-    // module's assets, so that stats don't depend on what came from the cache.
+    // module. Stats are then the same whether or not the cache was used.
     for (const chunk of compilation.chunkGraph.getModuleChunksIterable(
       concatenatedModules.get(host) ?? host,
     )) {
@@ -359,9 +357,9 @@ export function emitPendingDeclarationFiles(
 }
 
 /**
- * Only one module of a file stores its declarations: the one requested
- * without a query (for a made-up file name, the one of its resource). If two
- * did, their cached copies could differ, which webpack reports as a conflict.
+ * A file can have several modules, and only one may store its declarations:
+ * two cached copies that differ are a conflict. It is the module requested
+ * without a query or, for a made-up file name, the one of its resource.
  */
 function getDeclarationHostKey(
   instance: TSInstance,
@@ -399,7 +397,7 @@ function getConcatenatedModuleByInnerModule(
   return concatenatedModules;
 }
 
-/** webpack reads a module's asset key as a path template. */
+/** webpack treats an asset key as a path template, so `[name]` is escaped. */
 function escapePathTemplate(assetPath: string): string {
   return assetPath.replace(/\[([\w:]+)\]/g, '[\\$1\\]');
 }
