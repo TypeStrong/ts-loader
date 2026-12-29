@@ -336,7 +336,8 @@ export function emitPendingDeclarationFiles(
       changed ||= assetBefore !== file.asset;
       return [key, file.asset] as const;
     });
-    // As webpack does for a cached module's assets, so stats are the same.
+    // List the files under the module's chunks, as webpack does for a cached
+    // module's assets, so that stats don't depend on what came from the cache.
     for (const chunk of compilation.chunkGraph.getModuleChunksIterable(
       concatenatedModules.get(host) ?? host,
     )) {
