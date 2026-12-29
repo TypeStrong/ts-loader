@@ -1,14 +1,14 @@
 var fs = require('fs');
 var path = require('path');
 
-// webpack makes one module of ./dep.ts and another of ./dep.ts?copy. Each
-// patch is built by a new compiler.
-// - patch0: only ./dep.ts?copy is an entry, and c.ts changes, which dep.d.ts
-//   follows. The module of ./dep.ts stays in the cache as it was.
+// ./dep.ts and ./dep.ts?copy are two webpack modules of one file. Each patch
+// is built by a new compiler.
+// - patch0: only ./dep.ts?copy is an entry, and c.ts changes, which changes
+//   dep.d.ts. The cached module of ./dep.ts is not in this build.
 // - patch1: both are entries and no file changes, so both modules come from
-//   the cache. Only the one of ./dep.ts holds dep.d.ts, or webpack would emit
-//   two that differ and report a conflict. It is the one from before c.ts
-//   changed, until a build compiles a file.
+//   the cache. Only the module of ./dep.ts stores dep.d.ts. If both did,
+//   their copies would differ and webpack would report a conflict.
+//   Known limit: the dep.d.ts emitted here is from before c.ts changed.
 module.exports = {
     mode: 'development',
     entry: function () {

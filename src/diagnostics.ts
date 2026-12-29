@@ -272,9 +272,9 @@ function getResourceKey(instance: TSInstance, resource: string): FilePath {
  * `pendingDeclarationFiles` is never cleared, so a rebuild that doesn't touch a
  * file keeps its assets.
  *
- * On webpack 5 those of a bundled file are also stored in its module
- * (`buildInfo.assets`, as `emitFile` does). A build that takes every module
- * from the persistent cache runs no loader, and webpack emits them from there.
+ * On webpack 5 a bundled file's declarations are also stored in its module
+ * (`buildInfo.assets`, as `emitFile` does), so that webpack emits them in a
+ * build it takes from its persistent cache, where no loader runs.
  */
 export function emitPendingDeclarationFiles(
   instance: TSInstance,
@@ -285,7 +285,7 @@ export function emitPendingDeclarationFiles(
   const hosts = isWebpack5
     ? getInstanceModules(instance, compilation)
     : new Set<webpack.Module>();
-  // Costly, so skipped when there is nothing to place.
+  // Costly, so skipped when there is nothing to store.
   const modulesByFile =
     hosts.size === 0 || instance.pendingDeclarationFiles.size === 0
       ? undefined
@@ -306,8 +306,8 @@ export function emitPendingDeclarationFiles(
     }
   }
 
-  // webpack has emitted what the modules held. Emitting other content to the
-  // same path would be reported as a conflict.
+  // webpack has already emitted what the cached modules held, and reports a
+  // conflict if a path is emitted again with other content.
   for (const host of hosts) {
     for (const key of host.buildInfo!.tsLoaderDeclarationAssets ?? []) {
       compilation.deleteAsset(compilation.getPath(key, {}));
@@ -336,7 +336,7 @@ export function emitPendingDeclarationFiles(
       changed ||= assetBefore !== file.asset;
       return [key, file.asset] as const;
     });
-    // webpack does this for assets it emits from the cache; keep stats alike.
+    // As webpack does for a cached module's assets, so stats are the same.
     for (const chunk of compilation.chunkGraph.getModuleChunksIterable(
       concatenatedModules.get(host) ?? host,
     )) {
@@ -358,9 +358,9 @@ export function emitPendingDeclarationFiles(
 }
 
 /**
- * Of the module requested without a query, unless the file's name is made up
- * from its resource. Were each module of a file to hold its declarations, a
- * build that takes two from the cache with different copies would fail.
+ * Only one module of a file stores its declarations: the one requested
+ * without a query (for a made-up file name, the one of its resource). If two
+ * did, their cached copies could differ, which webpack reports as a conflict.
  */
 function getDeclarationHostKey(
   instance: TSInstance,

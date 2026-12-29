@@ -1,13 +1,12 @@
 var path = require('path');
 
-// Each patch is built by a new compiler. unbundled.ts is a project file that
-// no module is of.
-// - patch0: nothing ts-loader compiles changes, so every module comes from
-//   webpack's persistent cache and ts-loader doesn't run. The .d.ts files of
-//   a.ts and b.ts come from the cache with their modules; unbundled.d.ts,
-//   which no module holds, is not emitted.
-// - patch1: b.ts changes and is built. a.ts is cached and keeps its a.d.ts,
-//   and ts-loader emits unbundled.d.ts.
+// Each patch is built by a new compiler. unbundled.ts is in the project but
+// nothing imports it, so it has no webpack module.
+// - patch0: no source file changes. Every module comes from webpack's
+//   persistent cache and ts-loader doesn't run. a.d.ts and b.d.ts are emitted
+//   from the cache; unbundled.d.ts is not emitted.
+// - patch1: b.ts changes and is built. a.ts stays cached and a.d.ts is still
+//   emitted. ts-loader runs, so unbundled.d.ts is emitted too.
 module.exports = {
     mode: 'development',
     entry: ['./a.ts', './b.ts'],
