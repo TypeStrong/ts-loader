@@ -336,7 +336,6 @@ export function emitPendingDeclarationFiles(
       : getModulesByFile();
   const emittedFiles = new Map<string, PendingDeclarationFile>();
   const pathsByHost = new Map<webpack.Module, Set<string>>();
-  let hasUnbundledFiles = false;
 
   for (const [filePath, emit] of instance.pendingDeclarationFiles) {
     const pending = instance.pendingDiagnostics.get(filePath);
@@ -348,7 +347,6 @@ export function emitPendingDeclarationFiles(
       )
       ?.find(module => isModuleOfInstance(module, instance.loaderOptions));
     const host = ownHost ?? unbundledFilesHost;
-    hasUnbundledFiles ||= ownHost === undefined && emit.files.length > 0;
     for (const file of emit.files) {
       const assetPath = toAssetPath(outputPath, file.fileName);
       emittedFiles.set(assetPath, file);
@@ -403,12 +401,13 @@ export function emitPendingDeclarationFiles(
     }
   }
 
-  if (hasUnbundledFiles && unbundledFilesHost !== undefined) {
-    // No module depends on the unbundled files. And every project file, as
-    // this module can be out of a build that compiles the others, and would
-    // come back from the cache with declarations another module now holds.
+  const { unbundledDeclarationInputs = [] } = instance;
+  if (
+    unbundledDeclarationInputs.length > 0 &&
+    unbundledFilesHost !== undefined
+  ) {
     // webpack needs native paths.
-    const fileNames = (instance.declarationProjectFileNames ?? [])
+    const fileNames = unbundledDeclarationInputs
       .map(fileName => path.normalize(fileName))
       .sort();
     const watchedBefore = unbundledFilesHost.buildInfo!.tsLoaderWatchedFiles;
