@@ -198,9 +198,10 @@ function noteChangedModule(
 }
 
 /**
- * webpack only writes a module to its persistent cache when it builds it. So
- * a module whose errors or declaration files changed without a build is
- * written here, or the next build would restore the old ones.
+ * webpack writes a module to its persistent cache when it builds it, and a
+ * restored one only by chance. So a module whose errors or declaration files
+ * changed without a build is written here, or the next build would restore
+ * the old ones.
  *
  * `Compilation/modules` is the name webpack keeps its modules under.
  */
