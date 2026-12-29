@@ -1,0 +1,8 @@
+assets by status 2.48 KiB [emitted]
+  asset bundle.js 2.45 KiB [emitted] (name: main)
+  asset dep.d.ts 30 bytes [emitted] (auxiliary name: main)
+assets by status 72 bytes [compared for emit]
+  asset b.d.ts 36 bytes [compared for emit] (auxiliary name: main)
+  asset c.d.ts 36 bytes [compared for emit] (auxiliary name: main)
+cached modules 560 bytes [cached] 4 modules
+webpack compiled successfully

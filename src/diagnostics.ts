@@ -294,13 +294,8 @@ export function emitPendingDeclarationFiles(
   const pathsByHost = new Map<webpack.Module, Set<string>>();
 
   for (const [filePath, emit] of instance.pendingDeclarationFiles) {
-    const pending = instance.pendingDiagnostics.get(filePath);
     const host = modulesByFile
-      ?.get(
-        pending === undefined
-          ? filePath
-          : getPendingModuleKey(instance, pending),
-      )
+      ?.get(getDeclarationHostKey(instance, filePath))
       ?.find(module => isModuleOfInstance(module, instance.loaderOptions));
     for (const file of emit.files) {
       const assetPath = toAssetPath(outputPath, file.fileName);
@@ -360,6 +355,22 @@ export function emitPendingDeclarationFiles(
     file.asset ??= createAsset(file.text);
     emitAsset(compilation, assetPath, file.asset);
   }
+}
+
+/**
+ * Of the module requested without a query, unless the file's name is made up
+ * from its resource. Were each module of a file to hold its declarations, a
+ * build that takes two from the cache with different copies would fail.
+ */
+function getDeclarationHostKey(
+  instance: TSInstance,
+  filePath: FilePath,
+): FilePath {
+  const resource = instance.pendingDiagnostics.get(filePath)?.resource;
+  return resource === undefined ||
+    getResourceKey(instance, parseResource(resource).path) === filePath
+    ? filePath
+    : getResourceKey(instance, resource);
 }
 
 function getInstanceModules(

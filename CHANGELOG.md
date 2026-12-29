@@ -6,7 +6,7 @@
 
 With `declaration` on and webpack's persistent cache (`cache: { type: 'filesystem' }`), a build in which webpack took every module from its cache emitted no declaration files: ts-loader emits them when it checks the project at the end of a build, and in such a build no loader runs. Where the output folder had been emptied first (`output.clean`, or a fresh CI checkout with a restored cache), the build had the bundle and no `.d.ts` files. ts-loader now keeps each file's declarations with its webpack module, so webpack stores them in its cache and emits them with the module. v9 had this problem too.
 
-This holds for the files webpack bundles. The declaration files of a project file that webpack doesn't bundle (one that `tsconfig.json` includes and nothing imports) are emitted by a build that compiles a file, as before, and not by one that takes every module from the cache.
+This holds for the files webpack bundles. The declaration files of a project file that webpack doesn't bundle (one that `tsconfig.json` includes and nothing imports) are emitted by a build that compiles a file, as before, and not by one that takes every module from the cache. And a module that webpack takes from the cache brings the declaration file it had when it was last built: if it was out of a build in which a file it depends on changed, other than one it imports directly, its declaration file is out of date until a build compiles a file.
 
 One visible change: on webpack 5, webpack's stats now list a declaration file as an auxiliary asset of the chunk its module is in (`asset app.d.ts 34 bytes [emitted] (auxiliary name: main)`), as they do for a file a loader emits with `emitFile`.
 

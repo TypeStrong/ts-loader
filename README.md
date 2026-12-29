@@ -183,7 +183,10 @@ They are written where `tsc` writes them: into `declarationDir` (or `outDir`) if
 
 When type checking, errors that TypeScript only finds while writing them, such as `TS4094`, are reported with the file's other errors.
 
-With webpack's persistent cache (`cache: { type: 'filesystem' }`), a build in which nothing has changed takes the declaration files from the cache with the modules. One limit: a file of the project that nothing imports has no module, so its declaration file is only emitted by a build that compiles a file, as a build that takes every module from the cache runs no loader.
+With webpack's persistent cache (`cache: { type: 'filesystem' }`), a build in which nothing has changed takes the declaration files from the cache with the modules. Two limits, as a build that takes every module from the cache runs no loader:
+
+- A file of the project that nothing imports has no module, so its declaration file is only emitted by a build that compiles a file.
+- A module comes from the cache with the declaration file it had when it was last built. If it was out of a build (the entries differed) in which a file it depends on changed, other than one it imports directly, that declaration file is out of date until a build compiles a file.
 
 To bundle them into a single .d.ts file, you can use [DeclarationBundlerPlugin](https://www.npmjs.com/package/types-webpack-bundler).
 
