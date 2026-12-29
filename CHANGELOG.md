@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.0.1
+
+- [fix: emit declaration files in a build that webpack takes from its persistent cache](https://github.com/TypeStrong/ts-loader/pull/1815) [#1332] - thanks @johnnyreilly
+
+With `declaration` on and webpack's persistent cache (`cache: { type: 'filesystem' }`), a build in which webpack took every module from its cache emitted no declaration files: ts-loader emits them when it checks the project at the end of a build, and in such a build no loader runs. Where the output folder had been emptied first (`output.clean`, or a fresh CI checkout with a restored cache), the build had the bundle and no `.d.ts` files. ts-loader now keeps each file's declarations with its webpack module, so webpack stores them in its cache and emits them with the module. v9 had this problem too.
+
+Limitations, all in builds that webpack takes wholly or partly from its cache:
+
+- A project file that nothing imports (`tsconfig.json` includes it, webpack doesn't bundle it) has no module to keep its declaration file. As before, it is emitted only by a build that compiles at least one file. The same goes for a file that is only imported with a query (`./file.ts?x`).
+- A cached module brings the declaration file from when it was last built. That file can be out of date if the module was left out of a build (the entries differed) in which a file it depends on indirectly changed. The next build that compiles a file corrects it.
+- One file compiled as two modules, in different layers or by different loader chains, can fail a build with webpack's `Conflict: Multiple assets emit different content` error for its declaration file. It takes the two modules being in different builds on one cache, with an indirect dependency changing in between. The next build that compiles a file clears it.
+
+One visible change: on webpack 5, webpack's stats now list a declaration file as an auxiliary asset of the chunk its module is in (`asset app.d.ts 34 bytes [emitted] (auxiliary name: main)`), as they do for a file a loader emits with `emitFile`.
+
 ## 10.0.0
 
 - [ts-loader 10: TypeScript 7.1, through its native compiler API](https://github.com/TypeStrong/ts-loader/pull/1770) - thanks @johnnyreilly

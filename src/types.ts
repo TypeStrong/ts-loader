@@ -351,7 +351,7 @@ export interface PendingTypeScriptDiagnostics {
   errors: webpack.WebpackError[];
 }
 
-interface PendingDeclarationFile {
+export interface PendingDeclarationFile {
   fileName: string;
   text: string;
   /** What webpack was given for it, kept so an unchanged file isn't written again. */
