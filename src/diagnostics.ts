@@ -210,57 +210,14 @@ export function storeChangedModules(
   compilation: webpack.Compilation,
   callback: (error?: Error | null) => void,
 ) {
-  const beforeStoring = snapshotUpdates.get(compilation);
-  snapshotUpdates.delete(compilation);
-  async function store() {
-    await beforeStoring?.();
-    const modules = modulesToStore.get(compilation) ?? [];
-    modulesToStore.delete(compilation);
-    const modulesCache = compilation.getCache('Compilation/modules');
-    await Promise.all(
-      Array.from(modules, module =>
-        modulesCache.storePromise(module.identifier(), null, module),
-      ),
-    );
-  }
-  store().then(() => callback(), callback);
-}
-
-const snapshotUpdates = new WeakMap<webpack.Compilation, () => Promise<void>>();
-
-/** By adding them to the snapshot webpack checks before it uses its cache. */
-async function rebuildModuleWhenFilesChange(
-  compilation: webpack.Compilation,
-  module: webpack.Module,
-  fileNames: string[],
-) {
-  const { fileSystemInfo } = compilation;
-  const buildInfo = module.buildInfo!;
-  const snapshotOptions = compilation.options.snapshot.module;
-  const snapshotBefore = buildInfo.snapshot;
-  // Missing for a module webpack doesn't cache.
-  if (!snapshotBefore || !snapshotOptions) {
-    return;
-  }
-  const snapshot = await new Promise<typeof snapshotBefore | null | undefined>(
-    (resolve, reject) =>
-      fileSystemInfo.createSnapshot(
-        compilation.compiler.fsStartTime ?? Date.now(),
-        fileNames,
-        null,
-        null,
-        snapshotOptions,
-        (error, result) => (error ? reject(error) : resolve(result)),
-      ),
-  );
-  if (snapshot) {
-    buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
-      snapshotBefore,
-      snapshot,
-    );
-    buildInfo.tsLoaderWatchedFiles = fileNames;
-    noteChangedModule(compilation, module);
-  }
+  const modules = modulesToStore.get(compilation) ?? [];
+  modulesToStore.delete(compilation);
+  const modulesCache = compilation.getCache('Compilation/modules');
+  Promise.all(
+    Array.from(modules, module =>
+      modulesCache.storePromise(module.identifier(), null, module),
+    ),
+  ).then(() => callback(), callback);
 }
 
 /**
@@ -315,9 +272,9 @@ function getResourceKey(instance: TSInstance, resource: string): FilePath {
  * `pendingDeclarationFiles` is never cleared, so a rebuild that doesn't touch a
  * file keeps its assets.
  *
- * On webpack 5 they are also stored in each file's module (`buildInfo.assets`,
- * as `emitFile` does). A build that takes every module from the persistent
- * cache runs no loader, and webpack emits them from there.
+ * On webpack 5 those of a bundled file are also stored in its module
+ * (`buildInfo.assets`, as `emitFile` does). A build that takes every module
+ * from the persistent cache runs no loader, and webpack emits them from there.
  */
 export function emitPendingDeclarationFiles(
   instance: TSInstance,
@@ -326,12 +283,11 @@ export function emitPendingDeclarationFiles(
 ) {
   const { outputPath } = compilation.compiler;
   const hosts = isWebpack5
-    ? getSortedInstanceModules(instance, compilation)
-    : [];
-  const unbundledFilesHost = hosts[0];
+    ? getInstanceModules(instance, compilation)
+    : new Set<webpack.Module>();
   // Costly, so skipped when there is nothing to place.
   const modulesByFile =
-    hosts.length === 0 || instance.pendingDeclarationFiles.size === 0
+    hosts.size === 0 || instance.pendingDeclarationFiles.size === 0
       ? undefined
       : getModulesByFile();
   const emittedFiles = new Map<string, PendingDeclarationFile>();
@@ -339,14 +295,13 @@ export function emitPendingDeclarationFiles(
 
   for (const [filePath, emit] of instance.pendingDeclarationFiles) {
     const pending = instance.pendingDiagnostics.get(filePath);
-    const ownHost = modulesByFile
+    const host = modulesByFile
       ?.get(
         pending === undefined
           ? filePath
           : getPendingModuleKey(instance, pending),
       )
       ?.find(module => isModuleOfInstance(module, instance.loaderOptions));
-    const host = ownHost ?? unbundledFilesHost;
     for (const file of emit.files) {
       const assetPath = toAssetPath(outputPath, file.fileName);
       emittedFiles.set(assetPath, file);
@@ -401,47 +356,23 @@ export function emitPendingDeclarationFiles(
     }
   }
 
-  const { unbundledDeclarationInputs = [] } = instance;
-  if (
-    unbundledDeclarationInputs.length > 0 &&
-    unbundledFilesHost !== undefined
-  ) {
-    // webpack needs native paths.
-    const fileNames = unbundledDeclarationInputs
-      .map(fileName => path.normalize(fileName))
-      .sort();
-    const watchedBefore = unbundledFilesHost.buildInfo!.tsLoaderWatchedFiles;
-    if (fileNames.join('\n') !== watchedBefore?.join('\n')) {
-      snapshotUpdates.set(compilation, () =>
-        rebuildModuleWhenFilesChange(
-          compilation,
-          unbundledFilesHost,
-          fileNames,
-        ),
-      );
-    }
-  }
-
   for (const [assetPath, file] of emittedFiles) {
     file.asset ??= createAsset(file.text);
     emitAsset(compilation, assetPath, file.asset);
   }
 }
 
-/** Sorted, so that the first is the same in every build. */
-function getSortedInstanceModules(
+function getInstanceModules(
   instance: TSInstance,
   compilation: webpack.Compilation,
-): webpack.Module[] {
+): Set<webpack.Module> {
   const modules = new Set<webpack.Module>();
   forEachModule(compilation, module => {
     if (isModuleOfInstance(module, instance.loaderOptions)) {
       modules.add(module);
     }
   });
-  return Array.from(modules).sort((a, b) =>
-    a.identifier() < b.identifier() ? -1 : 1,
-  );
+  return modules;
 }
 
 function getConcatenatedModuleByInnerModule(

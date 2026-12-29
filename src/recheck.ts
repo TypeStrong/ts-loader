@@ -637,7 +637,6 @@ function recordStaleDeclarationFiles(
     instance.declarationOptions = declarationOptions;
   }
   if (!compilerOptions.declaration && !compilerOptions.composite) {
-    instance.unbundledDeclarationInputs = undefined;
     return;
   }
   const declarationFilePathRegex = compilerOptions.allowJs
@@ -648,15 +647,11 @@ function recordStaleDeclarationFiles(
     [primaryProgram, []],
     [graphProgram, []],
   ]);
-  const unbundledFileNames: string[] = [];
   for (const projectFileName of programs.projectFileNames) {
     if (!declarationFilePathRegex.test(projectFileName)) {
       continue;
     }
     const projectFilePath = resolvedFilePathCache(projectFileName);
-    if (!modulesByFile.get(projectFilePath)?.some(isCompiledByTSLoader)) {
-      unbundledFileNames.push(projectFileName);
-    }
     if (
       // A block is a part of a file whose script has the declarations.
       getFileLayer(fileLayers, projectFilePath)?.blockName === undefined &&
@@ -678,46 +673,6 @@ function recordStaleDeclarationFiles(
       fileNames,
     );
   }
-  instance.unbundledDeclarationInputs = findTransitiveImports(
-    instance,
-    programs,
-    unbundledFileNames,
-  );
-}
-
-/** With the files themselves. */
-function findTransitiveImports(
-  typeScriptInstance: TypeScriptInstance,
-  { graphProgram, projectFileNames, sourceFilePaths }: RecheckPrograms,
-  fileNames: readonly string[],
-): string[] {
-  if (fileNames.length === 0) {
-    return [];
-  }
-  const { resolvedFilePathCache } = typeScriptInstance;
-  const directImports = getCachedDirectResolvedImports(
-    typeScriptInstance,
-    graphProgram,
-    projectFileNames,
-    sourceFilePaths,
-  );
-  // By index, as the names of resolved imports are spelled otherwise on Windows.
-  const indexes = new Map(
-    projectFileNames.map((fileName, index) => [
-      resolvedFilePathCache(fileName),
-      index,
-    ]),
-  );
-  const found = new Set<number>();
-  const queue = [...fileNames];
-  for (let fileName = queue.pop(); fileName; fileName = queue.pop()) {
-    const index = indexes.get(resolvedFilePathCache(fileName));
-    if (index !== undefined && !found.has(index)) {
-      found.add(index);
-      queue.push(...directImports[index]);
-    }
-  }
-  return Array.from(found, index => projectFileNames[index]);
 }
 
 /**

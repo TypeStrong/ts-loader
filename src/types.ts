@@ -384,9 +384,4 @@ export interface TSInstance extends TypeScriptInstance {
   pendingDeclarationFiles: Map<FilePath, PendingDeclarationEmit>;
   /** The compiler options `pendingDeclarationFiles` was emitted with, serialized. */
   declarationOptions?: string;
-  /**
-   * The project files webpack doesn't bundle and what they import: the files
-   * their declarations follow, which no module depends on.
-   */
-  unbundledDeclarationInputs?: readonly string[];
 }

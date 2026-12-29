@@ -1,7 +1,0 @@
-{
-	"compilerOptions": {
-		"module": "commonjs",
-		"declaration": true
-	},
-	"files": ["a.ts", "b.ts", "unbundled.ts"]
-}
