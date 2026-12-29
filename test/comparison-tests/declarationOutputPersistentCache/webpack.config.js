@@ -6,8 +6,8 @@ var path = require('path');
 // - patch0: nothing ts-loader compiles changes, so a new compiler takes every
 //   module from webpack's persistent cache and ts-loader doesn't run. The
 //   .d.ts files come from the cache with the modules.
-// - patch1: b.ts changes and is built. The module of a.ts is taken from the
-//   cache with the unbundled.d.ts of before, which is replaced.
+// - patch1: b.ts changes and is built. So is a.ts, which holds the
+//   unbundled.d.ts that follows b.ts.
 // - patch2: nothing changes again, and the unbundled.d.ts of patch1 is
 //   restored.
 // - patch3: only unbundled.ts changes. No module is of it, so a.ts is built
