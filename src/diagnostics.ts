@@ -220,7 +220,11 @@ export function storeProjectErrorsWithModule(
       copies.push(copy);
     }
   }
-  const fileNames = withoutModule.map(([, { fileName }]) => fileName).sort();
+  // As webpack spells them: it watches what a module's snapshot lists, and
+  // takes TypeScript's spelling on Windows for a file that has gone.
+  const fileNames = withoutModule
+    .map(([, { fileName }]) => path.normalize(fileName))
+    .sort();
   const buildInfo = keeper.buildInfo!;
   if (
     fileNames.length > 0 &&
