@@ -295,6 +295,21 @@ function addPostCompileHooks(
     }
   };
 
+  /** An error of the report fails the build: thrown, webpack 4 doesn't catch it. */
+  const reportThen = (
+    compilation: webpack.Compilation,
+    callback: (error?: Error) => void,
+    next: () => void,
+  ) => {
+    try {
+      report(compilation);
+    } catch (error) {
+      callback(error as Error);
+      return;
+    }
+    next();
+  };
+
   if (loaderUtils.isWebpack5) {
     const attachToCompilation = (compilation: webpack.Compilation) => {
       compilation.hooks.processAssets.tapAsync(
@@ -302,15 +317,10 @@ function addPostCompileHooks(
           name: 'ts-loader',
           stage: webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL,
         },
-        (_assets, callback) => {
-          try {
-            report(compilation);
-          } catch (error) {
-            callback(error as Error);
-            return;
-          }
-          storeChangedModules(compilation, callback);
-        },
+        (_assets, callback) =>
+          reportThen(compilation, callback, () =>
+            storeChangedModules(compilation, callback),
+          ),
       );
     };
 
@@ -319,10 +329,7 @@ function addPostCompileHooks(
   } else {
     loader._compiler!.hooks.afterCompile.tapAsync(
       'ts-loader',
-      (compilation, callback) => {
-        report(compilation);
-        callback();
-      },
+      (compilation, callback) => reportThen(compilation, callback, callback),
     );
   }
 }

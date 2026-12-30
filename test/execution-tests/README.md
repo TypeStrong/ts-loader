@@ -69,6 +69,8 @@ Each entry describes one error, by any of:
 
 An entry needs a `"code"` or a `"message"`; give as much of the rest as the test is about.
 
+An error that fails the whole build (the one webpack passes to its callback, with no stats) counts as the build's one error, given by its `"message"`.
+
 The other properties are optional:
 
 - `"warnings"`: the build's warnings, in the same form. Without it the warnings aren't checked; `[]` says there are none.
