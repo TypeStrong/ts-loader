@@ -53,8 +53,8 @@ webpack(config, (err, stats) => {
         return;
     }
     // An error that fails the build is its one error.
-    const errorsMatch = report('errors', expectation.errors, stats ? stats.compilation.errors : [err]);
-    const warningsMatch = !stats || expectation.warnings === undefined
+    const errorsMatch = report('errors', expectation.errors, stats && !err ? stats.compilation.errors : [err]);
+    const warningsMatch = err || !stats || expectation.warnings === undefined
         || report('warnings', expectation.warnings, stats.compilation.warnings);
     if (!errorsMatch || !warningsMatch) {
         process.exitCode = 1;
