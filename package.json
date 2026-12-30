@@ -63,7 +63,7 @@
     "@types/picomatch": "^4.0.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "babel-loader": "^8.4.1",
+    "babel-loader": "^10.0.0",
     "jasmine": "^7.0.0",
     "knip": "^6.52.0",
     "loader-utils": "^1.4.2",
