@@ -201,7 +201,8 @@ export function reopenTypeScriptApiClosedWithCompiler(instance: TSInstance) {
 
 function replaceTypeScriptApi(instance: TSInstance, afterDeath: boolean) {
   closeTypeScriptApi(instance);
-  // A dead process may be why a removal was never passed on.
+  // A dead process may be why a change or a removal was never passed on.
+  refreshChangedFileLayers(instance);
   forgetRemovedFileLayers(instance, instance.pendingRemovedFiles);
   // Roots that are gone would be errors in the synthetic program.
   forgetMissingFileLayers(instance);
