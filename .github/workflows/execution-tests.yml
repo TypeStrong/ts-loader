@@ -18,6 +18,10 @@ jobs:
         node: [26, 24, 22]
         ts: [7.1.2, next]
         webpack: [4, 5]
+        # There are few macOS runners; Node.js 22 is still tested on Linux and Windows
+        exclude:
+          - os: { name: macOS, runner: macos-latest }
+            node: 22
     runs-on: ${{ matrix.os.runner }}
     # A job takes 1 to 5 minutes; without this, one that hangs runs for 6 hours
     timeout-minutes: 15

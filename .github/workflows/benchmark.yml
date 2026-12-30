@@ -2,6 +2,8 @@ name: benchmark
 
 on:
   pull_request:
+    # closed: the run that starts cancels the one in progress, and runs nothing
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
     inputs:
       base:
@@ -22,6 +24,7 @@ permissions:
 jobs:
   benchmark:
     name: benchmark ${{ matrix.name }}
+    if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:
