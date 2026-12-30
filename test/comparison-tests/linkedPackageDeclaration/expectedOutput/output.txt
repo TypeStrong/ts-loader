@@ -2,7 +2,7 @@ assets by path common/*.ts 110 bytes
   asset common/util.d.ts 38 bytes [emitted] (auxiliary name: main)
   asset common/index.d.ts 36 bytes [emitted] (auxiliary name: main)
   asset common/mid.d.ts 36 bytes [emitted] (auxiliary name: main)
-asset bundle.js 3.26 KiB [emitted] (name: main)
+asset bundle.js 3.45 KiB [emitted] (name: main)
 asset lib/index.d.ts 68 bytes [emitted] (auxiliary name: main)
 asset app.d.ts 36 bytes [emitted] (auxiliary name: main)
 modules by path ./common/*.ts 447 bytes

@@ -1,4 +1,4 @@
-asset bundle.js 1.88 KiB [emitted] (name: main)
+asset bundle.js 2.12 KiB [emitted] (name: main)
 asset .output/types/lib/double.d.ts 55 bytes [emitted] (auxiliary name: main)
 asset .output/types/app.d.ts 35 bytes [emitted] (auxiliary name: main)
 ./app.ts 182 bytes [built] [code generated]

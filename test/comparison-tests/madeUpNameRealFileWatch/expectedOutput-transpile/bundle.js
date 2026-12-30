@@ -1,11 +1,11 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./schema.graphql":
+/***/ "./schema.graphql"
 /*!************************!*\
   !*** ./schema.graphql ***!
   \************************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -14,7 +14,7 @@ exports.document = void 0;
 exports.document = "type Query {\n  id: Int\n}";
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -36,6 +36,12 @@ exports.document = "type Query {\n  id: Int\n}";
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -43,11 +49,11 @@ exports.document = "type Query {\n  id: Int\n}";
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
 (() => {
 "use strict";
-var exports = {};
+let exports = {};
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/

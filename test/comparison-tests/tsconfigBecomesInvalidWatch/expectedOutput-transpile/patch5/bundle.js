@@ -1,15 +1,15 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./dep.ts":
+/***/ "./dep.ts"
 /*!****************!*\
   !*** ./dep.ts ***!
   \****************/
-/***/ (() => {
+() {
 
-throw new Error("Module build failed (from ../../index.js):\nError: \u001b[31merror while parsing tsconfig.json\u001b[39m\n    at Object.loader (/home/user/ts-loader/dist/index.js:54:18)");
+throw new Error("Module build failed (from ../../index.js):\nError: \u001b[31merror while parsing tsconfig.json\u001b[39m\n    at Object.loader (../../dist/index.js:53:18)");
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -31,6 +31,12 @@ throw new Error("Module build failed (from ../../index.js):\nError: \u001b[31mer
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -38,11 +44,11 @@ throw new Error("Module build failed (from ../../index.js):\nError: \u001b[31mer
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
 (() => {
 "use strict";
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/

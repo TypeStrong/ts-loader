@@ -1,11 +1,11 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./a.ts":
+/***/ "./a.ts"
 /*!**************!*\
   !*** ./a.ts ***!
   \**************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -14,13 +14,13 @@ exports.a = void 0;
 exports.a = 2;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./app.ts":
+/***/ "./app.ts"
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 "use strict";
 
@@ -30,13 +30,13 @@ const far_1 = __webpack_require__(/*! ./far */ "./far.ts");
 exports.app = far_1.far;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./dep.ts":
+/***/ "./dep.ts"
 /*!****************!*\
   !*** ./dep.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -45,13 +45,13 @@ exports.dep = void 0;
 exports.dep = 'one';
 
 
-/***/ }),
+/***/ },
 
-/***/ "./far.ts":
+/***/ "./far.ts"
 /*!****************!*\
   !*** ./far.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 "use strict";
 
@@ -61,13 +61,13 @@ const mid_1 = __webpack_require__(/*! ./mid */ "./mid.ts");
 exports.far = mid_1.dep;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./mid.ts":
+/***/ "./mid.ts"
 /*!****************!*\
   !*** ./mid.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 "use strict";
 
@@ -77,7 +77,7 @@ var dep_1 = __webpack_require__(/*! ./dep */ "./dep.ts");
 Object.defineProperty(exports, "dep", ({ enumerable: true, get: function () { return dep_1.dep; } }));
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -99,6 +99,12 @@ Object.defineProperty(exports, "dep", ({ enumerable: true, get: function () { re
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -106,7 +112,7 @@ Object.defineProperty(exports, "dep", ({ enumerable: true, get: function () { re
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
 (() => {
 /*!*****************!*\

@@ -2,11 +2,11 @@
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./dep.ts":
+/***/ "./dep.ts"
 /*!****************!*\
   !*** ./dep.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -14,13 +14,13 @@ exports.value = void 0;
 exports.value = 1;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./mid.ts":
+/***/ "./mid.ts"
 /*!****************!*\
   !*** ./mid.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -29,7 +29,7 @@ const dep_1 = __webpack_require__(/*! ./dep */ "./dep.ts");
 exports.mid = dep_1.value;
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -51,6 +51,12 @@ exports.mid = dep_1.value;
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -58,10 +64,10 @@ exports.mid = dep_1.value;
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
 (() => {
-var exports = {};
+let exports = {};
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/
@@ -74,7 +80,7 @@ exports.app = 'app';
 
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
 (() => {
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!******************!*\
   !*** ./extra.ts ***!
   \******************/

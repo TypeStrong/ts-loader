@@ -1,11 +1,11 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./a.ts":
+/***/ "./a.ts"
 /*!**************!*\
   !*** ./a.ts ***!
   \**************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -14,24 +14,13 @@ exports.a = void 0;
 exports.a = 'a';
 
 
-/***/ }),
+/***/ },
 
-/***/ "./other.js":
-/*!******************!*\
-  !*** ./other.js ***!
-  \******************/
-/***/ ((module) => {
-
-module.exports = 'other once more';
-
-
-/***/ }),
-
-/***/ "./other.ts":
+/***/ "./other.ts"
 /*!******************!*\
   !*** ./other.ts ***!
   \******************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -40,7 +29,18 @@ exports.other = void 0;
 exports.other = 'other again';
 
 
-/***/ })
+/***/ },
+
+/***/ "./other.js"
+/*!******************!*\
+  !*** ./other.js ***!
+  \******************/
+(module) {
+
+module.exports = 'other once more';
+
+
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -62,6 +62,12 @@ exports.other = 'other again';
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -75,7 +81,7 @@ exports.other = 'other again';
 /******/ 	__webpack_require__("./a.ts");
 /******/ 	__webpack_require__("./other.ts");
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
-/******/ 	var __webpack_exports__ = __webpack_require__("./other.js");
+/******/ 	let __webpack_exports__ = __webpack_require__("./other.js");
 /******/ 	
 /******/ })()
 ;

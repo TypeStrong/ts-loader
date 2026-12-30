@@ -1,5 +1,5 @@
-asset bundle.js 434 bytes [emitted] (name: main)
-cached modules 149 bytes [cached] 3 modules
+asset bundle.js 332 bytes [emitted] (name: main)
+cached modules 187 bytes [cached] 3 modules
 ./other.js 30 bytes [built] [code generated]
 
 ERROR in ./app.ts 3:13-18

@@ -1,7 +1,7 @@
 assets by chunk 72 bytes (auxiliary name: main)
   asset b.d.ts 36 bytes [emitted] (auxiliary name: main)
   asset c.d.ts 36 bytes [emitted] (auxiliary name: main)
-asset bundle.js 2.1 KiB [emitted] (name: main)
+asset bundle.js 2.32 KiB [emitted] (name: main)
 asset dep.d.ts 38 bytes [emitted]
 ./dep.ts?copy 148 bytes [built] [code generated]
 ./b.ts 144 bytes [built] [code generated]

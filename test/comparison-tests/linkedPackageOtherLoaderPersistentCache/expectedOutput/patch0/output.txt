@@ -1,4 +1,4 @@
-asset bundle.js 3.29 KiB [emitted] (name: main)
+asset bundle.js 3.48 KiB [emitted] (name: main)
 cached modules 676 bytes [cached] 3 modules
 javascript modules 281 bytes
   ./common/mid.ts 161 bytes [built] [code generated]
@@ -10,6 +10,6 @@ ERROR in common/index.ts
 [1m[31m      TS2322: Type 'number' is not assignable to type 'string'.[39m[22m
 ts-loader-default_db83fb66e6d4c667
  @ ./lib/index.ts 4:15-32
- @ ./app.ts 4:14-28
+ @ ./app.ts 4:14-28 5:0-27
 
 webpack compiled with 1 error

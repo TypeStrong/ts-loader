@@ -2,11 +2,11 @@
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./dep1.ts":
+/***/ "./dep1.ts"
 /*!*****************!*\
   !*** ./dep1.ts ***!
   \*****************/
-/***/ ((module) => {
+(module) {
 
 
 function doSomething(input) {
@@ -14,13 +14,13 @@ function doSomething(input) {
 module.exports = doSomething;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./dep2.ts":
+/***/ "./dep2.ts"
 /*!*****************!*\
   !*** ./dep2.ts ***!
   \*****************/
-/***/ ((module) => {
+(module) {
 
 
 function doSomething(input) {
@@ -28,7 +28,7 @@ function doSomething(input) {
 module.exports = doSomething;
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -50,6 +50,12 @@ module.exports = doSomething;
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -57,10 +63,10 @@ module.exports = doSomething;
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
 (() => {
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/

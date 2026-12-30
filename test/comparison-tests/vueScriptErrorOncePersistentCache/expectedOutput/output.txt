@@ -1,5 +1,5 @@
-asset bundle.js 5.4 KiB [emitted] (name: main)
-runtime modules 670 bytes 3 modules
+asset bundle.js 5.33 KiB [emitted] (name: main)
+runtime modules 583 bytes 3 modules
 cacheable modules 493 bytes
   modules by path ./*.vue 341 bytes
     ./component.vue 85 bytes [built] [code generated]
@@ -8,7 +8,7 @@ cacheable modules 493 bytes
   ./other.ts 126 bytes [built] [code generated]
   ./other.js 26 bytes [built] [code generated]
 
-ERROR in ./component.vue?vue&type=script&lang=ts (../../index.js??ruleSet[1].rules[2]!./block-loader.js!./component.vue?vue&type=script&lang=ts)
+ERROR[ERR_WEBPACK_MODULE] in ./component.vue?vue&type=script&lang=ts (../../index.js??ruleSet[1].rules[2]!./block-loader.js!./component.vue?vue&type=script&lang=ts)
 Module Error (from ./block-loader.js):
 lint: an error from another loader
 Error: lint: an error from another loader

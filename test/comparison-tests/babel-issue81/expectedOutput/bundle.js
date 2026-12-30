@@ -2,11 +2,11 @@
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./a.ts":
+/***/ "./a.ts"
 /*!**************!*\
   !*** ./a.ts ***!
   \**************/
-/***/ (function() {
+() {
 
 
 
@@ -31,7 +31,7 @@ var Foo = /*#__PURE__*/_createClass(function Foo() {
 });
 Foo = __decorate([bar], Foo);
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -39,8 +39,8 @@ Foo = __decorate([bar], Foo);
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
-/******/ 	var __webpack_exports__ = {};
-/******/ 	__webpack_modules__["./a.ts"]();
+/******/ 	let __webpack_exports__ = {};
+/******/ 	__webpack_modules__["./a.ts"].call(__webpack_exports__);
 /******/ 	
 /******/ })()
 ;

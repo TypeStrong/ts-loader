@@ -1,4 +1,4 @@
-asset bundle.js 2.14 KiB [emitted] (name: main)
+asset bundle.js 2.37 KiB [emitted] (name: main)
 ./app.ts 154 bytes [built] [code generated]
 ./other.ts 120 bytes [built] [code generated]
 ./dep.ts 160 bytes [built] [code generated]

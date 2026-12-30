@@ -1,5 +1,5 @@
-assets by status 1.94 KiB [emitted]
-  asset plain.js 1.5 KiB [emitted] (name: plain)
+assets by status 2.18 KiB [emitted]
+  asset plain.js 1.73 KiB [emitted] (name: plain)
   asset other.js 453 bytes [emitted] (name: other)
 assets by status 858 bytes [compared for emit]
   asset x.js 429 bytes [compared for emit] (name: x)

@@ -1,16 +1,16 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./other.js":
+/***/ "./other.js"
 /*!******************!*\
   !*** ./other.js ***!
   \******************/
-/***/ ((module) => {
+(module) {
 
 module.exports = 'other again';
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -32,6 +32,12 @@ module.exports = 'other again';
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -43,7 +49,7 @@ module.exports = 'other again';
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
-/******/ 	var __webpack_exports__ = __webpack_require__("./other.js");
+/******/ 	let __webpack_exports__ = __webpack_require__("./other.js");
 /******/ 	
 /******/ })()
 ;

@@ -1,4 +1,4 @@
-asset bundle.js 3.01 KiB [compared for emit] (name: main)
+asset bundle.js 3.23 KiB [compared for emit] (name: main)
 cached modules 214 bytes [cached] 2 modules
 javascript modules 918 bytes
   ./util.ts 800 bytes [built] [code generated]

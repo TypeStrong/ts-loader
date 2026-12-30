@@ -1,9 +1,9 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
 (() => {
-var exports = {};
+let exports = {};
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/
@@ -16,7 +16,7 @@ exports.app = 'app';
 
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
 (() => {
-var exports = {};
+let exports = {};
 /*!******************!*\
   !*** ./extra.ts ***!
   \******************/
@@ -29,7 +29,7 @@ exports.extra = 'extra';
 
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
 (() => {
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!*****************!*\
   !*** ./user.ts ***!
   \*****************/

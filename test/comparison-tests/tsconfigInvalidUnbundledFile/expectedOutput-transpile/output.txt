@@ -1,4 +1,4 @@
-asset bundle.js 781 bytes [emitted] (name: main)
+asset bundle.js 754 bytes [emitted] (name: main)
 ./src/app.ts 39 bytes [built] [code generated] [2 errors]
 
 ERROR in tsconfig.json
@@ -7,9 +7,9 @@ ERROR in tsconfig.json
 [1m[31m      TS6046: Argument for '--target' option must be: 'es6', 'es2015', 'es2016', 'es2017', 'es2018', 'es2019', 'es2020', 'es2021', 'es2022', 'es2023', 'es2024', 'es2025', 'es2026', 'esnext'.[39m[22m
 ts-loader-default_dfd9021fe3d972f9
 
-ERROR in ./src/app.ts
+ERROR[ERR_WEBPACK_MODULE_BUILD] in ./src/app.ts
 Module build failed (from ../../index.js):
 Error: [31merror while parsing tsconfig.json[39m
-    at Object.loader (dist/index.js:54:18)
+    at Object.loader (dist/index.js:53:18)
 
 webpack compiled with 2 errors

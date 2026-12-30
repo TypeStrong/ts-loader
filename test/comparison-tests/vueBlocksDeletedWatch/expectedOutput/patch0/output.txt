@@ -1,8 +1,8 @@
-asset bundle.js 2.02 KiB [emitted] (name: main)
+asset bundle.js 2.25 KiB [emitted] (name: main)
 asset types/app.d.ts 32 bytes [emitted] (auxiliary name: main)
 ./app.ts 353 bytes [code generated] [1 error]
 
-ERROR in ./app.ts 7:40-66
+ERROR[ERR_WEBPACK_MODULE_NOT_FOUND] in ./app.ts 7:40-66
 Module not found: Error: Can't resolve './component.vue' in '.test/vueBlocksDeletedWatch'
 resolve './component.vue' in '.test/vueBlocksDeletedWatch'
   using description file: package.json (relative path: ./.test/vueBlocksDeletedWatch)
