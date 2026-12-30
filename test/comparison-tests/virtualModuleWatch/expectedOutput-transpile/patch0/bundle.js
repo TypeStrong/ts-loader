@@ -2,23 +2,23 @@
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./effects.ts":
+/***/ "./effects.ts"
 /*!********************!*\
   !*** ./effects.ts ***!
   \********************/
-/***/ (() => {
+() {
 
 
 console.log("effects");
 
 
-/***/ }),
+/***/ },
 
-/***/ "./generated.ts":
+/***/ "./generated.ts"
 /*!**********************!*\
   !*** ./generated.ts ***!
   \**********************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -26,13 +26,13 @@ exports.generated = void 0;
 exports.generated = 1;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./setup.ts":
+/***/ "./setup.ts"
 /*!******************!*\
   !*** ./setup.ts ***!
   \******************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -41,7 +41,7 @@ __webpack_require__(/*! ./effects */ "./effects.ts");
 exports.setup = true;
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -63,6 +63,12 @@ exports.setup = true;
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -70,10 +76,10 @@ exports.setup = true;
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
 (() => {
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/

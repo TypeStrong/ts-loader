@@ -1,17 +1,17 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./lib/externalLib.js":
+/***/ "./lib/externalLib.js"
 /*!****************************!*\
   !*** ./lib/externalLib.js ***!
   \****************************/
-/***/ ((module) => {
+(module) {
 
 module.exports = {
     doSomething: function() { }   
 }
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -33,6 +33,12 @@ module.exports = {
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -40,11 +46,11 @@ module.exports = {
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
 (() => {
 "use strict";
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!********************!*\
   !*** ./src/app.ts ***!
   \********************/

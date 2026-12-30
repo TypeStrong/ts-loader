@@ -1,4 +1,4 @@
-assets by status 2.17 KiB [cached] 1 asset
+assets by status 2.39 KiB [cached] 1 asset
 asset bundle.entry1.js 180 bytes [emitted] (name: entry1)
 cached modules 432 bytes [cached] 2 modules
 ./entry1.ts 41 bytes [built] [code generated]

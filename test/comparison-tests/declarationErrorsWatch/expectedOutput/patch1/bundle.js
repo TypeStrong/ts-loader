@@ -2,11 +2,11 @@
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./anonymous.ts":
+/***/ "./anonymous.ts"
 /*!**********************!*\
   !*** ./anonymous.ts ***!
   \**********************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -17,13 +17,13 @@ class Anonymous {
 exports.Anonymous = Anonymous;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./unrelated.ts":
+/***/ "./unrelated.ts"
 /*!**********************!*\
   !*** ./unrelated.ts ***!
   \**********************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -31,7 +31,7 @@ exports.unrelated = void 0;
 exports.unrelated = 2;
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -53,6 +53,12 @@ exports.unrelated = 2;
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -60,10 +66,10 @@ exports.unrelated = 2;
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
 (() => {
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/

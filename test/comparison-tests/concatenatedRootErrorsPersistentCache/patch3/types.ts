@@ -1,2 +1,4 @@
 export type Count = number;
-export const zero = 0;
+export function zero() {
+  return 0;
+}

@@ -1,6 +1,6 @@
 assets by status 47 bytes [cached] 2 assets
-assets by status 2.26 KiB [emitted]
-  asset bundle.js 2.18 KiB [emitted] (name: main)
+assets by status 2.48 KiB [emitted]
+  asset bundle.js 2.41 KiB [emitted] (name: main)
   asset .output/types/dep.d.ts 75 bytes [emitted] (auxiliary name: main)
 cached modules 120 bytes [cached] 1 module
 ./app.ts 200 bytes [built] [code generated]

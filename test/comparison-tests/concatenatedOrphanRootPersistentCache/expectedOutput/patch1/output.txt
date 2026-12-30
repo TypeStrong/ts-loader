@@ -1,6 +1,5 @@
-asset bundle.js 1.59 KiB [emitted] (name: main)
-cached modules 263 bytes [cached] 4 modules
-runtime modules 396 bytes 2 modules
+asset bundle.js 506 bytes [emitted] (name: main)
+cached modules 239 bytes [cached] 4 modules
 ./other.js 30 bytes [built] [code generated]
 
 ERROR in ./extra.ts 3:13-18

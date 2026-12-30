@@ -1,4 +1,4 @@
-asset plain.js 1.49 KiB [emitted] (name: plain)
+asset plain.js 1.73 KiB [emitted] (name: plain)
 asset other.js 453 bytes [emitted] (name: other)
 asset x.js 429 bytes [emitted] (name: x)
 asset y.js 429 bytes [emitted] (name: y)

@@ -1,4 +1,4 @@
-asset bundle.js 2.08 KiB [emitted] (name: main)
+asset bundle.js 2.3 KiB [emitted] (name: main)
 asset dep.d.ts 30 bytes [emitted] (auxiliary name: main)
 asset b.d.ts 28 bytes [emitted] (auxiliary name: main)
 asset c.d.ts 28 bytes [emitted] (auxiliary name: main)

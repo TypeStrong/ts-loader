@@ -1,4 +1,4 @@
-asset bundle.js 1.81 KiB [emitted] (name: main)
+asset bundle.js 2.03 KiB [emitted] (name: main)
 ./app.ts 166 bytes [code generated]
 ./dep.ts 39 bytes [built] [code generated] [2 errors]
 
@@ -9,10 +9,10 @@ ERROR in tsconfig.json
 ts-loader-default_dfd9021fe3d972f9
  @ ./app.ts 4:14-30
 
-ERROR in ./dep.ts
+ERROR[ERR_WEBPACK_MODULE_BUILD] in ./dep.ts
 Module build failed (from ../../index.js):
 Error: [31merror while parsing tsconfig.json[39m
-    at Object.loader (dist/index.js:54:18)
+    at Object.loader (dist/index.js:53:18)
  @ ./app.ts 4:14-30
 
 webpack compiled with 2 errors

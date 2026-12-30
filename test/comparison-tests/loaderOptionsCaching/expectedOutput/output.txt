@@ -1,11 +1,12 @@
-asset bundle.js 3.78 KiB [emitted] (name: main)
-runtime modules 937 bytes 4 modules
-cacheable modules 205 bytes
-  ./app.ts 52 bytes [built] [code generated]
-  ./submodule-es6/index.ts 153 bytes [built] [code generated]
+asset bundle.js 2.55 KiB [emitted] (name: main)
+runtime modules 180 bytes 1 module
+./app.ts 52 bytes [built] [code generated]
+./submodule-es6/index.ts 153 bytes [built] [code generated]
 
-ERROR in ./app.ts 1:0-25
+ERROR[ERR_WEBPACK_MODULE_NOT_FOUND] in ./app.ts 1:0-25
 Module not found: Error: Can't resolve './submodule-es5' in '.test/loaderOptionsCaching'
+Did you mean './submodule-es6'?
+'submodule-es6' is the closest name in that directory. It differs from the request by 1 character, ignoring case and file extension.
 resolve './submodule-es5' in '.test/loaderOptionsCaching'
   using description file: package.json (relative path: ./.test/loaderOptionsCaching)
     Field 'browser' doesn't contain a valid alias configuration

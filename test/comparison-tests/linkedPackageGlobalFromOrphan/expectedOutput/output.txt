@@ -1,4 +1,4 @@
-asset bundle.js 3.61 KiB [emitted] (name: main)
+asset bundle.js 3.78 KiB [emitted] (name: main)
 modules by path ./common/*.ts 497 bytes
   ./common/index.ts 210 bytes [built] [code generated]
   ./common/mid.ts 161 bytes [built] [code generated]

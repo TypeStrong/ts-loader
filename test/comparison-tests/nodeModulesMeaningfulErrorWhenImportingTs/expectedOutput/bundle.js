@@ -1,15 +1,15 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./node_modules/a/index.ts":
+/***/ "./node_modules/a/index.ts"
 /*!*********************************!*\
   !*** ./node_modules/a/index.ts ***!
   \*********************************/
-/***/ (() => {
+() {
 
-throw new Error("Module build failed (from ../../index.js):\nError: TypeScript emitted no output for /nodeModulesMeaningfulErrorWhenImportingTs/node_modules/a/index.ts. By default, ts-loader will not compile .ts files in node_modules.\nYou should not need to recompile .ts files there, but if you really want to, use the allowTsInNodeModules option.\nSee: https://github.com/Microsoft/TypeScript/issues/12358\n    at makeSourceMapAndFinish (/home/user/ts-loader/dist/index.js:493:18)\n    at successLoader (/home/user/ts-loader/dist/index.js:73:9)\n    at Object.loader (/home/user/ts-loader/dist/index.js:50:37)");
+throw new Error("Module build failed (from ../../index.js):\nError: TypeScript emitted no output for /nodeModulesMeaningfulErrorWhenImportingTs/node_modules/a/index.ts. By default, ts-loader will not compile .ts files in node_modules.\nYou should not need to recompile .ts files there, but if you really want to, use the allowTsInNodeModules option.\nSee: https://github.com/Microsoft/TypeScript/issues/12358\n    at makeSourceMapAndFinish (../../dist/index.js:413:18)\n    at successLoader (../../dist/index.js:70:9)\n    at Object.loader (../../dist/index.js:50:37)");
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -31,6 +31,12 @@ throw new Error("Module build failed (from ../../index.js):\nError: TypeScript e
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -38,11 +44,11 @@ throw new Error("Module build failed (from ../../index.js):\nError: TypeScript e
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
 (() => {
 "use strict";
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/

@@ -2,11 +2,11 @@
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./b.ts":
+/***/ "./b.ts"
 /*!**************!*\
   !*** ./b.ts ***!
   \**************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -15,13 +15,13 @@ const c_1 = __webpack_require__(/*! ./c */ "./c.ts");
 exports.b = c_1.c;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./c.ts":
+/***/ "./c.ts"
 /*!**************!*\
   !*** ./c.ts ***!
   \**************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -29,7 +29,7 @@ exports.c = void 0;
 exports.c = 'changed';
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -51,6 +51,12 @@ exports.c = 'changed';
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -58,10 +64,10 @@ exports.c = 'changed';
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
 (() => {
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!*********************!*\
   !*** ./dep.ts?copy ***!
   \*********************/

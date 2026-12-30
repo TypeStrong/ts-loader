@@ -20,6 +20,12 @@
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -27,18 +33,18 @@
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it uses a non-standard name for the exports (exports).
 (() => {
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!********************!*\
   !*** ./src/app.ts ***!
   \********************/
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.total = void 0;
-const dep_1 = __webpack_require__(Object(function webpackMissingModule() { var e = new Error("Cannot find module './dep'"); e.code = 'MODULE_NOT_FOUND'; throw e; }()));
-exports.total = dep_1.dep;
+const dep_1 = __webpack_require__(Object(function webpackMissingModule() { const e = new Error("Cannot find module './dep'"); e.code = 'MODULE_NOT_FOUND'; throw e; }()));
+exports.total = Object(function webpackMissingModule() { const e = new Error("Cannot find module './dep'"); e.code = 'MODULE_NOT_FOUND'; throw e; }());
 
 })();
 

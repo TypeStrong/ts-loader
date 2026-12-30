@@ -603,7 +603,9 @@ function normaliseString(platformSpecificContent) {
         .replaceAll('\\', '/')
         .replaceAll('//', '/')
         // replace (C:/source/ts-loader/dist/index.js with (ts-loader)
-        .replace(/\(\S+[/|\\](ts-(loader)?|workspace)[/|\\]dist[/|\\]index.js:\d*:\d*\)/g, '(ts-loader)');
+        .replace(/\(\S+[/|\\](ts-(loader)?|workspace)[/|\\]dist[/|\\]index.js:\d*:\d*\)/g, '(ts-loader)')
+        // webpack 5.114 writes that path relative to the test: (../../dist/index.js
+        .replace(/\((?:\.\.\/)+dist\/index.js:\d*:\d*\)/g, '(ts-loader)');
 }
 
 function compareActualAndExpected(_test, actual, expected, patch, file) {

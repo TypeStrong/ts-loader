@@ -1,5 +1,5 @@
-asset bundle.js 726 KiB [emitted] (name: main) 1 related asset
-runtime modules 891 bytes 4 modules
+asset bundle.js 725 KiB [emitted] (name: main) 1 related asset
+runtime modules 804 bytes 4 modules
 cacheable modules 629 KiB
   modules by path ../../node_modules/ 626 KiB
     modules by path ../../node_modules/@vue/ 623 KiB 6 modules

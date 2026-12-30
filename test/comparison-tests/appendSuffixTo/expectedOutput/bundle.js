@@ -2,11 +2,11 @@
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./component.vue":
+/***/ "./component.vue"
 /*!***********************!*\
   !*** ./component.vue ***!
   \***********************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -19,13 +19,13 @@ exports["default"] = {
 };
 
 
-/***/ }),
+/***/ },
 
-/***/ "./helper.ts":
+/***/ "./helper.ts"
 /*!*******************!*\
   !*** ./helper.ts ***!
   \*******************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -35,13 +35,13 @@ function myMethod() {
 }
 
 
-/***/ }),
+/***/ },
 
-/***/ "./index.vue":
+/***/ "./index.vue"
 /*!*******************!*\
   !*** ./index.vue ***!
   \*******************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 
 var __importDefault = (this && this.__importDefault) || function (mod) {
@@ -63,7 +63,7 @@ exports["default"] = {
 };
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -85,6 +85,12 @@ exports["default"] = {
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId].call(module.exports, module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -96,7 +102,7 @@ exports["default"] = {
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
-/******/ 	var __webpack_exports__ = __webpack_require__("./index.vue");
+/******/ 	let __webpack_exports__ = __webpack_require__("./index.vue");
 /******/ 	
 /******/ })()
 ;

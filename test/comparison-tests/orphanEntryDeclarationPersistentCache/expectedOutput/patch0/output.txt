@@ -1,5 +1,5 @@
-assets by status 2.51 KiB [emitted]
-  asset bundle.js 2.44 KiB [emitted] [compared for emit] (name: main)
+assets by status 2.73 KiB [emitted]
+  asset bundle.js 2.67 KiB [emitted] [compared for emit] (name: main)
   asset dep.d.ts 36 bytes [emitted] [compared for emit] (auxiliary name: main)
   asset mid.d.ts 34 bytes [emitted] [compared for emit] (auxiliary name: main)
 asset extra.d.ts 36 bytes [compared for emit] (auxiliary name: main)

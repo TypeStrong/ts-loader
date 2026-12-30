@@ -52,22 +52,22 @@ export function addErrorToModule(
   if (isWebpack5) {
     module.addError(error);
   } else {
-    module.errors.push(error);
+    (module as unknown as Webpack4Module).errors.push(error);
   }
 }
 
 interface Webpack4Module {
-  errors?: webpack.WebpackError[];
+  errors: webpack.WebpackError[];
 }
 
 export function getModuleErrors(
   module: webpack.Module,
 ): Iterable<webpack.WebpackError> {
-  return (
-    (isWebpack5
-      ? module.getErrors()
-      : (module as unknown as Webpack4Module).errors) ?? []
-  );
+  const errors = isWebpack5
+    ? // webpack 5.114 types these as Error[].
+      (module.getErrors() as Iterable<webpack.WebpackError> | undefined)
+    : (module as unknown as Webpack4Module).errors;
+  return errors ?? [];
 }
 
 export function setModuleErrors(

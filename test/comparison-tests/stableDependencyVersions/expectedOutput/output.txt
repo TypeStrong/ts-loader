@@ -1,4 +1,4 @@
-asset bundle.js 2.23 KiB [emitted] (name: main)
+asset bundle.js 2.45 KiB [emitted] (name: main)
 asset dependency-versions.txt 168 bytes [emitted]
 ./app.ts 221 bytes [built] [code generated]
 ./dep.ts 116 bytes [built] [code generated]

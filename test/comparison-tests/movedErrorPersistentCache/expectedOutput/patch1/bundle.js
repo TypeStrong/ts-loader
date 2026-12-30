@@ -1,11 +1,11 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./types.ts":
+/***/ "./types.ts"
 /*!******************!*\
   !*** ./types.ts ***!
   \******************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -14,13 +14,13 @@ exports.zero = void 0;
 exports.zero = 0;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./util.ts":
+/***/ "./util.ts"
 /*!*****************!*\
   !*** ./util.ts ***!
   \*****************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 "use strict";
 
@@ -42,7 +42,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 __exportStar(__webpack_require__(/*! ./types */ "./types.ts"), exports);
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -64,6 +64,12 @@ __exportStar(__webpack_require__(/*! ./types */ "./types.ts"), exports);
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId].call(module.exports, module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -71,11 +77,11 @@ __exportStar(__webpack_require__(/*! ./types */ "./types.ts"), exports);
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
 (() => {
 "use strict";
-var exports = {};
+let exports = {};
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/

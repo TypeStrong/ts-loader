@@ -109,7 +109,7 @@ export function createWatchSession(config: Configuration): Promise<WatchSession>
             });
           },
           close() {
-            return new Promise<void>((resolve) => watching.close(() => resolve()));
+            return new Promise<void>((resolve) => watching!.close(() => resolve()));
           },
         });
       }

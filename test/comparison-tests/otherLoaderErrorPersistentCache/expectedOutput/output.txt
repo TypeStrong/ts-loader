@@ -1,9 +1,9 @@
-asset bundle.js 2.1 KiB [emitted] (name: main)
+asset bundle.js 2.31 KiB [emitted] (name: main)
 ./a.ts 114 bytes [built] [code generated] [2 errors]
 ./other.ts 126 bytes [built] [code generated]
 ./other.js 26 bytes [built] [code generated]
 
-ERROR in ./a.ts
+ERROR[ERR_WEBPACK_MODULE] in ./a.ts
 Module Error (from ./lint-loader.js):
 lint: an error from another loader
 Error: lint: an error from another loader
