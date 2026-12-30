@@ -1,0 +1,4 @@
+assets by status 736 bytes [cached] 1 asset
+cached modules 112 bytes [cached] 1 module
+./app.ts 116 bytes [built]
+webpack compiled successfully

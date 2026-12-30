@@ -243,16 +243,24 @@ export function storeProjectErrorsWithModule(
  * changes, and so ts-loader checks them.
  */
 async function addProjectFilesToSnapshot(
-  { fileSystemInfo, startTime, options }: webpack.Compilation,
+  { fileSystemInfo, compiler, options }: webpack.Compilation,
   { buildInfo }: webpack.Module,
 ) {
   const fileNames = buildInfo?.tsLoaderProjectFiles;
   if (!fileNames || !buildInfo?.snapshot) {
     return;
   }
+  // A start time as a module's own has: merged with a snapshot that has
+  // none, the module's would no longer catch a file saved during the build.
   const snapshot = await promisify(
     fileSystemInfo.createSnapshot.bind(fileSystemInfo),
-  )(startTime, fileNames, null, null, options.snapshot.module);
+  )(
+    compiler.fsStartTime || Date.now(),
+    fileNames,
+    null,
+    null,
+    options.snapshot.module,
+  );
   // Without one, webpack couldn't make it: the module is stored as it is.
   if (snapshot) {
     buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
