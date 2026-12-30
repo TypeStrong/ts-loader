@@ -1,0 +1,14 @@
+asset bundle.js 736 bytes [compared for emit] (name: main)
+cached modules 228 bytes [cached] 2 modules
+
+ERROR in ./app.ts other.ts
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mother.ts(1,14)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ts-loader-default_db83fb66e6d4c667-project
+
+ERROR in ./app.ts types.ts
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mtypes.ts(3,14)[39m[22m
+[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
+ts-loader-default_db83fb66e6d4c667-project
+
+webpack compiled with 2 errors

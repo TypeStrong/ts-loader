@@ -1,5 +1,6 @@
 asset bundle.js 2.37 KiB [emitted] [compared for emit] (name: main)
-cached modules 314 bytes [cached] 2 modules
+cached modules 160 bytes [cached] 1 module
+./app.ts 154 bytes [built]
 ./other.ts 120 bytes [built] [code generated]
 
 ERROR in dep.ts

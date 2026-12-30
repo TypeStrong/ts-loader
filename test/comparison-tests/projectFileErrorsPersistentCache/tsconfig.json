@@ -1,0 +1,10 @@
+{
+	"compilerOptions": {
+		"module": "commonjs"
+	},
+	"files": [
+		"app.ts",
+		"b.ts",
+		"other.ts"
+	]
+}

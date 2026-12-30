@@ -8,8 +8,10 @@ import {
   determineModulesByFile,
   emitPendingDeclarationFiles,
   makeReportFilesMatcher,
+  rebuildModulesWithProjectFiles,
   reportPendingTypeScriptDiagnostics,
   storeChangedModules,
+  storeProjectErrorsWithModule,
 } from './diagnostics';
 import type { ModulesByFile } from './diagnostics';
 import {
@@ -294,6 +296,7 @@ function addPostCompileHooks(
         compilation,
         getModulesByFile,
       );
+      storeProjectErrorsWithModule(instance, compilation, getModulesByFile);
       emitPendingDeclarationFiles(instance, compilation, getModulesByFile);
     }
   };
@@ -312,7 +315,13 @@ function addPostCompileHooks(
             callback(error as Error);
             return;
           }
-          storeChangedModules(compilation, callback);
+          rebuildModulesWithProjectFiles(compilation, error => {
+            if (error) {
+              callback(error);
+              return;
+            }
+            storeChangedModules(compilation, callback);
+          });
         },
       );
     };

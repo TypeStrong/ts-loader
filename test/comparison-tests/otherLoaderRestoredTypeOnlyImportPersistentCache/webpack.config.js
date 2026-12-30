@@ -5,9 +5,11 @@ var path = require('path');
 // `value` from models.ts through types.ts, by type-only imports, so neither
 // is a module and webpack does not build dep.ts again when models.ts changes.
 // - patch0: models.ts changes that type and other.ts changes, and a new
-//   compiler builds other.ts only; the modules of dep.ts and app.ts come from
-//   webpack's persistent cache. dep.ts is checked again all the same, with
-//   the text webpack compiled, and its new error is reported.
+//   compiler builds other.ts; the module of dep.ts comes from webpack's
+//   persistent cache. dep.ts is checked again all the same, with the text
+//   webpack compiled, and its new error is reported. app.ts is built too: it
+//   is the module ts-loader keeps the errors of files without a module with,
+//   and so depends on models.ts.
 module.exports = {
     mode: 'development',
     entry: ['./app.ts', './other.ts'],

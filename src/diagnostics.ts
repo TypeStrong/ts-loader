@@ -27,6 +27,7 @@ import {
   setModuleErrors,
   toAssetPath,
   toForwardSlashPath,
+  tsLoaderProjectSource,
   tsLoaderSource,
   wasModuleBuilt,
 } from './loaderUtils';
@@ -98,12 +99,7 @@ export function reportPendingTypeScriptDiagnostics(
   const errorsBefore = new Map<webpack.Module, string[]>();
 
   for (const [filePath, pending] of instance.pendingDiagnostics) {
-    const declarationErrors =
-      instance.pendingDeclarationFiles.get(filePath)?.errors ?? [];
-    const errors =
-      declarationErrors.length === 0
-        ? pending.errors
-        : [...pending.errors, ...declarationErrors];
+    const errors = getPendingErrors(instance, filePath, pending);
     const moduleKey = getPendingModuleKey(instance, pending);
     const associatedModules = modulesByFile.get(moduleKey);
 
@@ -154,6 +150,190 @@ export function reportPendingTypeScriptDiagnostics(
   }
 
   updateConcatenatedModuleErrors(compilation, instance.loaderOptions);
+}
+
+/**
+ * webpack's persistent cache keeps a module's errors and not the
+ * compilation's. An error of a file that has no module (a project file that
+ * webpack doesn't bundle, the config) would so be missing from a build that
+ * webpack takes whole from its cache, in which no loader runs to report it.
+ * A copy of each is kept with one module of the instance, for webpack to
+ * report from there in such a build.
+ *
+ * The copies have a mark of their own, so that they are told from the
+ * module's errors. Every build that ts-loader runs in takes away those of the
+ * build before, which webpack has reported by now, and reports the errors
+ * themselves. Only with the persistent cache: the copies count as errors of
+ * the module that keeps them.
+ */
+export function storeProjectErrorsWithModule(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+  getModulesByFile: () => ModulesByFile,
+) {
+  if (!hasPersistentCache(compilation)) {
+    return;
+  }
+  const { loaderOptions } = instance;
+  const projectSource = tsLoaderProjectSource(loaderOptions);
+  const isCopy = (error: Error) =>
+    (error as webpack.WebpackError)?.details === projectSource;
+  const getCopyMessages = (module: webpack.Module) =>
+    Array.from(getModuleErrors(module))
+      .filter(isCopy)
+      .map(({ message }) => message);
+
+  compilation.errors = compilation.errors.filter(error => !isCopy(error));
+  const messagesBefore = new Map<webpack.Module, string[]>();
+  let firstModule: webpack.Module | undefined;
+  let previousKeeper: webpack.Module | undefined;
+  forEachModule(compilation, module => {
+    if (!isModuleOfInstance(module, loaderOptions)) {
+      return;
+    }
+    firstModule ??= module;
+    if (module.buildInfo?.tsLoaderProjectFiles !== undefined) {
+      previousKeeper ??= module;
+    }
+    const messages = getCopyMessages(module);
+    if (messages.length > 0) {
+      messagesBefore.set(module, messages);
+      setModuleErrors(
+        module,
+        Array.from(getModuleErrors(module)).filter(error => !isCopy(error)),
+      );
+    }
+  });
+
+  // The module that kept them before, so that no other has to be stored.
+  const keeper = previousKeeper ?? firstModule;
+  const withoutModule = getPendingWithoutModule(instance, getModulesByFile);
+  if (keeper !== undefined && withoutModule.length > 0) {
+    for (const [filePath, pending] of withoutModule) {
+      for (const error of getPendingErrors(instance, filePath, pending)) {
+        // No position: webpack would show it as one in the module.
+        const copy = makeError(loaderOptions, error.message, error.file ?? '');
+        copy.details = projectSource;
+        addErrorToModule(keeper, copy);
+      }
+    }
+    messagesBefore.set(keeper, messagesBefore.get(keeper) ?? []);
+
+    const fileNames = withoutModule.map(([, { fileName }]) => fileName).sort();
+    const buildInfo = keeper.buildInfo!;
+    if (
+      JSON.stringify(buildInfo.tsLoaderProjectFiles) !==
+      JSON.stringify(fileNames)
+    ) {
+      buildInfo.tsLoaderProjectFiles = fileNames;
+      getOrCreate(modulesToRebuildWithFiles, compilation, () => new Map()).set(
+        keeper,
+        fileNames,
+      );
+      noteChangedModule(compilation, keeper);
+    }
+  }
+
+  for (const [module, messages] of messagesBefore) {
+    const messagesNow = getCopyMessages(module);
+    if (
+      messagesNow.length !== messages.length ||
+      messagesNow.some((message, index) => message !== messages[index])
+    ) {
+      noteChangedModule(compilation, module);
+    }
+  }
+}
+
+function hasPersistentCache(compilation: webpack.Compilation): boolean {
+  const { cache } = compilation.compiler.options;
+  return isWebpack5 && typeof cache === 'object' && cache.type === 'filesystem';
+}
+
+/**
+ * The files whose errors reportPendingTypeScriptDiagnostics puts on no
+ * module, with or without errors now.
+ */
+function getPendingWithoutModule(
+  instance: TSInstance,
+  getModulesByFile: () => ModulesByFile,
+): [FilePath, PendingTypeScriptDiagnostics][] {
+  if (instance.pendingDiagnostics.size === 0) {
+    return [];
+  }
+  const modulesByFile = getModulesByFile();
+  return Array.from(instance.pendingDiagnostics).filter(
+    ([filePath, pending]) => {
+      const moduleKey = getPendingModuleKey(instance, pending);
+      return moduleKey === filePath && !modulesByFile.has(moduleKey);
+    },
+  );
+}
+
+/** By module, the files that it is to be built again for when they change. */
+const modulesToRebuildWithFiles = new WeakMap<
+  webpack.Compilation,
+  Map<webpack.Module, readonly string[]>
+>();
+
+/**
+ * No module depends on a file that webpack doesn't bundle, so a change to
+ * one would leave every module in webpack's persistent cache, and the copies
+ * of its errors with them. The module that keeps the copies is made to
+ * depend on these files: when one changes it is built again, so ts-loader
+ * runs and checks them.
+ */
+export function rebuildModulesWithProjectFiles(
+  compilation: webpack.Compilation,
+  callback: (error?: Error | null) => void,
+) {
+  const modules = Array.from(modulesToRebuildWithFiles.get(compilation) ?? []);
+  modulesToRebuildWithFiles.delete(compilation);
+  const { fileSystemInfo } = compilation;
+  function next(error?: Error | null) {
+    const entry = modules.pop();
+    if (error || entry === undefined) {
+      callback(error);
+      return;
+    }
+    const [module, fileNames] = entry;
+    const buildInfo = module.buildInfo!;
+    // A module without one isn't kept in the cache.
+    if (!buildInfo.snapshot) {
+      next();
+      return;
+    }
+    fileSystemInfo.createSnapshot(
+      compilation.startTime,
+      fileNames,
+      null,
+      null,
+      compilation.options.snapshot.module,
+      (snapshotError, snapshot) => {
+        if (!snapshotError && snapshot && buildInfo.snapshot) {
+          buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
+            buildInfo.snapshot,
+            snapshot,
+          );
+        }
+        next(snapshotError);
+      },
+    );
+  }
+  next();
+}
+
+/** With those of emitting the file's declarations. */
+function getPendingErrors(
+  instance: TSInstance,
+  filePath: FilePath,
+  pending: PendingTypeScriptDiagnostics,
+): webpack.WebpackError[] {
+  const declarationErrors =
+    instance.pendingDeclarationFiles.get(filePath)?.errors ?? [];
+  return declarationErrors.length === 0
+    ? pending.errors
+    : [...pending.errors, ...declarationErrors];
 }
 
 /**
