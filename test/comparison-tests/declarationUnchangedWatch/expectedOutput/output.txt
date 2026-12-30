@@ -1,7 +1,7 @@
-asset bundle.js 2.15 KiB [emitted] (name: main)
-asset .output/types/dep.d.ts 53 bytes [emitted]
-asset .output/types/other.d.ts 36 bytes [emitted]
-asset .output/types/app.d.ts 11 bytes [emitted]
+asset bundle.js 2.38 KiB [emitted] (name: main)
+asset .output/types/dep.d.ts 53 bytes [emitted] (auxiliary name: main)
+asset .output/types/other.d.ts 36 bytes [emitted] (auxiliary name: main)
+asset .output/types/app.d.ts 11 bytes [emitted] (auxiliary name: main)
 ./app.ts 200 bytes [built] [code generated]
 ./dep.ts 153 bytes [built] [code generated]
 ./other.ts 120 bytes [built] [code generated]

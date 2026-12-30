@@ -1,4 +1,4 @@
-asset bundle.js 2.23 KiB [emitted] (name: main)
-./app.ts 332 bytes [built] [code generated]
-./submodule/submodule.tsx 124 bytes [built] [code generated]
+asset bundle.js 2.45 KiB [emitted] (name: main)
+./app.ts 328 bytes [built] [code generated]
+./submodule/submodule.tsx 121 bytes [built] [code generated]
 webpack compiled successfully

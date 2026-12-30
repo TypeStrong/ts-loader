@@ -1,8 +1,8 @@
-asset bundle.js 2.32 KiB [emitted] (name: main)
+asset bundle.js 2.54 KiB [emitted] (name: main)
 cached modules 120 bytes [cached] 1 module
 ./app.ts 353 bytes [code generated]
 
-ERROR in ./app.ts 7:40-66
+ERROR[ERR_WEBPACK_MODULE_NOT_FOUND] in ./app.ts 7:40-66
 Module not found: Error: Can't resolve './component.vue' in '.test/compilerProcessRestartVueDeletedWatch'
 resolve './component.vue' in '.test/compilerProcessRestartVueDeletedWatch'
   using description file: package.json (relative path: ./.test/compilerProcessRestartVueDeletedWatch)

@@ -1,9 +1,9 @@
 /******/ (() => { // webpackBootstrap
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
 (() => {
 "use strict";
-var exports = {};
+let exports = {};
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/

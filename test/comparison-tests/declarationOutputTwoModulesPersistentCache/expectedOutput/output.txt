@@ -1,0 +1,8 @@
+asset bundle.js 2.3 KiB [emitted] (name: main)
+asset dep.d.ts 30 bytes [emitted] (auxiliary name: main)
+asset b.d.ts 28 bytes [emitted] (auxiliary name: main)
+asset c.d.ts 28 bytes [emitted] (auxiliary name: main)
+./dep.ts 148 bytes [built] [code generated]
+./b.ts 144 bytes [built] [code generated]
+./c.ts 112 bytes [built] [code generated]
+webpack compiled successfully

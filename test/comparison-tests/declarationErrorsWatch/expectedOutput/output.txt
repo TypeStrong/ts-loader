@@ -1,7 +1,7 @@
-asset bundle.js 2.27 KiB [emitted] (name: main)
-asset .output/types/anonymous.d.ts 82 bytes [emitted]
-asset .output/types/unrelated.d.ts 40 bytes [emitted]
-asset .output/types/app.d.ts 11 bytes [emitted]
+asset bundle.js 2.49 KiB [emitted] (name: main)
+asset .output/types/anonymous.d.ts 82 bytes [emitted] (auxiliary name: main)
+asset .output/types/unrelated.d.ts 40 bytes [emitted] (auxiliary name: main)
+asset .output/types/app.d.ts 11 bytes [emitted] (auxiliary name: main)
 ./app.ts 230 bytes [built] [code generated]
 ./anonymous.ts 181 bytes [built] [code generated] [1 error]
 ./unrelated.ts 128 bytes [built] [code generated]

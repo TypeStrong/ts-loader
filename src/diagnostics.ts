@@ -10,6 +10,7 @@ import type {
   FileLocation,
   FilePath,
   LoaderOptions,
+  PendingDeclarationFile,
   PendingTypeScriptDiagnostics,
   Severity,
   TSInstance,
@@ -93,7 +94,7 @@ export function reportPendingTypeScriptDiagnostics(
   }
 
   // What each module webpack didn't build held before - see
-  // storeModulesWithChangedErrors.
+  // storeChangedModules.
   const errorsBefore = new Map<webpack.Module, string[]>();
 
   for (const [filePath, pending] of instance.pendingDiagnostics) {
@@ -148,7 +149,7 @@ export function reportPendingTypeScriptDiagnostics(
       keysNow.length !== keys.length ||
       keysNow.some((key, index) => key !== keys[index])
     ) {
-      noteChangedErrors(compilation, module);
+      noteChangedModule(compilation, module);
     }
   }
 
@@ -184,53 +185,38 @@ function updateConcatenatedModuleErrors(
 }
 
 /**
- * The modules whose errors ts-loader changed in a compilation that didn't
- * build them: the end-of-build check found other errors in a file than the
- * ones webpack restored with its module.
+ * Modules whose errors or declaration files changed in a compilation that
+ * didn't build them.
  */
-const modulesWithChangedErrors = new WeakMap<
-  webpack.Compilation,
-  Set<webpack.Module>
->();
+const modulesToStore = new WeakMap<webpack.Compilation, Set<webpack.Module>>();
 
-function noteChangedErrors(
+function noteChangedModule(
   compilation: webpack.Compilation,
   module: webpack.Module,
 ) {
-  getOrCreate(modulesWithChangedErrors, compilation, () => new Set()).add(
-    module,
-  );
+  getOrCreate(modulesToStore, compilation, () => new Set()).add(module);
 }
 
 /**
  * webpack writes a module to its persistent cache when it builds it, and a
- * module it restored from there is only written again by chance (when the
- * file it is stored in is rewritten). So a module whose errors changed
- * without a build is stored here, as webpack stores one it built. Otherwise
- * the next build that takes it from the cache reports what the cache has:
- * errors since fixed, or none where there are some now.
+ * restored one only by chance. So a module whose errors or declaration files
+ * changed without a build is written here, or the next build would restore
+ * the old ones.
  *
  * `Compilation/modules` is the name webpack keeps its modules under.
  */
-export function storeModulesWithChangedErrors(
+export function storeChangedModules(
   compilation: webpack.Compilation,
   callback: (error?: Error | null) => void,
 ) {
-  const modules = modulesWithChangedErrors.get(compilation);
-  if (modules === undefined) {
-    callback();
-    return;
-  }
-  modulesWithChangedErrors.delete(compilation);
+  const modules = modulesToStore.get(compilation) ?? [];
+  modulesToStore.delete(compilation);
   const modulesCache = compilation.getCache('Compilation/modules');
   Promise.all(
     Array.from(modules, module =>
       modulesCache.storePromise(module.identifier(), null, module),
     ),
-  ).then(
-    () => callback(),
-    (error: Error) => callback(error),
-  );
+  ).then(() => callback(), callback);
 }
 
 /**
@@ -284,21 +270,137 @@ function getResourceKey(instance: TSInstance, resource: string): FilePath {
 /**
  * `pendingDeclarationFiles` is never cleared, so a rebuild that doesn't touch a
  * file keeps its assets.
+ *
+ * On webpack 5 a bundled file's declarations are also stored in its module
+ * (`buildInfo.assets`). webpack emits them from there in a build it takes
+ * from its persistent cache, where no loader runs.
  */
 export function emitPendingDeclarationFiles(
   instance: TSInstance,
   compilation: webpack.Compilation,
+  getModulesByFile: () => ModulesByFile,
 ) {
-  for (const { files } of instance.pendingDeclarationFiles.values()) {
-    for (const file of files) {
-      file.asset ??= createAsset(file.text);
-      emitAsset(
-        compilation,
-        toAssetPath(compilation.compiler.outputPath, file.fileName),
-        file.asset,
-      );
+  const { outputPath } = compilation.compiler;
+  const hosts = isWebpack5
+    ? getInstanceModules(instance, compilation)
+    : new Set<webpack.Module>();
+  // Costly, so only done when there are declarations to store.
+  const modulesByFile =
+    hosts.size === 0 || instance.pendingDeclarationFiles.size === 0
+      ? undefined
+      : getModulesByFile();
+  const emittedFiles = new Map<string, PendingDeclarationFile>();
+  const pathsByHost = new Map<webpack.Module, Set<string>>();
+
+  for (const [filePath, emit] of instance.pendingDeclarationFiles) {
+    const host = modulesByFile
+      ?.get(getDeclarationHostKey(instance, filePath))
+      ?.find(module => isModuleOfInstance(module, instance.loaderOptions));
+    for (const file of emit.files) {
+      const assetPath = toAssetPath(outputPath, file.fileName);
+      emittedFiles.set(assetPath, file);
+      if (host !== undefined) {
+        getOrCreate(pathsByHost, host, () => new Set()).add(assetPath);
+      }
     }
   }
+
+  // Remove what webpack emitted from the cache: emitting a path again with
+  // different content is reported as a conflict.
+  for (const host of hosts) {
+    for (const key of host.buildInfo!.tsLoaderDeclarationAssets ?? []) {
+      compilation.deleteAsset(compilation.getPath(key, {}));
+    }
+  }
+
+  const concatenatedModules = getConcatenatedModuleByInnerModule(compilation);
+  for (const host of hosts) {
+    const buildInfo = host.buildInfo!;
+    const hostPaths = Array.from(pathsByHost.get(host) ?? []);
+    const keysBefore = new Set<string>(buildInfo.tsLoaderDeclarationAssets);
+    let changed = hostPaths.length !== keysBefore.size;
+    const assetsNow = hostPaths.map(assetPath => {
+      const key = escapePathTemplate(assetPath);
+      const file = emittedFiles.get(assetPath)!;
+      const assetBefore: webpack.sources.Source | undefined = keysBefore.has(
+        key,
+      )
+        ? buildInfo.assets?.[key]
+        : undefined;
+      // An unchanged asset is reused, so webpack doesn't write the file again.
+      file.asset ??=
+        assetBefore !== undefined && String(assetBefore.source()) === file.text
+          ? assetBefore
+          : createAsset(file.text);
+      changed ||= assetBefore !== file.asset;
+      return [key, file.asset] as const;
+    });
+    // List the files under the module's chunks, as webpack does for a cached
+    // module. Stats are then the same whether or not the cache was used.
+    for (const chunk of compilation.chunkGraph.getModuleChunksIterable(
+      concatenatedModules.get(host) ?? host,
+    )) {
+      hostPaths.forEach(assetPath => chunk.auxiliaryFiles.add(assetPath));
+    }
+    if (changed) {
+      const assets = (buildInfo.assets ??= Object.create(null));
+      keysBefore.forEach(key => delete assets[key]);
+      Object.assign(assets, Object.fromEntries(assetsNow));
+      buildInfo.tsLoaderDeclarationAssets = assetsNow.map(([key]) => key);
+      noteChangedModule(compilation, host);
+    }
+  }
+
+  for (const [assetPath, file] of emittedFiles) {
+    file.asset ??= createAsset(file.text);
+    emitAsset(compilation, assetPath, file.asset);
+  }
+}
+
+/**
+ * A file can have several modules, and only one may store its declarations:
+ * two cached copies that differ are a conflict. It is the module requested
+ * without a query or, for a made-up file name, the one of its resource.
+ */
+function getDeclarationHostKey(
+  instance: TSInstance,
+  filePath: FilePath,
+): FilePath {
+  const resource = instance.pendingDiagnostics.get(filePath)?.resource;
+  return resource === undefined ||
+    getResourceKey(instance, parseResource(resource).path) === filePath
+    ? filePath
+    : getResourceKey(instance, resource);
+}
+
+function getInstanceModules(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+): Set<webpack.Module> {
+  const modules = new Set<webpack.Module>();
+  forEachModule(compilation, module => {
+    if (isModuleOfInstance(module, instance.loaderOptions)) {
+      modules.add(module);
+    }
+  });
+  return modules;
+}
+
+function getConcatenatedModuleByInnerModule(
+  compilation: webpack.Compilation,
+): Map<webpack.Module, webpack.Module> {
+  const concatenatedModules = new Map<webpack.Module, webpack.Module>();
+  for (const module of compilation.modules) {
+    for (const part of (module as Partial<ConcatenatedModule>).modules ?? []) {
+      concatenatedModules.set(part, module);
+    }
+  }
+  return concatenatedModules;
+}
+
+/** webpack treats an asset key as a path template, so `[name]` is escaped. */
+function escapePathTemplate(assetPath: string): string {
+  return assetPath.replace(/\[([\w:]+)\]/g, '[\\$1\\]');
 }
 
 export function buildTypeScriptErrors(
@@ -623,7 +725,7 @@ export function removeTSLoaderErrorsOfModules(
   }
   for (const module of modulesWithErrors) {
     if (!wasModuleBuilt(compilation, module)) {
-      noteChangedErrors(compilation, module);
+      noteChangedModule(compilation, module);
     }
   }
   compilation.errors = compilation.errors.filter(

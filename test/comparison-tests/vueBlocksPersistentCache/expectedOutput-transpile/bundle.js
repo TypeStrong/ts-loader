@@ -1,11 +1,11 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./app.ts":
+/***/ "./app.ts"
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 "use strict";
 
@@ -14,24 +14,90 @@ exports.name = void 0;
 exports.name = 'app';
 
 
-/***/ }),
+/***/ },
 
-/***/ "./other.js":
+/***/ "./plain.vue?vue&type=script&lang=ts"
+/*!*******************************************!*\
+  !*** ./plain.vue?vue&type=script&lang=ts ***!
+  \*******************************************/
+(__unused_webpack_module, exports) {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const count = 'plain script';
+exports["default"] = { name: 'plain', count };
+
+
+/***/ },
+
+/***/ "./plain.vue?vue&type=template&ts=true"
+/*!*********************************************!*\
+  !*** ./plain.vue?vue&type=template&ts=true ***!
+  \*********************************************/
+(__unused_webpack_module, exports) {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.render = render;
+const shown = 'plain template';
+function render() {
+    return shown;
+}
+
+
+/***/ },
+
+/***/ "./suffixed.vue?vue&type=script&lang=ts"
+/*!**********************************************!*\
+  !*** ./suffixed.vue?vue&type=script&lang=ts ***!
+  \**********************************************/
+(__unused_webpack_module, exports) {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const count = 'suffixed script';
+exports["default"] = { name: 'suffixed', count };
+
+
+/***/ },
+
+/***/ "./suffixed.vue?vue&type=template&ts=true"
+/*!************************************************!*\
+  !*** ./suffixed.vue?vue&type=template&ts=true ***!
+  \************************************************/
+(__unused_webpack_module, exports) {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.render = render;
+const shown = 'suffixed template';
+function render() {
+    return shown;
+}
+
+
+/***/ },
+
+/***/ "./other.js"
 /*!******************!*\
   !*** ./other.js ***!
   \******************/
-/***/ ((module) => {
+(module) {
 
 module.exports = 1;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./plain.vue":
+/***/ "./plain.vue"
 /*!*******************!*\
   !*** ./plain.vue ***!
   \*******************/
-/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 __webpack_require__.r(__webpack_exports__);
@@ -45,46 +111,13 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = ({ ..._plain_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"], render: _plain_vue_vue_type_template_ts_true__WEBPACK_IMPORTED_MODULE_1__.render });
 
 
-/***/ }),
+/***/ },
 
-/***/ "./plain.vue?vue&type=script&lang=ts":
-/*!*******************************************!*\
-  !*** ./plain.vue?vue&type=script&lang=ts ***!
-  \*******************************************/
-/***/ ((__unused_webpack_module, exports) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-const count = 'plain script';
-exports["default"] = { name: 'plain', count };
-
-
-/***/ }),
-
-/***/ "./plain.vue?vue&type=template&ts=true":
-/*!*********************************************!*\
-  !*** ./plain.vue?vue&type=template&ts=true ***!
-  \*********************************************/
-/***/ ((__unused_webpack_module, exports) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.render = render;
-const shown = 'plain template';
-function render() {
-    return shown;
-}
-
-
-/***/ }),
-
-/***/ "./suffixed.vue":
+/***/ "./suffixed.vue"
 /*!**********************!*\
   !*** ./suffixed.vue ***!
   \**********************/
-/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 __webpack_require__.r(__webpack_exports__);
@@ -98,40 +131,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = ({ ..._suffixed_vue_vue_type_script_lang_ts__WEBPACK_IMPORTED_MODULE_0__["default"], render: _suffixed_vue_vue_type_template_ts_true__WEBPACK_IMPORTED_MODULE_1__.render });
 
 
-/***/ }),
-
-/***/ "./suffixed.vue?vue&type=script&lang=ts":
-/*!**********************************************!*\
-  !*** ./suffixed.vue?vue&type=script&lang=ts ***!
-  \**********************************************/
-/***/ ((__unused_webpack_module, exports) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-const count = 'suffixed script';
-exports["default"] = { name: 'suffixed', count };
-
-
-/***/ }),
-
-/***/ "./suffixed.vue?vue&type=template&ts=true":
-/*!************************************************!*\
-  !*** ./suffixed.vue?vue&type=template&ts=true ***!
-  \************************************************/
-/***/ ((__unused_webpack_module, exports) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.render = render;
-const shown = 'suffixed template';
-function render() {
-    return shown;
-}
-
-
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -153,6 +153,12 @@ function render() {
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -161,32 +167,21 @@ function render() {
 /******/ 	
 /************************************************************************/
 /******/ 	/* webpack/runtime/define property getters */
-/******/ 	(() => {
-/******/ 		// define getter functions for harmony exports
-/******/ 		__webpack_require__.d = (exports, definition) => {
-/******/ 			for(var key in definition) {
-/******/ 				if(__webpack_require__.o(definition, key) && !__webpack_require__.o(exports, key)) {
-/******/ 					Object.defineProperty(exports, key, { enumerable: true, get: definition[key] });
-/******/ 				}
+/******/ 	// define getter/value functions for harmony exports
+/******/ 	__webpack_require__.d = (exports, definition) => {
+/******/ 		for(var key in definition) {
+/******/ 			if(__webpack_require__.o(definition, key) && !__webpack_require__.o(exports, key)) {
+/******/ 				Object.defineProperty(exports, key, { enumerable: true, get: definition[key] });
 /******/ 			}
-/******/ 		};
-/******/ 	})();
+/******/ 		}
+/******/ 	};
 /******/ 	
 /******/ 	/* webpack/runtime/hasOwnProperty shorthand */
-/******/ 	(() => {
-/******/ 		__webpack_require__.o = (obj, prop) => (Object.prototype.hasOwnProperty.call(obj, prop))
-/******/ 	})();
+/******/ 	__webpack_require__.o = (obj, prop) => (Object.prototype.hasOwnProperty.call(obj, prop));
 /******/ 	
 /******/ 	/* webpack/runtime/make namespace object */
-/******/ 	(() => {
-/******/ 		// define __esModule on exports
-/******/ 		__webpack_require__.r = (exports) => {
-/******/ 			if(typeof Symbol !== 'undefined' && Symbol.toStringTag) {
-/******/ 				Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
-/******/ 			}
-/******/ 			Object.defineProperty(exports, '__esModule', { value: true });
-/******/ 		};
-/******/ 	})();
+/******/ 	// define __esModule on exports
+/******/ 	__webpack_require__.r = (exports) => (Object.defineProperties(exports, { [Symbol.toStringTag]: { value: 'Module' }, __esModule: { value: true } }));
 /******/ 	
 /************************************************************************/
 /******/ 	
@@ -196,7 +191,7 @@ function render() {
 /******/ 	__webpack_require__("./plain.vue");
 /******/ 	__webpack_require__("./app.ts");
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
-/******/ 	var __webpack_exports__ = __webpack_require__("./other.js");
+/******/ 	let __webpack_exports__ = __webpack_require__("./other.js");
 /******/ 	
 /******/ })()
 ;

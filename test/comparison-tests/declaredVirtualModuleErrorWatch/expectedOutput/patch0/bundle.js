@@ -2,11 +2,11 @@
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./app.ts":
+/***/ "./app.ts"
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 
 var __importDefault = (this && this.__importDefault) || function (mod) {
@@ -19,26 +19,26 @@ exports.value = generated_1.default.anything;
 exports.bad = 'x';
 
 
-/***/ }),
+/***/ },
 
-/***/ "./generated.ts":
+/***/ "./generated.ts"
 /*!**********************!*\
   !*** ./generated.ts ***!
   \**********************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports["default"] = { text: 'x' };
 
 
-/***/ }),
+/***/ },
 
-/***/ "./other.ts":
+/***/ "./other.ts"
 /*!******************!*\
   !*** ./other.ts ***!
   \******************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -46,7 +46,7 @@ exports.other = void 0;
 exports.other = 2;
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -68,6 +68,12 @@ exports.other = 2;
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId].call(module.exports, module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -80,7 +86,7 @@ exports.other = 2;
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
 /******/ 	__webpack_require__("./app.ts");
-/******/ 	var __webpack_exports__ = __webpack_require__("./other.ts");
+/******/ 	let __webpack_exports__ = __webpack_require__("./other.ts");
 /******/ 	
 /******/ })()
 ;

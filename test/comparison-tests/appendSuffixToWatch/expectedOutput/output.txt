@@ -1,4 +1,4 @@
-asset bundle.entry2.js 2.17 KiB [emitted] (name: entry2)
+asset bundle.entry2.js 2.39 KiB [emitted] (name: entry2)
 asset bundle.entry1.js 176 bytes [emitted] (name: entry1)
 ./entry1.ts 37 bytes [built] [code generated]
 ./entry2.ts 323 bytes [built] [code generated]

@@ -37,6 +37,12 @@ for the reasons under "When to stop".
   the heading of the version that is not yet released, written as the entries
   around it are. Leave the version in `package.json` alone: it is bumped in a
   release PR of its own. Update `README.md` for a new or changed option.
+- Before the first push, and before each later one, read your whole diff
+  against the base branch and make it as small and as free of repetition as
+  it can be without changing what it does: one place for each piece of
+  logic, the codebase's own helpers where they exist, names that make a
+  comment unnecessary, nothing the task doesn't need. The reviewer looks for
+  the same and holds the PR until it finds none.
 - Before pushing, run what CI will run on the change: `npm run build`,
   `npm run lint`, `npm run format:check`, `npm run knip`, the `check:` script
   of any test harness you touched, and the tests that cover the change.
@@ -60,6 +66,16 @@ Each round:
    before asking for a review. A red build is not reviewed. For a failure on
    Windows only, AGENTS.md says where to look first and how to re-run the
    comparison tests there without a full CI run.
+
+   Don't wait on jobs that have no runner yet. If no job has failed, the
+   jobs that are left are all `queued` (none is running), and lint, format,
+   knip and the comparison and execution tests have each passed on at least
+   one operating system, start the review once 15 minutes have gone by with
+   no job finishing. The macOS runners are the usual cause. Say in the final
+   report which jobs the round didn't wait for. This starts the review
+   early and nothing else: if one of those jobs fails later, fix it as any
+   red build, and **Ready** still needs every job green on the approved
+   commit.
 2. Use the `pr-reviewer` subagent, a new one each round. Give it only:
    the PR number, the task exactly as written above, and the round number.
    Do not give it your reasoning, your plan, or your view of the diff: its
@@ -74,7 +90,10 @@ Each round:
    report.
 5. Otherwise, for each **blocking** finding: fix it, or, if it is wrong,
    decline it with the reason. Do not fix a finding you believe is wrong just
-   to close it.
+   to close it. A simplification is a blocking finding like any other: the
+   rounds go on until the reviewer finds nothing more to simplify. Decline
+   one only if it would change behaviour, or leaves the code no shorter and
+   no clearer.
 6. In the same push, for each **nit**: fix it if that is cheap and in scope;
    otherwise decline it in one line.
 7. Answer every finding where the next reviewer will look for it. One that
@@ -112,7 +131,7 @@ Stop, and report, at the first of these:
 
 - **Ready**: the reviewer's verdict is `approve` and CI is green on the same
   commit.
-- **Five rounds** have run without getting there.
+- **Eight rounds** have run without getting there.
 - **A dispute**: the reviewer has raised the same blocking finding twice and
   you have declined it twice. Two agents will not settle it; I will.
 - **A decision that is mine**: the fix would change the task's scope, break a
@@ -140,8 +159,8 @@ One message, when you stop:
 - **Outcome**: ready to land, or which stop condition was hit.
 - **PR**: the link, and the commit the verdict and CI apply to.
 - **What was built**, in a few lines.
-- **What review changed**: per round, the blocking findings and how each was
-  settled.
+- **What review changed**: per round, the blocking findings, simplifications
+  included, and how each was settled.
 - **Declined**: findings you did not act on, each with its reason.
 - **Open nits**: the nits of the approving round, which were left as they
   are.

@@ -1,11 +1,11 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./foo.ts":
+/***/ "./foo.ts"
 /*!****************!*\
   !*** ./foo.ts ***!
   \****************/
-/***/ (function(__unused_webpack_module, exports, __webpack_require__) {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 "use strict";
 
@@ -48,17 +48,17 @@ const sString = __importStar(__webpack_require__(/*! a */ "./node_modules/a/inde
 exports.s = sString;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./node_modules/a/index.js":
+/***/ "./node_modules/a/index.js"
 /*!*********************************!*\
   !*** ./node_modules/a/index.js ***!
   \*********************************/
-/***/ ((module) => {
+(module) {
 
 module.exports = 'a';
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -80,6 +80,12 @@ module.exports = 'a';
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId].call(module.exports, module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -87,11 +93,11 @@ module.exports = 'a';
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
 (() => {
 "use strict";
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/

@@ -2,11 +2,11 @@
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./hub.ts":
+/***/ "./hub.ts"
 /*!****************!*\
   !*** ./hub.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -14,13 +14,13 @@ exports.hub = void 0;
 exports.hub = 1;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./mid.ts":
+/***/ "./mid.ts"
 /*!****************!*\
   !*** ./mid.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -29,13 +29,13 @@ const hub_1 = __webpack_require__(/*! ./hub */ "./hub.ts");
 exports.mid = hub_1.hub;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./top.ts":
+/***/ "./top.ts"
 /*!****************!*\
   !*** ./top.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -45,7 +45,7 @@ const mid_1 = __webpack_require__(/*! ./mid */ "./mid.ts");
 exports.top = mid_1.mid;
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -67,6 +67,12 @@ exports.top = mid_1.mid;
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -74,10 +80,10 @@ exports.top = mid_1.mid;
 /******/ 	}
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
 (() => {
-var exports = __webpack_exports__;
+let exports = __webpack_exports__;
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/

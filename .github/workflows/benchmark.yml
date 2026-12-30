@@ -2,6 +2,8 @@ name: benchmark
 
 on:
   pull_request:
+    # closed: the run that starts cancels the one in progress, and runs nothing
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
     inputs:
       base:
@@ -22,6 +24,7 @@ permissions:
 jobs:
   benchmark:
     name: benchmark ${{ matrix.name }}
+    if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:
@@ -118,7 +121,7 @@ jobs:
       # there. The step summary above still carries the numbers for everyone.
       - name: comment on PR
         if: always() && github.event_name == 'pull_request'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           MARKER: <!-- ts-loader-benchmark:${{ matrix.id }} -->
           TITLE: Benchmark (${{ matrix.title }})

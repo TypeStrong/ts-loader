@@ -4,11 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
+    # closed: see the concurrency group below
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A run for a pull request cancels the one before it. So does the run that
+# closing or merging the pull request starts, which then skips every job:
+# without it, the jobs of a finished pull request stay queued for the few
+# macOS runners there are, ahead of the pull requests still open.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -16,20 +22,25 @@ concurrency:
 jobs:
   comparison-tests:
     name: comparison tests
+    if: github.event.action != 'closed'
     uses: ./.github/workflows/comparison-tests.yml
 
   execution-tests:
     name: execution tests
+    if: github.event.action != 'closed'
     uses: ./.github/workflows/execution-tests.yml
 
   lint:
     name: lint
+    if: github.event.action != 'closed'
     uses: ./.github/workflows/lint.yml
 
   format:
     name: format
+    if: github.event.action != 'closed'
     uses: ./.github/workflows/format.yml
 
   knip:
     name: knip
+    if: github.event.action != 'closed'
     uses: ./.github/workflows/knip.yml

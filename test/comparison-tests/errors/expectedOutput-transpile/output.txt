@@ -1,4 +1,4 @@
-asset bundle.js 811 bytes [emitted] (name: main)
+asset bundle.js 859 bytes [emitted] (name: main)
 ./app.ts 28 bytes [built] [code generated] [2 errors]
 
 ERROR in app.ts
@@ -7,14 +7,15 @@ ERROR in app.ts
 [1m[31m      TS1005: ',' expected.[39m[22m
 ts-loader-default_dfd9021fe3d972f9
 
-ERROR in ./app.ts 3:1
+ERROR[ERR_WEBPACK_MODULE_PARSE] in ./app.ts 3:1
 Module parse failed: Unexpected token (3:1)
+File was parsed as module type 'javascript/auto'.
 File was processed with these loaders:
  * ../../index.js
 You may need an additional loader to handle the result of these loaders.
-| "use strict";
-| var a;
->  == 0;
-|
+  2 | var a;
+> 3 |  == 0;
+    |  ^
+  4 |
 
 webpack compiled with 2 errors

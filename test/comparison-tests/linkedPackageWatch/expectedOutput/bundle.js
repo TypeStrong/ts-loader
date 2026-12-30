@@ -2,11 +2,11 @@
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./app.ts":
+/***/ "./app.ts"
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -16,13 +16,13 @@ exports.total = lib_1.count;
 console.log(lib_1.label, exports.total);
 
 
-/***/ }),
+/***/ },
 
-/***/ "./common/index.ts":
+/***/ "./common/index.ts"
 /*!*************************!*\
   !*** ./common/index.ts ***!
   \*************************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -31,13 +31,13 @@ const mid_1 = __webpack_require__(/*! ./mid */ "./common/mid.ts");
 exports.label = mid_1.mid;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./common/mid.ts":
+/***/ "./common/mid.ts"
 /*!***********************!*\
   !*** ./common/mid.ts ***!
   \***********************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -46,13 +46,13 @@ const util_1 = __webpack_require__(/*! ./util */ "./common/util.ts");
 exports.mid = util_1.value;
 
 
-/***/ }),
+/***/ },
 
-/***/ "./common/util.ts":
+/***/ "./common/util.ts"
 /*!************************!*\
   !*** ./common/util.ts ***!
   \************************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -60,13 +60,13 @@ exports.value = void 0;
 exports.value = 'count';
 
 
-/***/ }),
+/***/ },
 
-/***/ "./lib/index.ts":
+/***/ "./lib/index.ts"
 /*!**********************!*\
   !*** ./lib/index.ts ***!
   \**********************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -76,7 +76,7 @@ Object.defineProperty(exports, "label", ({ enumerable: true, get: function () { 
 exports.count = 1;
 
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -98,6 +98,12 @@ exports.count = 1;
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -109,7 +115,7 @@ exports.count = 1;
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
-/******/ 	var __webpack_exports__ = __webpack_require__("./app.ts");
+/******/ 	let __webpack_exports__ = __webpack_require__("./app.ts");
 /******/ 	
 /******/ })()
 ;

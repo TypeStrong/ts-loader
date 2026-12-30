@@ -10,7 +10,7 @@ import {
   emitPendingDeclarationFiles,
   makeReportFilesMatcher,
   reportPendingTypeScriptDiagnostics,
-  storeModulesWithChangedErrors,
+  storeChangedModules,
 } from './diagnostics';
 import type { ModulesByFile } from './diagnostics';
 import {
@@ -283,7 +283,7 @@ function addPostCompileHooks(
         compilation,
         getModulesByFile,
       );
-      emitPendingDeclarationFiles(instance, compilation);
+      emitPendingDeclarationFiles(instance, compilation, getModulesByFile);
     }
   };
 
@@ -301,7 +301,7 @@ function addPostCompileHooks(
             callback(error as Error);
             return;
           }
-          storeModulesWithChangedErrors(compilation, callback);
+          storeChangedModules(compilation, callback);
         },
       );
     };
