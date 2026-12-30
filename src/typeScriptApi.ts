@@ -28,6 +28,7 @@ import {
   setFileLayer,
   wasEverLayered,
 } from './fileLayers';
+import { getCustomModuleResolver } from './customModuleResolver';
 import { buildTypeScriptErrors } from './diagnostics';
 import type {
   CachedFileLayer,
@@ -85,6 +86,7 @@ export function createTypeScriptInstance(
     resolvedFilePathCache,
     configFilePath: path.resolve(configFilePath),
     configOverrides: getConfigOverrides(loaderOptions),
+    customResolveModuleName: loaderOptions.resolveModuleName,
     useCaseSensitiveFileNames,
     outputPath,
     inputFiles,
@@ -135,6 +137,9 @@ function createProcessState(
     watcherChangedFiles: undefined,
     programErrorsSource: undefined,
     programErrors: undefined,
+    resolveModuleNameErrors: new Map(),
+    resolveModuleNameCache: new Map(),
+    customModuleResolver: undefined,
   };
 }
 
@@ -423,6 +428,7 @@ export function recordChangesSinceLastBuild(
   removedFiles: ReadonlySet<string> | undefined,
 ) {
   typeScriptInstance.overriddenConfig = undefined;
+  typeScriptInstance.resolveModuleNameCache.clear();
   if (modifiedFiles === undefined && removedFiles === undefined) {
     typeScriptInstance.pendingInvalidation = true;
     typeScriptInstance.watcherChangedFiles = undefined;
@@ -1385,6 +1391,10 @@ function getOrphanProgramParams(
 ): NonNullable<TypeScriptInstance['orphanProgramParams']> {
   let cached = typeScriptInstance.orphanProgramParams;
   if (cached?.primaryConfig !== primaryConfig) {
+    const moduleResolver = getCustomModuleResolver(
+      typeScriptInstance,
+      primaryConfig.options,
+    );
     const params = {
       rootFiles: [
         ...new Set([
@@ -1393,9 +1403,20 @@ function getOrphanProgramParams(
         ]),
       ].sort(),
       compilerOptions: primaryConfig.options,
-      options: { projectReferences: primaryConfig.projectReferences },
+      options: {
+        projectReferences: primaryConfig.projectReferences,
+        moduleResolver,
+      },
     };
-    cached = { primaryConfig, params, configuration: JSON.stringify(params) };
+    cached = {
+      primaryConfig,
+      params,
+      // A `ModuleResolver` holds the API client, so its id stands in for it.
+      configuration: JSON.stringify({
+        ...params,
+        options: { ...params.options, moduleResolver: moduleResolver?.id },
+      }),
+    };
     typeScriptInstance.orphanProgramParams = cached;
   }
   return cached;

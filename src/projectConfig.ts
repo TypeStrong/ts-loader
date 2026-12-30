@@ -19,8 +19,12 @@ export function getConfigOverrides(
   loaderOptions: LoaderOptions,
 ): ConfigOverrides | undefined {
   const compilerOptions = loaderOptions.compilerOptions ?? {};
+  // A custom resolver needs the synthetic program as well: the API takes
+  // one there, but not on the project it opens from tsconfig.json.
   return loaderOptions.context === undefined &&
-    Object.keys(compilerOptions).length === 0
+    Object.keys(compilerOptions).length === 0 &&
+    (loaderOptions.resolveModuleName === undefined ||
+      loaderOptions.transpileOnly)
     ? undefined
     : { compilerOptions, context: loaderOptions.context };
 }

@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as webpack from 'webpack';
 
 import { createColors } from './colors';
+import { recordResolveModuleNameErrors } from './customModuleResolver';
 import {
   determineModulesByFile,
   emitPendingDeclarationFiles,
@@ -31,6 +32,7 @@ import type {
   LoaderOptions,
   LogLevel,
   ResolvedFilePathCache,
+  ResolveModuleNameContext as LoaderResolveModuleNameContext,
   TSInstance,
 } from './types';
 import * as loaderUtils from './loaderUtils';
@@ -259,6 +261,7 @@ function addPostCompileHooks(
       try {
         recheckAllTransitiveDependants(instance, compilation, getModulesByFile);
         recordProgramDiagnostics(instance, compilation);
+        recordResolveModuleNameErrors(instance, compilation);
       } catch (error) {
         if (!restartTypeScriptApiIfDead(instance)) {
           throw error;
@@ -439,6 +442,7 @@ const validLoaderOptions = Object.keys({
   reportFiles: true,
   allowTsInNodeModules: true,
   projectReferences: true,
+  resolveModuleName: true,
   useCaseSensitiveFileNames: true,
 } satisfies Record<keyof LoaderOptions, true>);
 
@@ -451,6 +455,17 @@ Please take a look at the options you are supplying; the following are valid opt
 ${validLoaderOptions.join(' / ')}
 `);
     }
+  }
+
+  // v9 called it with (moduleName, containingFile, compilerOptions,
+  // compilerHost, parentResolver); such a function would run, and misresolve.
+  if (
+    typeof loaderOptions.resolveModuleName === 'function' &&
+    loaderOptions.resolveModuleName.length > 3
+  ) {
+    throw new Error(
+      `The 'resolveModuleName' option has a new signature in ts-loader 10: (moduleName, containingDirectory, context). The function supplied takes ${loaderOptions.resolveModuleName.length} parameters, as ts-loader 9's did. See https://github.com/TypeStrong/ts-loader#resolvemodulename`,
+    );
   }
 
   if (
@@ -692,4 +707,5 @@ export = loader;
 namespace loader {
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   export interface Options extends LoaderOptions {}
+  export type ResolveModuleNameContext = LoaderResolveModuleNameContext;
 }

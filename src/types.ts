@@ -3,11 +3,16 @@ import type { Asset } from './loaderUtils';
 import type {
   all,
   API,
+  CompilerOptions,
   Diagnostic,
   flattenDiagnosticMessage,
+  ModuleResolver,
   ParsedCommandLine,
+  ResolutionMode,
+  ResolvedModule,
   Snapshot,
   sortAndDeduplicateDiagnostics,
+  StaticModuleResolution,
   SyntheticProjectId,
 } from 'typescript/sync';
 import type { createFileSystemLayer } from 'typescript/fs';
@@ -62,7 +67,35 @@ export interface LoaderOptions {
   appendTsxSuffixTo: (RegExp | string)[];
   allowTsInNodeModules: boolean;
   projectReferences?: boolean;
+  resolveModuleName?: CustomResolveModuleName;
   useCaseSensitiveFileNames?: boolean;
+}
+
+export interface ResolveModuleNameContext {
+  /** Whether the import is resolved as ESM or CommonJS, where that matters. */
+  resolutionMode: ResolutionMode | undefined;
+  compilerOptions: CompilerOptions;
+  /**
+   * TypeScript's own resolution; `moduleName` and `containingDirectory`
+   * default to the ones being resolved.
+   */
+  resolveDefault(
+    moduleName?: string,
+    containingDirectory?: string,
+  ): ResolvedModule | undefined;
+}
+
+/**
+ * Not classic ts-loader's signature: the API says which directory an import
+ * is in, not which file, and has no compiler host. Returning `undefined`
+ * leaves the module to TypeScript's own resolution.
+ */
+interface CustomResolveModuleName {
+  (
+    moduleName: string,
+    containingDirectory: string,
+    context: ResolveModuleNameContext,
+  ): StaticModuleResolution | undefined;
 }
 
 export interface SyntheticProgram {
@@ -89,7 +122,10 @@ export interface ProjectFiles {
 interface OrphanProgramParams {
   rootFiles: string[];
   compilerOptions: ParsedCommandLine['options'];
-  options: { projectReferences: ParsedCommandLine['projectReferences'] };
+  options: {
+    projectReferences: ParsedCommandLine['projectReferences'];
+    moduleResolver: ModuleResolver | undefined;
+  };
 }
 
 export interface ConfigOverrides {
@@ -294,6 +330,19 @@ export interface TypeScriptProcessState {
   /** What `programErrors` was read from. */
   programErrorsSource: Snapshot | ParsedCommandLine | undefined;
   programErrors: webpack.WebpackError[] | undefined;
+  /** By import (mode, name and directory). */
+  resolveModuleNameErrors: Map<
+    string,
+    { moduleName: string; containingDirectory: string; message: string }
+  >;
+  /**
+   * What the `resolveModuleName` option gave for each import (mode, name and
+   * directory) in this build; cleared before each build, as files can come
+   * and go between them.
+   */
+  resolveModuleNameCache: Map<string, StaticModuleResolution | undefined>;
+  customModuleResolver:
+    { resolver: ModuleResolver; configuration: string } | undefined;
 }
 
 /** The rest is kept when the process is replaced. */
@@ -302,11 +351,13 @@ export interface TypeScriptInstance extends TypeScriptProcessState {
   /** Real-cased, as given to the API - not a canonical key. */
   configFilePath: string;
   /**
-   * The `compilerOptions`/`context` loader options, when either is set. The
-   * project the API opens from tsconfig.json can't take them, so every file
-   * is then compiled in the synthetic program.
+   * The `compilerOptions`/`context` loader options, when either is set, or
+   * when `resolveModuleName` is. The project the API opens from
+   * tsconfig.json can't take them, so every file is then compiled in the
+   * synthetic program.
    */
   configOverrides?: ConfigOverrides;
+  customResolveModuleName: LoaderOptions['resolveModuleName'];
   useCaseSensitiveFileNames: boolean;
   outputPath: string | undefined;
   inputFiles: InputFiles;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 10.1.0
+
+- [feat: support `resolveModuleName` via the TypeScript 7.1 module resolver API](https://github.com/TypeStrong/ts-loader/pull/1715) - thanks @johnnyreilly
+
+The `resolveModuleName` loader option, which 10.0.0 removed, is back for builds that type check. Its signature has changed from v9: it is called with `(moduleName, containingDirectory, context)`, returns `{ resolvedFileName, originalPath?, packageId? }`, and returning `undefined` leaves the module to TypeScript's own resolution. `context.resolveDefault()` replaces `parentResolver`. A function that takes more than three parameters, as a v9 one does, is reported as an error. `resolveTypeReferenceDirective` is still removed. See [resolveModuleName](README.md#resolvemodulename).
+
 ## 10.0.1
 
 - [fix: emit declaration files in a build that webpack takes from its persistent cache](https://github.com/TypeStrong/ts-loader/pull/1815) [#1332] - thanks @johnnyreilly
