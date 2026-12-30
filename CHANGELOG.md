@@ -4,16 +4,14 @@
 
 - [fix: state that ts-loader keeps between builds and compilers](https://github.com/TypeStrong/ts-loader/pull/1841) [#1836] [#1837] [#1838] [#1839] - thanks @johnnyreilly
 
-Four fixes, found by reading through the state ts-loader keeps:
+Four fixes:
 
-- With webpack's persistent cache (`cache: { type: 'filesystem' }`), a build in which webpack took every module from its cache reported no errors for the project's files that have no webpack module (a file that only a type is imported from, a file that nothing imports), nor those of the config: webpack caches the errors of modules only, and no loader runs in such a build. ts-loader now keeps a copy of these errors with one of its modules, which webpack reports from the cache. That module is built again when one of those files changes, so that they are checked again.
-- Where two compilers shared one loader options object (two configs built from the same `module.rules`), the `transpileOnly` default, which depends on whether the compiler has `fork-ts-checker-webpack-plugin`, was whatever the first compiler to run had worked out, for both.
-- A compiler made from a child compiler that ts-loader runs in closed that child compiler's TypeScript process when it finished, mid-build. ts-loader started another, with the warning "The TypeScript compiler process stopped unexpectedly and was restarted."
-- With the `compilerOptions` or `context` loader option, in watch mode: after a `tsconfig.json` that couldn't be used was mended, an error put meanwhile in a file that webpack doesn't bundle was not reported.
+- With webpack's persistent cache (`cache: { type: 'filesystem' }`), a build that webpack took whole from its cache reported no errors for the config, nor for project files that have no webpack module (a file only a type is imported from, a file nothing imports). ts-loader now keeps a copy of these errors with one of its modules, which is built again when one of those files changes.
+- Two compilers that shared one loader options object also shared the `transpileOnly` default, which depends on whether the compiler has `fork-ts-checker-webpack-plugin`.
+- A compiler made from a child compiler closed that child compiler's TypeScript process when it finished, mid-build ("The TypeScript compiler process stopped unexpectedly and was restarted.").
+- With the `compilerOptions` or `context` loader option, in watch mode: an error put in a file that webpack doesn't bundle while `tsconfig.json` couldn't be used was not reported once it was mended.
 
-Not covered, for the first of these: a new project file that nothing imports isn't noticed by a build taken whole from the cache. And the copies are kept with one module: if it leaves the build while every other module is cached, they are missing until ts-loader next runs; if it later comes back from the cache in a build that ts-loader doesn't run in, the copies it had are reported again.
-
-Two visible changes, both only with the persistent cache. webpack's stats count the copies as errors of the module that keeps them (`./app.ts 116 bytes [built] [2 errors]`). And in a build taken whole from the cache, such an error is listed under that module, without a position of its own; the message still names the file and the position.
+For the first: webpack's stats count the copies as errors of the module that keeps them (`./app.ts 116 bytes [built] [2 errors]`). A new project file that nothing imports isn't noticed by a build taken whole from the cache, nor are the copies reported in one that the keeping module is no longer part of.
 
 ## 10.0.1
 
