@@ -152,8 +152,6 @@ function recheckChangedFiles(
     changedFileNames,
   );
   if (programs === undefined) {
-    // No file can be checked until the config can be used.
-    instance.recheckEverything = true;
     forgetStoredFileErrors(instance);
     keepWatchingProjectFiles(instance, compilation);
     return undefined;
@@ -173,7 +171,6 @@ function recheckChangedFiles(
   );
   if (getPrimaryConfigErrors(instance, programs.primaryProgram).length > 0) {
     // Errors stored for a file here would take the config's off its module.
-    instance.recheckEverything = true;
     forgetStoredFileErrors(instance);
   } else {
     recordRecheckDiagnostics(
@@ -237,6 +234,7 @@ function watchProjectFile(
  */
 function forgetStoredFileErrors(instance: TSInstance) {
   const { fileLayers } = instance;
+  instance.recheckEverything = true;
   for (const [filePath, pending] of instance.pendingDiagnostics) {
     // A `keepsStoredErrors` file's are all there is to go by.
     if (

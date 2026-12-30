@@ -492,10 +492,11 @@ function getOptionsHash(loaderOptions: LoaderOptions) {
 
 function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
   const loaderOptions = loaderUtils.getOptions(loaderContext);
+  const compiler = loaderContext._compiler!;
 
   const compilerOptionsCache = loaderUtils.getOrCreate(
     loaderOptionsCache,
-    loaderContext._compiler!,
+    compiler,
     () => new WeakMap<LoaderOptions, LoaderOptions>(),
   );
   const cached = compilerOptionsCache.get(loaderOptions);
@@ -506,7 +507,7 @@ function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
   validateLoaderOptions(loaderOptions);
 
   const hasForkTsCheckerWebpackPlugin =
-    loaderContext._compiler?.options.plugins?.some(
+    compiler.options.plugins?.some(
       plugin =>
         plugin !== null &&
         typeof plugin === 'object' &&

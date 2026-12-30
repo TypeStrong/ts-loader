@@ -11,6 +11,8 @@ Four fixes, found by reading through the state ts-loader keeps:
 - A compiler made from a child compiler that ts-loader runs in closed that child compiler's TypeScript process when it finished, mid-build. ts-loader started another, with the warning "The TypeScript compiler process stopped unexpectedly and was restarted."
 - With the `compilerOptions` or `context` loader option, in watch mode: after a `tsconfig.json` that couldn't be used was mended, an error put meanwhile in a file that webpack doesn't bundle was not reported.
 
+Not covered, for the first of these: a new project file that nothing imports isn't noticed by a build taken whole from the cache. And the copies are kept with one module: if it leaves the build while every other module is cached, they are missing until ts-loader next runs; if it later comes back from the cache in a build that ts-loader doesn't run in, the copies it had are reported again.
+
 Two visible changes, both only with the persistent cache. webpack's stats count the copies as errors of the module that keeps them (`./app.ts 116 bytes [built] [2 errors]`). And in a build taken whole from the cache, such an error is listed under that module, without a position of its own; the message still names the file and the position.
 
 ## 10.0.1

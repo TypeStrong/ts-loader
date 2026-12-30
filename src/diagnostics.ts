@@ -187,15 +187,22 @@ export function storeProjectErrorsWithModule(
 
   compilation.errors = compilation.errors.filter(error => !isCopy(error));
   const messagesBefore = new Map<webpack.Module, string>();
-  let firstModule: webpack.Module | undefined;
-  let previousKeeper: webpack.Module | undefined;
+  // The one that kept them before, so that no other has to be stored. By
+  // identifier among several: webpack's order of modules varies between runs.
+  let keeper: webpack.Module | undefined;
+  const isKeeper = (module: webpack.Module | undefined) =>
+    module?.buildInfo?.tsLoaderProjectFiles !== undefined;
   forEachModule(compilation, module => {
     if (!isModuleOfInstance(module, loaderOptions)) {
       return;
     }
-    firstModule ??= module;
-    if (module.buildInfo?.tsLoaderProjectFiles !== undefined) {
-      previousKeeper ??= module;
+    if (
+      keeper === undefined ||
+      (isKeeper(module) === isKeeper(keeper)
+        ? module.identifier() < keeper.identifier()
+        : isKeeper(module))
+    ) {
+      keeper = module;
     }
     const messages = getCopyMessages(module);
     if (messages !== noMessages) {
@@ -207,8 +214,6 @@ export function storeProjectErrorsWithModule(
     }
   });
 
-  // The module that kept them before, so that no other has to be stored.
-  const keeper = previousKeeper ?? firstModule;
   const withoutModule = getPendingWithoutModule(instance, getModulesByFile);
   if (keeper !== undefined && withoutModule.length > 0) {
     for (const [filePath, pending] of withoutModule) {
@@ -228,10 +233,11 @@ export function storeProjectErrorsWithModule(
       JSON.stringify(fileNames)
     ) {
       buildInfo.tsLoaderProjectFiles = fileNames;
-      getOrCreate(modulesToRebuildWithFiles, compilation, () => new Map()).set(
-        keeper,
-        fileNames,
-      );
+      getOrCreate(
+        projectFilesBySnapshotModule,
+        compilation,
+        () => new Map(),
+      ).set(keeper, fileNames);
       noteChangedModule(compilation, keeper);
     }
   }
@@ -268,8 +274,8 @@ function getPendingWithoutModule(
   );
 }
 
-/** By module, the files that it is to be built again for when they change. */
-const modulesToRebuildWithFiles = new WeakMap<
+/** By module, the files to add to its snapshot. */
+const projectFilesBySnapshotModule = new WeakMap<
   webpack.Compilation,
   Map<webpack.Module, readonly string[]>
 >();
@@ -281,11 +287,11 @@ const modulesToRebuildWithFiles = new WeakMap<
  * depend on these files: when one changes it is built again, so ts-loader
  * runs and checks them.
  */
-function rebuildModulesWithProjectFiles(
+function addProjectFilesToModuleSnapshots(
   compilation: webpack.Compilation,
 ): Promise<void[]> {
-  const modules = modulesToRebuildWithFiles.get(compilation) ?? [];
-  modulesToRebuildWithFiles.delete(compilation);
+  const modules = projectFilesBySnapshotModule.get(compilation) ?? [];
+  projectFilesBySnapshotModule.delete(compilation);
   const { fileSystemInfo } = compilation;
   return Promise.all(
     Array.from(
@@ -390,7 +396,7 @@ export function storeChangedModules(
   const modules = modulesToStore.get(compilation) ?? [];
   modulesToStore.delete(compilation);
   const modulesCache = compilation.getCache('Compilation/modules');
-  rebuildModulesWithProjectFiles(compilation)
+  addProjectFilesToModuleSnapshots(compilation)
     .then(() =>
       Promise.all(
         Array.from(modules, module =>
