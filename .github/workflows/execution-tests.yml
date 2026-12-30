@@ -25,6 +25,13 @@ jobs:
     runs-on: ${{ matrix.os.runner }}
     # A job takes 1 to 5 minutes; without this, one that hangs runs for 6 hours
     timeout-minutes: 15
+    env:
+      # The last babel-loader for webpack 4 is 8, which needs Babel 7. npm only
+      # swaps them for the ones in package-lock.json with its peer dependency
+      # checks off. Quoted, as a bare @ means something to PowerShell.
+      WEBPACK_4_PACKAGES: >-
+        --legacy-peer-deps "webpack@^4.47.0" "babel-loader@^8.4.1"
+        "@babel/core@^7" "@babel/preset-env@^7" "@babel/preset-react@^7"
     steps:
       - uses: actions/checkout@v7
 
@@ -42,8 +49,8 @@ jobs:
           save-node-modules-cache: ${{ matrix.node == 26 && matrix.ts == '7.1.2' && matrix.webpack == 5 }}
 
       # In one go, as each `npm install` works out the whole tree again
-      - name: install typescript ${{ matrix.ts }}${{ matrix.webpack == 4 && ' and webpack 4' || '' }}
-        run: npm install -D typescript@${{ matrix.ts }} ${{ matrix.webpack == 4 && 'webpack@^4.47.0' || '' }}
+      - name: install typescript ${{ matrix.ts }}${{ matrix.webpack == 4 && ', webpack 4 and its Babel' || '' }}
+        run: npm install -D typescript@${{ matrix.ts }} ${{ matrix.webpack == 4 && env.WEBPACK_4_PACKAGES || '' }}
 
       - name: test
         run: npm run execution-tests

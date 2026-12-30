@@ -18,8 +18,8 @@ var __importDefault = this && this.__importDefault || function (mod) {
 Object.defineProperty(exports, "__esModule", ({
   value: true
 }));
-var submodule_1 = __importDefault(__webpack_require__(/*! ./submodule/submodule */ "./submodule/submodule.tsx"));
-exports["default"] = submodule_1["default"];
+const submodule_1 = __importDefault(__webpack_require__(/*! ./submodule/submodule */ "./submodule/submodule.tsx"));
+exports["default"] = submodule_1.default;
 
 /***/ },
 
