@@ -64,7 +64,7 @@ export function getModuleErrors(
   module: webpack.Module,
 ): Iterable<webpack.WebpackError> {
   const errors = isWebpack5
-    ? // Typed as Error[] since webpack 5.114,.
+    ? // webpack 5.114 types these as Error[].
       (module.getErrors() as Iterable<webpack.WebpackError> | undefined)
     : (module as unknown as Webpack4Module).errors;
   return errors ?? [];
