@@ -89,11 +89,6 @@
       "optional": true
     }
   },
-  "overrides": {
-    "babel-loader": {
-      "webpack": "$webpack"
-    }
-  },
   "publishConfig": {
     "provenance": true
   }
