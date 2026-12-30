@@ -1,0 +1,4 @@
+asset bundle.js 768 bytes [emitted] (name: main)
+cached modules 116 bytes [cached] 1 module
+./thing.custom 120 bytes [built] [code generated]
+webpack compiled successfully

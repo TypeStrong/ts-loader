@@ -1,12 +1,7 @@
 var path = require('path');
-var aliasLoader = require('../../aliasLoader');
 
-var config = {
+module.exports = {
     mode: 'development',
-    entry: './src/app.ts',
-    output: {
-        filename: 'bundle.js'
-    },
     resolve: {
         extensions: ['.ts', '.js']
     },
@@ -17,8 +12,5 @@ var config = {
     }
 };
 
-module.exports = config;
-
 // for test harness purposes only, you would not need this in a normal project
-var tsLoaderPath = require('path').join(__dirname, "../../../index.js");
-aliasLoader(config, tsLoaderPath, {});
+module.exports.resolveLoader = { alias: { 'ts-loader': path.join(__dirname, "../../../index.js") } }

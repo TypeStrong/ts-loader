@@ -3,10 +3,6 @@ var path = require('path')
 module.exports = {
     mode: 'development',
     entry: path.resolve(__dirname, 'foo.ts'),
-    output: {
-        path: __dirname,
-        filename: 'bundle.js'
-    },
     module: {
         rules: [
             { test: /\.ts$/, loader: 'ts-loader', options: {} },

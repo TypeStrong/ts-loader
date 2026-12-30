@@ -1,6 +1,8 @@
 {
 	"compilerOptions": {
 		"allowJs": true,
+		"outDir": "./dist",
+		"rootDir": ".",
 		"module": "es2015",
 		"moduleResolution": "bundler",
 		"noEmitOnError": true,

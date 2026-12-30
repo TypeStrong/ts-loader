@@ -1,0 +1,19 @@
+asset bundle.js 2.21 KiB [emitted] (name: main)
+./src/app.ts 104 bytes [built] [code generated]
+./src/sub/importer.ts 162 bytes [built] [code generated] [1 error]
+./src/sub/leaf.ts 131 bytes [built] [code generated] [1 error]
+
+ERROR in src/sub/importer.ts
+./src/sub/importer.ts 3:13-17
+TS2322 in src/sub/importer.ts, context: .test/errorFormatterContext
+ts-loader-default_8d0c6fe8632643a4
+ @ ./src/app.ts 3:0-25
+
+ERROR in src/sub/leaf.ts
+./src/sub/leaf.ts 1:13-17
+TS2322 in src/sub/leaf.ts, context: .test/errorFormatterContext
+ts-loader-default_8d0c6fe8632643a4
+ @ ./src/sub/importer.ts 4:15-32
+ @ ./src/app.ts 3:0-25
+
+webpack compiled with 2 errors

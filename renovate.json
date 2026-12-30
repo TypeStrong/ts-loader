@@ -2,5 +2,24 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:base"
+  ],
+  "packageRules": [
+    {
+      "description": "Dependencies only the test packs' fixtures use: one pull request for their minor and patch upgrades, not one each",
+      "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom", "tslib", "pnpm", "vue-loader"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "test fixture dependencies"
+    },
+    {
+      "description": "A new major version of React can change what the execution tests' fixtures have to look like, so react and its types move together",
+      "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "react (major)"
+    },
+    {
+      "description": "The snapshot of the comparison test sourceMapsShouldConsiderInputSourceMap embeds the vue runtime, so vue is pinned and upgraded by hand, regenerating that snapshot",
+      "matchPackageNames": ["vue"],
+      "enabled": false
+    }
   ]
 }

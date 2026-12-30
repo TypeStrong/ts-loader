@@ -1,0 +1,10 @@
+{
+	"compilerOptions": {
+		"module": "commonjs",
+		"declaration": true,
+		"declarationDir": ".output/types"
+	},
+	"files": [
+		"app.ts"
+	]
+}

@@ -1,0 +1,20 @@
+asset bundle.js 836 bytes [emitted] (name: main)
+./app.ts 154 bytes [built] [code generated] [2 errors]
+
+ERROR in app.ts
+./app.ts 4:26-27
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mapp.ts(4,27)[39m[22m
+[1m[31m      TS1109: Expression expected.[39m[22m
+ts-loader-default_dfd9021fe3d972f9
+
+ERROR in ./app.ts 5:18
+Module parse failed: Unexpected token (5:18)
+File was processed with these loaders:
+ * ../../index.js
+You may need an additional loader to handle the result of these loaders.
+| const one = 'one';
+| const two = 2;
+> const three = 1 + ;
+|
+
+webpack compiled with 2 errors

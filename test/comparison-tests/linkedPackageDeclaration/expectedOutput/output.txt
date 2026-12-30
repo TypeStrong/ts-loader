@@ -1,0 +1,14 @@
+assets by path common/*.ts 110 bytes
+  asset common/util.d.ts 38 bytes [emitted]
+  asset common/index.d.ts 36 bytes [emitted]
+  asset common/mid.d.ts 36 bytes [emitted]
+asset bundle.js 3.26 KiB [emitted] (name: main)
+asset lib/index.d.ts 68 bytes [emitted]
+asset app.d.ts 36 bytes [emitted]
+modules by path ./common/*.ts 447 bytes
+  ./common/index.ts 160 bytes [built] [code generated]
+  ./common/mid.ts 161 bytes [built] [code generated]
+  ./common/util.ts 126 bytes [built] [code generated]
+./app.ts 201 bytes [built] [code generated]
+./lib/index.ts 278 bytes [built] [code generated]
+webpack compiled successfully

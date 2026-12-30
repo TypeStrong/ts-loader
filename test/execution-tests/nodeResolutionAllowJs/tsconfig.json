@@ -4,6 +4,8 @@
 		"module": "esnext",
 		"moduleResolution": "bundler",
 		"allowJs": true,
+		"outDir": "./dist",
+		"rootDir": ".",
 		"strict": true,
 		"types": [
 			"jasmine"

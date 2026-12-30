@@ -1,0 +1,5 @@
+asset bundle.js 2.15 KiB [emitted] (name: main)
+./src/app.ts 164 bytes [built] [code generated]
+./src/setup.ts 120 bytes [built] [code generated]
+./src/use.ts 133 bytes [built] [code generated]
+webpack compiled successfully

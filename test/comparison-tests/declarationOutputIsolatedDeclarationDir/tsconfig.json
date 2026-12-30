@@ -1,0 +1,11 @@
+{
+	"compilerOptions": {
+		"declaration": true,
+		"declarationDir": ".output/types",
+		"isolatedDeclarations": true,
+		"module": "commonjs"
+	},
+	"files": [
+		"app.ts"
+	]
+}

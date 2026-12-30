@@ -1,24 +1,6 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
-
-/***/ "./app.ts":
-/*!****************!*\
-  !*** ./app.ts ***!
-  \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
-
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nconst dep_1 = __webpack_require__(/*! ./dep */ \"./dep.ts\");\nconsole.log(dep_1.shape, 'edited a third time');\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
-
-/***/ }),
 
 /***/ "./dep.ts":
 /*!****************!*\
@@ -26,7 +8,11 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\ncon
   \****************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.shape = void 0;\nexports.shape = { size: 1 };\n\n\n//# sourceURL=webpack:///./dep.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.shape = void 0;
+exports.shape = { size: 1 };
+
 
 /***/ })
 
@@ -57,11 +43,19 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
 /******/ 	}
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	var __webpack_exports__ = __webpack_require__("./app.ts");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
+(() => {
+var exports = __webpack_exports__;
+/*!****************!*\
+  !*** ./app.ts ***!
+  \****************/
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const dep_1 = __webpack_require__(/*! ./dep */ "./dep.ts");
+console.log(dep_1.shape, 'edited a third time');
+
+})();
+
 /******/ })()
 ;

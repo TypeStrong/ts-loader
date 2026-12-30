@@ -8,23 +8,23 @@
 
 `ts-loader` lets webpack compile your TypeScript files. It type checks your code and reports TypeScript errors as part of your webpack build.
 
-This README covers **v10**, which is in beta. v10 uses TypeScript 7's native compiler API. If you are on TypeScript 6 or earlier, use v9 (`npm install ts-loader --save-dev`) and see the [v9 README](https://github.com/TypeStrong/ts-loader/tree/main#readme).
+This README covers **v10**, which uses TypeScript 7's native compiler API. If you are on TypeScript 6 or earlier, use v9 (`npm install ts-loader@9 --save-dev`) and see the [v9 README](https://github.com/TypeStrong/ts-loader/tree/v9.6.2#readme).
 
 ## Getting started
 
 ### 1. Install
 
 ```
-npm install --save-dev ts-loader@next typescript@beta webpack webpack-cli html-webpack-plugin
+npm install --save-dev ts-loader typescript webpack webpack-cli html-webpack-plugin
 ```
 
 or
 
 ```
-pnpm add --save-dev ts-loader@next typescript@beta webpack webpack-cli html-webpack-plugin
+pnpm add --save-dev ts-loader typescript webpack webpack-cli html-webpack-plugin
 ```
 
-`ts-loader` v10 needs TypeScript 7.1 or later. Until TypeScript 7.1 and `ts-loader` v10 have stable releases, install them from the `beta` and `next` tags as above.
+`ts-loader` v10 needs TypeScript 7.1 or later.
 
 ### 2. Configure webpack
 
@@ -80,9 +80,9 @@ For a complete working setup, see [examples/simple](examples/simple/).
 
 - TypeScript: 7.1+
 - webpack: 4.x and 5.x
-- Node.js: 22+
+- Node.js: 22.12+
 
-The test suite runs on every pull request on Linux, macOS and Windows, against TypeScript 7.1 and TypeScript@next, on Node.js 22, 24 and 26. If you find a problem the tests don't catch, please [open an issue](https://github.com/TypeStrong/ts-loader/issues), or better yet, send a PR with a test.
+The test suite runs on every pull request on Linux, macOS and Windows. The execution tests run against TypeScript 7.1 and TypeScript@next, on Node.js 22, 24 and 26, with webpack 4 and 5; the comparison tests run on Node.js 26 with webpack 5. If you find a problem the tests don't catch, please [open an issue](https://github.com/TypeStrong/ts-loader/issues), or better yet, send a PR with a test.
 
 ## Guides
 
@@ -92,7 +92,7 @@ Type checking takes longer as your project grows, because TypeScript checks ever
 
 To get both speed and type checking, use `transpileOnly: true` together with [fork-ts-checker-webpack-plugin](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin), which type checks in a separate process.
 
-> **Note:** fork-ts-checker-webpack-plugin may not support TypeScript 7 yet. Check its documentation before relying on it with `ts-loader` v10.
+> **Note:** TypeScript 7 needs fork-ts-checker-webpack-plugin v10, which is currently an alpha (`npm install -D fork-ts-checker-webpack-plugin@alpha`). For a complete working setup, see [examples/fork-ts-checker-webpack-plugin](examples/fork-ts-checker-webpack-plugin/).
 
 ### Sourcemaps
 
@@ -178,6 +178,10 @@ To output declaration files, set `"declaration": true` in your `tsconfig.json`.
 
 - With `transpileOnly: false` (the default), they are emitted from the type-checked program.
 - With `transpileOnly: true`, they are only emitted if you also set [`"isolatedDeclarations": true`](https://www.typescriptlang.org/tsconfig/#isolatedDeclarations). If you use fork-ts-checker-webpack-plugin, you can [configure it](https://github.com/TypeStrong/fork-ts-checker-webpack-plugin#typescript-options) to output declaration files instead.
+
+They are written where `tsc` writes them: into `declarationDir` (or `outDir`) if your config sets one, and beside their source files if not. One case differs: with `transpileOnly` and the [`context`](#context) option, they are written beside their source files unless your config also sets `rootDir`.
+
+When type checking, errors that TypeScript only finds while writing them, such as `TS4094`, are reported with the file's other errors.
 
 To bundle them into a single .d.ts file, you can use [DeclarationBundlerPlugin](https://www.npmjs.com/package/types-webpack-bundler).
 
@@ -314,7 +318,7 @@ TypeScript error codes to ignore, e.g. `[2307]`.
 | ---------- | ------------- |
 | `string[]` | `[]`          |
 
-Only report errors in files matching these glob patterns. Useful when some type definitions have errors that don't affect your app.
+Only report errors in files matching these glob patterns, which are relative to webpack's [`context`](https://webpack.js.org/configuration/entry-context/#context). Useful when some type definitions have errors that don't affect your app. Errors in your `tsconfig.json` are reported whatever the patterns are.
 
 ```javascript
 {
@@ -323,6 +327,8 @@ Only report errors in files matching these glob patterns. Useful when some type 
   options: { reportFiles: ['src/**/*.{ts,tsx}', '!src/skip.ts'] },
 }
 ```
+
+Write patterns with `/` on every platform, Windows included: a `\` in a pattern escapes the next character, so a pattern built with `path.join` matches nothing on Windows. A `*` doesn't cross folders, so `*.ts` only matches files directly in the folder the patterns are relative to; use `**/*.ts` to match files in sub-folders too.
 
 #### appendTsSuffixTo / appendTsxSuffixTo
 
@@ -358,6 +364,42 @@ module.exports = {
 ```
 
 Use `appendTsxSuffixTo` the same way for `<script lang="tsx">` blocks, with a `.tsx` rule.
+
+##### Content mappers
+
+TypeScript 7.1 can type check files such as `.vue` itself, through [content mappers](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/#content-mappers) registered under `contentMappers` in `tsconfig.json`. `ts-loader` doesn't support content mappers yet. They are new in TypeScript 7.1 and some of the mappers are only published as pre-releases, so support may come in a later release, once it is clearer what shape it should take.
+
+Until then, `ts-loader` doesn't run them. If the config it uses has that setting, and the project has a file that one of the mappers handles (a `.vue` file that `include` matches or that another file imports, say), the type check fails the build with:
+
+```
+TS18068: Content mappers require the '--runExternalCode' command line flag to be enabled.
+```
+
+With [`transpileOnly`](#transpileonly) there is no type check, and so no `TS18068`. The build passes, unless `allowJs` is on and `include` matches a file that a mapper handles: then it fails with `TS6054`, which says that the file has an unsupported extension.
+
+To keep content mappers for `tsc` and your editor, and to clear either error, give `ts-loader` a config of its own that extends yours and leaves them out:
+
+```json
+{
+  "extends": "./tsconfig.json",
+  "contentMappers": []
+}
+```
+
+Save it as, say, `tsconfig.webpack.json`, and name it in the [`configFile`](#configfile) option:
+
+```javascript
+{
+  test: /\.ts$/,
+  loader: 'ts-loader',
+  options: {
+    appendTsSuffixTo: [/\.vue$/],
+    configFile: 'tsconfig.webpack.json',
+  },
+}
+```
+
+`ts-loader` then handles those files as described above. What a content mapper adds, such as type checking a component's template, is reported by `tsc --runExternalCode` and your editor, not by the webpack build.
 
 #### errorFormatter
 
@@ -399,7 +441,7 @@ The `error` object looks like this:
 }
 ```
 
-`file` is the absolute path of the file the error is in (empty if the error isn't tied to a file), and `context` is the folder of the module being compiled.
+`file` is the absolute path of the file the error is in (empty if the error isn't tied to a file). `context` is webpack's [`context`](https://webpack.js.org/configuration/entry-context/#context) for a type error. For an error that ts-loader reports while it compiles a file, it is the folder of that file, as in v9: any error with `transpileOnly`, and an error in a `tsconfig.json` that can't be used. (A rebuild in watch mode that compiles no file reports the errors of such a `tsconfig.json` with webpack's `context`.)
 
 #### colors
 
@@ -439,7 +481,7 @@ If `true`, `ts-loader` writes nothing to the console. Errors reported through we
 | -------- | -------------- |
 | `string` | `'typescript'` |
 
-Use a TypeScript package other than the one installed as `typescript`, such as a fork or a prerelease installed under an alias. The package must provide TypeScript's native API at `<compiler>/sync` (for example `typescript/sync`). Packages that only provide the classic compiler API, such as `ttypescript`, are not supported.
+Use a TypeScript package other than the one installed as `typescript`, such as a fork or a prerelease installed under an alias. The package must provide TypeScript's native API at `<compiler>/sync` and `<compiler>/fs` (for example `typescript/sync` and `typescript/fs`). Packages that only provide the classic compiler API, such as `ttypescript`, are not supported.
 
 #### instance
 
@@ -476,59 +518,19 @@ By default, `ts-loader` won't compile `.ts` files in `node_modules`. You shouldn
 
 See also: [microsoft/TypeScript#12358](https://github.com/Microsoft/TypeScript/issues/12358).
 
-#### resolveModuleName
+### v9 options that v10 removes
 
-| Type                                                                                                                                                                              | Default Value |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `(moduleName: string, containingDirectory: string, context: ResolveModuleNameContext) => { resolvedFileName: string; originalPath?: string; packageId?: PackageId } \| undefined` | `undefined`   |
+`ts-loader` v10 rejects these v9 options with an "unexpected loader option" error. A build that needs one of them should stay on v9.
 
-A function that resolves the modules TypeScript imports, for projects where TypeScript's own resolution isn't enough. Return the file a module resolves to, or `undefined` to leave it to TypeScript's own resolution. It has no effect with `transpileOnly`, which resolves nothing.
+- **`getCustomTransformers`** - custom TypeScript transformers. TypeScript's native API doesn't support custom transformers.
+- **`happyPackMode`** - for running ts-loader in worker processes, with [thread-loader](https://github.com/webpack/thread-loader) or HappyPack. v10 can't run in thread-loader's workers: it needs webpack's compiler, which a loader in a worker doesn't have, so a build with thread-loader in front of ts-loader fails. For faster builds, see [Faster builds](#faster-builds).
+- **`experimentalWatchApi`** and **`experimentalFileCaching`** - TypeScript's native API takes the place of the classic watch API, and does its own caching.
+- **`onlyCompileBundledFiles`** - TypeScript's native API always loads the files your `tsconfig.json` names, so v10 type checks them all. To leave files out, narrow `files`, `include` or `exclude` in the `tsconfig.json` that ts-loader uses (see [`configFile`](#configfile)).
+- **`resolveModuleName` and `resolveTypeReferenceDirective`** - custom module resolution functions (used for things like Yarn Plug'n'Play). TypeScript's native API can take custom resolvers ([microsoft/TypeScript#64299](https://github.com/microsoft/TypeScript/pull/64299)), but ts-loader doesn't pass any to it yet. [#1715](https://github.com/TypeStrong/ts-loader/pull/1715) is an experiment in bringing `resolveModuleName` back on that API, with a new signature. It will only land if there is a real need for it; if you have one, please say so on that pull request.
 
-This option is new in the v10 betas, and its signature may still change before v10.0.0.
+One v9 option is still accepted and has no effect:
 
-```javascript
-options: {
-  resolveModuleName: (moduleName, containingDirectory, context) => {
-    if (moduleName === 'foo') {
-      // resolve 'foo' as TypeScript would resolve this path
-      return context.resolveDefault(path.join(__dirname, 'packages/foo'));
-    }
-  },
-}
-```
-
-`context` has:
-
-- `resolveDefault(moduleName?, containingDirectory?)` - TypeScript's own resolution. Both arguments default to the ones being resolved.
-- `resolutionMode` - whether the import is resolved as ESM or CommonJS, where that matters.
-- `compilerOptions` - the compiler options in use.
-
-The signature changed in v10. v9 called the function with `(moduleName, containingFile, compilerOptions, compilerHost, parentResolver)`; TypeScript's native API says which directory an import is in, not which file, and has no compiler host. ts-loader reports an error if the function takes more than three parameters.
-
-If the function throws, or returns something other than an object with a `resolvedFileName` (or `undefined`), ts-loader reports an error that names the option and resolves that import as TypeScript would. In a TypeScript webpack config, the type of `context` is `loader.ResolveModuleNameContext`, with `loader` being the default import of `ts-loader`.
-
-What it costs:
-
-- TypeScript calls the function from its own process, and each call is a round trip to Node: about 0.1ms a call on the projects measured, before any work the function does. Imports inside the type declarations in `node_modules` are resolved through it too.
-- A rebuild that only changes a file's contents doesn't call it; TypeScript keeps the resolutions it has.
-- A rebuild that adds or removes an import makes TypeScript resolve every import again. On a 300-module project that rebuild took two to three times as long as without the option.
-- Keep the function cheap, and return `undefined` early for the names it doesn't handle.
-
-Known limits:
-
-- An error in the function while resolving an import that TypeScript adds itself isn't reported by naming the option. That is `tslib` under `importHelpers`, and probably the JSX runtime under `jsx: react-jsx`. TypeScript's own error (for example TS2354) is still reported.
-- A v9 function has to be rewritten, including one supplied by a plugin such as a Yarn Plug'n'Play helper. The new signature has not been tested with any such plugin.
-- A module can't be marked as deliberately unresolved: `undefined` always means "use TypeScript's own resolution".
-
-### Options with no effect in v10
-
-These v9 options are still accepted so existing configs keep working, but they currently do nothing:
-
-- **`resolveTypeReferenceDirective`** - a custom resolver for type reference directives (used for things like Yarn Plug'n'Play). TypeScript's native API has no hook for it. `resolveModuleName` does work; see [resolveModuleName](#resolvemodulename).
-- **`getCustomTransformers`** - custom TypeScript transformers. TypeScript's native API doesn't support custom transformers yet.
-- **`projectReferences`** - in v10, TypeScript's native API follows [project references](https://www.typescriptlang.org/docs/handbook/project-references.html) in your `tsconfig.json` without this option. v10 does not build referenced projects to disk the way `tsc --build` does. For v9 behaviour, see the [Project References Guide](REFERENCES.md).
-
-If TypeScript's native API adds support for these features, the options will work again; if it never does, they will be removed.
+- **`projectReferences`** - in v10, TypeScript's native API follows [project references](https://www.typescriptlang.org/docs/handbook/project-references.html) in your `tsconfig.json` without this option, and setting it gives a warning. v10 does not build referenced projects to disk the way `tsc --build` does. For v9 behaviour, see the [Project References Guide](REFERENCES.md).
 
 ## Contributing
 

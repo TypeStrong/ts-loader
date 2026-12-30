@@ -1,11 +1,3 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
@@ -15,18 +7,9 @@
   \****************************/
 /***/ ((module) => {
 
-eval("{module.exports = {\n    doSomething: function() { }   \n}\n\n//# sourceURL=webpack:///./lib/externalLib.js?\n}");
-
-/***/ }),
-
-/***/ "./src/app.ts":
-/*!********************!*\
-  !*** ./src/app.ts ***!
-  \********************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
-
-"use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nconst externalLib = __webpack_require__(/*! externalLib */ \"./lib/externalLib.js\");\nexternalLib.doSomething('');\n\n\n//# sourceURL=webpack:///./src/app.ts?\n}");
+module.exports = {
+    doSomething: function() { }   
+}
 
 /***/ })
 
@@ -57,11 +40,20 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\ncon
 /******/ 	}
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	var __webpack_exports__ = __webpack_require__("./src/app.ts");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
+(() => {
+"use strict";
+var exports = __webpack_exports__;
+/*!********************!*\
+  !*** ./src/app.ts ***!
+  \********************/
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const externalLib = __webpack_require__(/*! externalLib */ "./lib/externalLib.js");
+externalLib.doSomething('');
+
+})();
+
 /******/ })()
 ;

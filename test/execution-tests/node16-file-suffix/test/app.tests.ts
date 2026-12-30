@@ -12,8 +12,8 @@ describe("app", () => {
 
   it("ESModule packages are imported properly", async () => {
     const logger = await new App().Logger;
-    expect(logger.Chalk.whiteBright).not.toBeUndefined();
-    expect(() => logger.Chalk.whiteBright("hello world")).not.toThrow();
+    expect(logger.Colors.whiteBright).not.toBeUndefined();
+    expect(() => logger.Colors.whiteBright("hello world")).not.toThrow();
   });
 
   it("other files can be imported from individual ESModule files", async () => {

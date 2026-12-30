@@ -1,0 +1,6 @@
+asset bundle.js 1.88 KiB [emitted] (name: main)
+asset .output/types/lib/double.d.ts 55 bytes [emitted] (auxiliary name: main)
+asset .output/types/app.d.ts 35 bytes [emitted] (auxiliary name: main)
+./app.ts 182 bytes [built] [code generated]
+./lib/double.ts 151 bytes [built] [code generated]
+webpack compiled successfully

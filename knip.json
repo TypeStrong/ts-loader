@@ -11,6 +11,14 @@
     "@babel/preset-env",
     "@babel/preset-react",
     "babel-loader",
-    "loader-utils"
+    "@types/react",
+    "@types/react-dom",
+    "loader-utils",
+    "pnpm",
+    "react",
+    "react-dom",
+    "tslib",
+    "vue",
+    "vue-loader"
   ]
 }

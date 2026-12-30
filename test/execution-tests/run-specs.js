@@ -1,23 +1,27 @@
 'use strict';
 
-// Run from a test's directory. Builds the test's main.js (which loads its specs)
+// Run from a test's directory. Builds the test's spec files (see findSpecFiles.js)
 // for Node, using the module, resolve and resolveLoader settings from the test's
 // webpack.config.js, then runs the bundle with Jasmine. Exits with 1 if the build
 // has errors or any spec fails (or no specs ran).
 //
-//   node run-specs.js           build once and run the specs in this process
-//   node run-specs.js --watch   rebuild on changes; run the specs in a fresh process each time
-//                               (so a debugger attached to this process won't stop in the specs)
+//   node run-specs.js                    build once and run the specs in this process
+//   node run-specs.js --transpile-only   the same, with ts-loader's transpileOnly option on
+//   node run-specs.js --watch            rebuild on changes; run the specs in a fresh process each time
+//                                        (so a debugger attached to this process won't stop in the specs)
 const childProcess = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { parseArgs } = require('util');
 const webpack = require('webpack');
+const { findSpecFiles } = require('./findSpecFiles');
+const { setTranspileOnly } = require('./setTranspileOnly');
 
 const { values } = parseArgs({
     options: {
         watch: { type: 'boolean' },
+        'transpile-only': { type: 'boolean' },
         // Internal: used by --watch to run an already built bundle
         run: { type: 'string' },
     },
@@ -40,7 +44,11 @@ if (values.run) {
         process.on(signal, () => process.exit(1));
     }
     const bundlePath = path.join(outputPath, 'main.js');
-    const compiler = webpack(makeConfig(require(path.resolve('webpack.config.js')), outputPath));
+    const specFiles = findSpecFiles(process.cwd());
+    if (specFiles.length === 0) {
+        throw new Error('No spec files (*.tests.ts, *.tests.tsx or *.tests.js) in ' + process.cwd());
+    }
+    const compiler = webpack(makeConfig(require(path.resolve('webpack.config.js')), specFiles, outputPath));
     if (!compiler) {
         throw new Error('webpack returned no compiler');
     }
@@ -56,13 +64,17 @@ if (values.run) {
 
 /**
  * @param {import('webpack').Configuration} webpackConfig
+ * @param {string[]} specFiles
  * @param {string} outputPath
  * @returns {import('webpack').Configuration}
  */
-function makeConfig(webpackConfig, outputPath) {
+function makeConfig(webpackConfig, specFiles, outputPath) {
+    if (values['transpile-only']) {
+        setTranspileOnly(webpackConfig);
+    }
     return {
         mode: webpackConfig.mode,
-        entry: path.resolve('main.js'),
+        entry: specFiles,
         target: 'node',
         devtool: 'inline-source-map',
         output: { path: outputPath, filename: 'main.js' },
@@ -152,8 +164,21 @@ async function runSpecs(bundlePath) {
     // addSpecFile takes the path as it is; execute([path]) would treat it as a glob,
     // which fails to match if the temp directory's path contains `[` or `{`
     runner.addSpecFile(bundlePath);
+    let specsRun = 0;
+    runner.env.addReporter({
+        specDone(spec) {
+            if (spec.status === 'passed' || spec.status === 'failed') {
+                specsRun++;
+            }
+        },
+    });
     const result = await runner.execute();
-    // 'incomplete' means no specs ran, or a focused spec (fit/fdescribe) skipped the rest
+    if (specsRun === 0) {
+        // Jasmine's status is 'passed' when every spec is disabled (xit/xdescribe)
+        console.log('No specs ran');
+        return false;
+    }
+    // 'incomplete' means no specs were found, or a focused spec (fit/fdescribe) skipped the rest
     return result.overallStatus === 'passed';
 }
 

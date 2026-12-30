@@ -1,0 +1,11 @@
+{
+  "errors": [
+    {
+      "message": "By default, ts-loader will not compile .ts files in node_modules",
+      "file": "node_modules/a/index.ts"
+    }
+  ],
+  "transpileOnly": {
+    "errors": []
+  }
+}

@@ -1,4 +1,4 @@
-assets by status 1.35 KiB [cached] 1 asset
+assets by status 456 bytes [cached] 1 asset
 cached modules 123 bytes [cached] 1 module
 
 ERROR in src/unbundled.ts

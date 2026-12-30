@@ -4,26 +4,35 @@ import * as path from 'path';
 import * as webpack from 'webpack';
 
 import { createColors } from './colors';
+import { recordResolveModuleNameErrors } from './customModuleResolver';
 import {
+  determineModulesByFile,
   emitPendingDeclarationFiles,
+  makeReportFilesMatcher,
   reportPendingTypeScriptDiagnostics,
+  storeModulesWithChangedErrors,
 } from './diagnostics';
+import type { ModulesByFile } from './diagnostics';
 import {
+  closeTypeScriptApiWithCompiler,
   createTypeScriptInstance,
   getTypeScriptEmit,
-  recheckAllTransitiveDependants,
-  recordProgramDiagnostics,
-  recordResolveModuleNameErrors,
+  recordChangesSinceLastBuild,
+  reopenTypeScriptApiClosedWithCompiler,
   restartTypeScriptApiIfDead,
 } from './typeScriptApi';
+import {
+  forgetRemovedBlocks,
+  recheckAllTransitiveDependants,
+  recordProgramDiagnostics,
+} from './recheck';
 import type {
   FilePath,
+  InputFiles,
   LoaderOptions,
-  LoaderOptionsCache,
   LogLevel,
   ResolvedFilePathCache,
   ResolveModuleNameContext as LoaderResolveModuleNameContext,
-  TSFile,
   TSInstance,
 } from './types';
 import * as loaderUtils from './loaderUtils';
@@ -32,24 +41,13 @@ import * as logger from './logger';
 import type { RawSourceMap } from 'source-map';
 import { SourceMapConsumer, SourceMapGenerator } from 'source-map';
 
-/**
- * we can only use SourceMapConsumer if the version available has a destroy method
- * see https://github.com/mozilla/source-map/blob/master/CHANGELOG.md#070
- */
-const canUseSourceMapConsumer =
-  typeof SourceMapConsumer === 'function' &&
-  typeof SourceMapConsumer.prototype === 'object' &&
-  typeof SourceMapConsumer.prototype.destroy === 'function';
-
-const loaderOptionsCache: LoaderOptionsCache = {};
+const loaderOptionsCache = new WeakMap<LoaderOptions, LoaderOptions>();
 
 function loader(
   this: webpack.LoaderContext<LoaderOptions>,
   contents: string,
   inputSourceMap?: Record<string, unknown>,
 ) {
-  // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-  this.cacheable && this.cacheable();
   const callback = this.async();
   const configParseErrorMessage = successLoader(
     this,
@@ -58,8 +56,7 @@ function loader(
     callback,
   );
   if (configParseErrorMessage !== undefined) {
-    // Reconstructed here, in `loader`'s own frame, so the stack trace
-    // matches classic ts-loader's single `at Object.loader (...)` frame.
+    // In `loader`'s own frame, so the stack trace matches classic ts-loader's.
     callback(new Error(configParseErrorMessage));
   }
 }
@@ -73,14 +70,12 @@ function successLoader(
   try {
     const options = getLoaderOptions(loaderContext);
     const instance = getTypeScriptInstance(options, loaderContext);
-    // Kept with the module in webpack's persistent cache - see
-    // isRestoredModuleOfInstance.
+    // Kept with the module in webpack's persistent cache.
     if (loaderContext._module?.buildInfo !== undefined) {
       loaderContext._module.buildInfo.tsLoaderInstance = options.instance;
     }
     const rawFilePath = path.normalize(loaderContext.resourcePath);
     const filePath = appendSuffixesIfRequired(rawFilePath, options);
-    const fileVersion = updateFileInCache(filePath, contents, instance);
     const { outputText, sourceMapText, configParseErrorMessage } =
       getTypeScriptEmitRestartingDeadApi(
         filePath,
@@ -93,27 +88,21 @@ function successLoader(
       return configParseErrorMessage;
     }
 
-    makeSourceMapAndFinish(
+    makeSourceMapAndFinish(loaderContext, callback, {
       sourceMapText,
       outputText,
       filePath,
       contents,
-      loaderContext,
-      fileVersion,
-      callback,
-      options.allowTsInNodeModules,
+      allowTsInNodeModules: options.allowTsInNodeModules,
       inputSourceMap,
-    );
+    });
   } catch (error) {
     callback(error instanceof Error ? error : new Error(String(error)));
   }
   return undefined;
 }
 
-/**
- * Without this, a `tsgo` process that died (crashed, or was killed) would
- * fail every build for the rest of a watch session.
- */
+/** A dead `tsgo` process would fail every later build of a watch session. */
 function getTypeScriptEmitRestartingDeadApi(
   filePath: string,
   contents: string,
@@ -141,7 +130,7 @@ function getTypeScriptEmitRestartingDeadApi(
 
 /**
  * Puts the underlying error where webpack shows it as the error's details
- * (`stats.errorDetails`), keeping TypeScript-internal text out of the message.
+ * (`stats.errorDetails`).
  */
 function withCause(error: Error, cause: unknown) {
   error.stack = `${error.message}\n${
@@ -154,10 +143,8 @@ function getTypeScriptInstance(
   loaderOptions: LoaderOptions,
   loader: webpack.LoaderContext<LoaderOptions>,
 ) {
-  const existing = getTSInstanceFromCache(
-    loader._compiler!,
-    loaderOptions.instance,
-  );
+  const compiler = loader._compiler!;
+  const existing = getTSInstanceFromCache(compiler, loaderOptions.instance);
   if (existing) {
     return existing;
   }
@@ -180,7 +167,6 @@ function getTypeScriptInstance(
     );
   }
 
-  const files: TSInstance['files'] = new Map();
   const useCaseSensitiveFileNames =
     loaderOptions.useCaseSensitiveFileNames ??
     isFileSystemCaseSensitive(configFilePath);
@@ -189,94 +175,61 @@ function getTypeScriptInstance(
   );
 
   const instance: TSInstance = {
-    version: 0,
     colors,
     loaderOptions,
-    files,
-    resolvedFilePathCache,
-    typeScriptApiInstance: createTypeScriptInstance(
+    matchesReportFiles: makeReportFilesMatcher(
+      loaderOptions.reportFiles,
+      compiler.context,
+    ),
+    ...createTypeScriptInstance(
       loaderOptions,
       configFilePath,
       useCaseSensitiveFileNames,
-      loader._compiler?.outputPath,
+      resolvedFilePathCache,
+      compiler.outputPath,
+      makeInputFiles(compiler.inputFileSystem),
     ),
     pendingDiagnostics: new Map(),
     pendingDeclarationFiles: new Map(),
   };
 
-  if (loaderUtils.isWebpack5) {
-    loader.addBuildDependency(configFilePath);
-  } else {
-    loader.addDependency(configFilePath);
+  if (loaderOptions.projectReferences) {
+    loader.emitWarning(
+      new Error(
+        'The "projectReferences" option has no effect in ts-loader 10 and can be removed. Project references in tsconfig.json are followed without it, and referenced projects are not built to disk.',
+      ),
+    );
   }
 
-  // Captured here: `loader` is short-lived, but the Compiler lives for the
-  // whole watch session.
-  const compiler = loader._compiler!;
+  loaderUtils.addConfigDependency(loader, configFilePath);
 
-  // Fires once per build/rebuild: tells the next build's first compile what
-  // may be stale (see `pendingInvalidation`/`pendingChangedFiles` in types.ts).
   compiler.hooks.compile.tap('ts-loader', () => {
-    instance.typeScriptApiInstance.overriddenConfig = undefined;
-    instance.typeScriptApiInstance.resolveModuleNameCache.clear();
-    // `modifiedFiles`/`removedFiles` are undefined on the first build and on
-    // webpack 4 - only then is a full rescan needed.
-    if (
-      loaderUtils.isWebpack5 &&
-      (compiler.modifiedFiles !== undefined ||
-        compiler.removedFiles !== undefined)
-    ) {
-      // Merged into, not replacing, anything still unconsumed: a rebuild
-      // that compiles nothing through ts-loader (e.g. one that only deletes
-      // a file) never reaches updateSnapshot, and its changes would
-      // otherwise never reach the API. A file's latest change wins.
-      const typeScriptInstance = instance.typeScriptApiInstance;
-      const changedFiles = new Set([
-        ...(typeScriptInstance.pendingChangedFiles ?? []),
-        ...(compiler.modifiedFiles ?? []),
-      ]);
-      const removedFiles = new Set([
-        ...(typeScriptInstance.pendingRemovedFiles ?? []),
-        ...(compiler.removedFiles ?? []),
-      ]);
-      compiler.modifiedFiles?.forEach(fileName =>
-        removedFiles.delete(fileName),
-      );
-      compiler.removedFiles?.forEach(fileName => changedFiles.delete(fileName));
-      typeScriptInstance.pendingChangedFiles = changedFiles;
-      typeScriptInstance.pendingRemovedFiles = removedFiles;
-      // Left `undefined` if a full recheck is still owed from an earlier build.
-      if (typeScriptInstance.watcherChangedFiles) {
-        for (const fileName of [
-          ...(compiler.modifiedFiles ?? []),
-          ...(compiler.removedFiles ?? []),
-        ]) {
-          typeScriptInstance.watcherChangedFiles.add(fileName);
-        }
-      }
-    } else {
-      instance.typeScriptApiInstance.pendingInvalidation = true;
-      instance.typeScriptApiInstance.watcherChangedFiles = undefined;
-    }
+    reopenTypeScriptApiClosedWithCompiler(instance);
+    // `modifiedFiles`/`removedFiles` are undefined on the first build.
+    recordChangesSinceLastBuild(
+      instance,
+      loaderUtils.isWebpack5 ? compiler.modifiedFiles : undefined,
+      loaderUtils.isWebpack5 ? compiler.removedFiles : undefined,
+    );
   });
 
-  // Each instance holds a live `tsgo` child process that nothing else kills,
-  // leaking one per compiler otherwise. `watchClose` covers watch mode;
-  // `shutdown` (webpack 5 only) covers run/close.
-  const disposeTypeScriptApiInstance = () => {
-    try {
-      instance.typeScriptApiInstance.api.close();
-    } catch {
-      // close() throws if the child process is already dead; don't let that
-      // crash webpack during teardown.
+  // Each instance holds a live `tsgo` child process that nothing else kills.
+  function disposeTypeScriptApiInstance() {
+    if (!closeTypeScriptApiWithCompiler(instance)) {
       log.logInfo(
         'failed to close TypeScript API child process, it may have already been closed',
       );
     }
-  };
-  compiler.hooks.watchClose.tap('ts-loader', disposeTypeScriptApiInstance);
-  if (loaderUtils.isWebpack5) {
-    compiler.hooks.shutdown.tap('ts-loader', disposeTypeScriptApiInstance);
+  }
+  if (compiler.isChild()) {
+    // webpack never closes a child compiler, and a plugin can make a new one
+    // for every build. If it compiles again, the `compile` hook starts another.
+    compiler.hooks.afterCompile.tap('ts-loader', disposeTypeScriptApiInstance);
+  } else {
+    compiler.hooks.watchClose.tap('ts-loader', disposeTypeScriptApiInstance);
+    if (loaderUtils.isWebpack5) {
+      compiler.hooks.shutdown.tap('ts-loader', disposeTypeScriptApiInstance);
+    }
   }
 
   addPostCompileHooks(loader, instance);
@@ -287,16 +240,10 @@ function getTypeScriptInstance(
 }
 
 /**
- * Diagnostics/declaration files for non-transpileOnly compiles are gathered
- * per-file but attached only once webpack finishes building every module
- * (see reportPendingTypeScriptDiagnostics/emitPendingDeclarationFiles),
- * matching classic ts-loader's afterCompile timing.
- *
- * Webpack 5 deprecated `afterCompile` reporting for `processAssets`; since
- * `compiler.hooks.compilation` only fires for compilations created *after*
- * this tap is registered, the current one (`loader._compilation`) needs
- * wiring up directly too. Webpack 4 has no `processAssets`, so it uses
- * `afterCompile` directly, which already fires once per compilation.
+ * Diagnostics and declaration files are attached once webpack has built every
+ * module, matching classic ts-loader's afterCompile timing.
+ * `compiler.hooks.compilation` only fires for compilations created after it is
+ * tapped, so the current one is wired up directly too.
  */
 function addPostCompileHooks(
   loader: webpack.LoaderContext<LoaderOptions>,
@@ -305,17 +252,22 @@ function addPostCompileHooks(
   const report = (compilation: webpack.Compilation) => {
     if (!compilation.compiler.isChild()) {
       // The recheck empties this set before it does any work.
-      const changedFiles = instance.typeScriptApiInstance.changedFilesThisBuild;
+      const changedFiles = instance.changedFilesThisBuild;
+      let modulesByFile: ModulesByFile | undefined;
+      const getModulesByFile = () =>
+        (modulesByFile ??= determineModulesByFile(compilation, instance));
+      // Before the recheck, which tells TypeScript of it.
+      forgetRemovedBlocks(instance, compilation);
       try {
-        recheckAllTransitiveDependants(instance, compilation);
+        recheckAllTransitiveDependants(instance, compilation, getModulesByFile);
         recordProgramDiagnostics(instance, compilation);
+        recordResolveModuleNameErrors(instance, compilation);
       } catch (error) {
         if (!restartTypeScriptApiIfDead(instance)) {
           throw error;
         }
-        // Still owed: webpack won't rebuild these files' dependants itself,
-        // so the next build's recheck has to cover them.
-        instance.typeScriptApiInstance.changedFilesThisBuild = changedFiles;
+        // Still owed: webpack won't rebuild these files' dependants itself.
+        instance.changedFilesThisBuild = changedFiles;
         // A plain Error: webpack 4 has no WebpackError.
         compilation.errors.push(
           withCause(
@@ -326,20 +278,31 @@ function addPostCompileHooks(
           ) as webpack.WebpackError,
         );
       }
-      recordResolveModuleNameErrors(instance, compilation);
-      reportPendingTypeScriptDiagnostics(instance, compilation);
+      reportPendingTypeScriptDiagnostics(
+        instance,
+        compilation,
+        getModulesByFile,
+      );
       emitPendingDeclarationFiles(instance, compilation);
     }
   };
 
   if (loaderUtils.isWebpack5) {
     const attachToCompilation = (compilation: webpack.Compilation) => {
-      compilation.hooks.processAssets.tap(
+      compilation.hooks.processAssets.tapAsync(
         {
           name: 'ts-loader',
           stage: webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL,
         },
-        () => report(compilation),
+        (_assets, callback) => {
+          try {
+            report(compilation);
+          } catch (error) {
+            callback(error as Error);
+            return;
+          }
+          storeModulesWithChangedErrors(compilation, callback);
+        },
       );
     };
 
@@ -356,11 +319,44 @@ function addPostCompileHooks(
   }
 }
 
-/**
- * Whether the volume `existingFilePath` lives on is case-sensitive - the same
- * probe `tsc` uses: if the file is also found under a case-swapped name, case
- * doesn't matter there.
- */
+interface SyncFileSystem {
+  statSync: (fileName: string) => { isFile(): boolean };
+  purge?: (fileName: string) => void;
+}
+
+function makeInputFiles(inputFileSystem: unknown): InputFiles {
+  const candidate = inputFileSystem as Partial<SyncFileSystem> | null;
+  const fileSystem: SyncFileSystem =
+    typeof candidate?.statSync === 'function'
+      ? (candidate as SyncFileSystem)
+      : fs;
+  function isFile(fileName: string) {
+    try {
+      return fileSystem.statSync(fileName).isFile();
+    } catch (error) {
+      // A file system that isn't Node's may give no code for a file it doesn't
+      // have. Any other code says nothing about whether the file is there.
+      const code = (error as { code?: unknown } | null)?.code;
+      return code === undefined || code === 'ENOENT' || code === 'ENOTDIR'
+        ? false
+        : undefined;
+    }
+  }
+  return {
+    isFile,
+    isFileNow(fileName) {
+      // No purge unless it is needed: a plugin may replace `purge` with one
+      // that empties the whole cache.
+      const result = isFile(fileName);
+      if (result !== true) {
+        fileSystem.purge?.(fileName);
+      }
+      return result;
+    },
+  };
+}
+
+/** The same probe `tsc` uses. */
 function isFileSystemCaseSensitive(existingFilePath: string): boolean {
   if (process.platform === 'win32') {
     return false;
@@ -382,23 +378,14 @@ function createResolvedFilePathCache(
   const resolvedPathCache = new Map<string, FilePath>();
   const fileNameLowerCaseRegExp = /[^\u0130\u0131\u00DFa-z0-9\\/:\-_. ]+/g;
 
-  return useCaseSensitiveFileNames ? pathResolve : toFileNameLowerCase;
+  return resolveFilePath;
 
-  function pathResolve(filePath: string): FilePath {
-    let cachedPath = resolvedPathCache.get(filePath);
-    if (cachedPath === undefined) {
-      cachedPath = path.resolve(filePath) as FilePath;
-      resolvedPathCache.set(filePath, cachedPath);
-    }
-    return cachedPath;
-  }
-
-  function toFileNameLowerCase(filePath: string): FilePath {
+  function resolveFilePath(filePath: string): FilePath {
     let cachedPath = resolvedPathCache.get(filePath);
     if (cachedPath === undefined) {
       const resolvedPath = path.resolve(filePath);
       cachedPath = (
-        fileNameLowerCaseRegExp.test(resolvedPath)
+        !useCaseSensitiveFileNames && fileNameLowerCaseRegExp.test(resolvedPath)
           ? resolvedPath.replace(fileNameLowerCaseRegExp, ch =>
               ch.toLowerCase(),
             )
@@ -433,40 +420,35 @@ function resolveConfigFilePath(requestDirPath: string, configFile: string) {
   }
 }
 
-type ValidLoaderOptions = keyof LoaderOptions;
-const validLoaderOptions: ValidLoaderOptions[] = [
-  'silent',
-  'logLevel',
-  'logInfoToStdOut',
-  'instance',
-  'compiler',
-  'configFile',
-  'context',
-  'compilerOptions',
-  'transpileOnly',
-  'ignoreDiagnostics',
-  'errorFormatter',
-  'colors',
-  'appendTsSuffixTo',
-  'appendTsxSuffixTo',
-  'getCustomTransformers',
-  'reportFiles',
-  'allowTsInNodeModules',
-  'projectReferences',
-  'resolveModuleName',
-  // Accepted for backwards compatibility but inert: the TypeScript 7 API has
-  // no type-reference-directive resolver hook.
-  'resolveTypeReferenceDirective',
-  'useCaseSensitiveFileNames',
-];
+/**
+ * An object, so that the compiler rejects it when an option is added to
+ * `LoaderOptions` and not here.
+ */
+const validLoaderOptions = Object.keys({
+  silent: true,
+  logLevel: true,
+  logInfoToStdOut: true,
+  instance: true,
+  compiler: true,
+  configFile: true,
+  context: true,
+  compilerOptions: true,
+  transpileOnly: true,
+  ignoreDiagnostics: true,
+  errorFormatter: true,
+  colors: true,
+  appendTsSuffixTo: true,
+  appendTsxSuffixTo: true,
+  reportFiles: true,
+  allowTsInNodeModules: true,
+  projectReferences: true,
+  resolveModuleName: true,
+  useCaseSensitiveFileNames: true,
+} satisfies Record<keyof LoaderOptions, true>);
 
 function validateLoaderOptions(loaderOptions: LoaderOptions) {
-  const loaderOptionKeys = Object.keys(loaderOptions);
-  for (let i = 0; i < loaderOptionKeys.length; i++) {
-    const option = loaderOptionKeys[i];
-    const isUnexpectedOption =
-      (validLoaderOptions as string[]).indexOf(option) === -1;
-    if (isUnexpectedOption) {
+  for (const option of Object.keys(loaderOptions)) {
+    if (!validLoaderOptions.includes(option)) {
       throw new Error(`ts-loader was supplied with an unexpected loader option: ${option}
 
 Please take a look at the options you are supplying; the following are valid options:
@@ -512,17 +494,9 @@ function getOptionsHash(loaderOptions: LoaderOptions) {
 function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
   const loaderOptions = loaderUtils.getOptions(loaderContext);
 
-  const instanceName =
-    loaderOptions.instance || 'default_' + getOptionsHash(loaderOptions);
-
-  if (!loaderOptionsCache.hasOwnProperty(instanceName)) {
-    loaderOptionsCache[instanceName] = new WeakMap();
-  }
-
-  const cache = loaderOptionsCache[instanceName];
-
-  if (cache.has(loaderOptions)) {
-    return cache.get(loaderOptions) as LoaderOptions;
+  const cached = loaderOptionsCache.get(loaderOptions);
+  if (cached !== undefined) {
+    return cached;
   }
 
   validateLoaderOptions(loaderOptions);
@@ -555,35 +529,13 @@ function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
 
   options.ignoreDiagnostics = arrify(options.ignoreDiagnostics).map(Number);
   options.logLevel = options.logLevel.toUpperCase() as keyof typeof LogLevel;
-  options.instance = instanceName;
+  options.instance =
+    loaderOptions.instance || 'default_' + getOptionsHash(loaderOptions);
   options.configFile = options.configFile || 'tsconfig.json';
 
-  cache.set(loaderOptions, options);
+  loaderOptionsCache.set(loaderOptions, options);
 
   return options;
-}
-
-function updateFileInCache(
-  filePath: string,
-  contents: string,
-  instance: TSInstance,
-) {
-  const resolvedPath = instance.resolvedFilePathCache(filePath);
-  let file: TSFile | undefined = instance.files.get(resolvedPath);
-
-  if (file === undefined) {
-    file = { fileName: filePath, version: 0 };
-    instance.files.set(resolvedPath, file);
-    instance.version++;
-  }
-
-  if (file.text !== contents) {
-    file.version++;
-    file.text = contents;
-    instance.version++;
-  }
-
-  return file.version;
 }
 
 function appendSuffixesIfRequired(filePath: string, options: LoaderOptions) {
@@ -599,11 +551,9 @@ function appendSuffixIfMatch(
   filePath: string,
   suffix: string,
 ) {
-  if (patterns.length > 0) {
-    for (const regexp of patterns) {
-      if (filePath.match(regexp) !== null) {
-        return filePath + suffix;
-      }
+  for (const regexp of patterns) {
+    if (filePath.match(regexp) !== null) {
+      return filePath + suffix;
     }
   }
 
@@ -614,23 +564,37 @@ function arrify<T>(value: T | T[] | undefined) {
   return value === undefined ? [] : Array.isArray(value) ? value : [value];
 }
 
+interface CompiledModule {
+  sourceMapText: string | undefined;
+  outputText: string | undefined;
+  filePath: string;
+  contents: string;
+  allowTsInNodeModules: boolean;
+  inputSourceMap: Record<string, unknown> | undefined;
+}
+
+/**
+ * Under this name because the name is a frame of the stack trace users see, as
+ * in classic ts-loader (nodeModulesMeaningfulErrorWhenImportingTs test).
+ */
 function makeSourceMapAndFinish(
-  sourceMapText: string | undefined,
-  outputText: string | undefined,
-  filePath: string,
-  contents: string,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
-  fileVersion: number,
   callback: ReturnType<webpack.LoaderContext<LoaderOptions>['async']>,
-  allowTsInNodeModules: boolean,
-  inputSourceMap?: Record<string, unknown>,
+  {
+    sourceMapText,
+    outputText,
+    filePath,
+    contents,
+    allowTsInNodeModules,
+    inputSourceMap,
+  }: CompiledModule,
 ) {
+  setModuleMeta(loaderContext, contents);
+
   if (outputText === null || outputText === undefined) {
-    setModuleMeta(loaderContext, fileVersion);
-    // Most commonly a node_modules file: the API skips emit for external
-    // library files.
+    // The API skips emit for external library files.
     const additionalGuidance =
-      !allowTsInNodeModules && filePath.indexOf('node_modules') !== -1
+      !allowTsInNodeModules && loaderUtils.isInNodeModules(filePath)
         ? ' By default, ts-loader will not compile .ts files in node_modules.\n' +
           'You should not need to recompile .ts files there, but if you really want to, use the allowTsInNodeModules option.\n' +
           'See: https://github.com/Microsoft/TypeScript/issues/12358'
@@ -653,9 +617,7 @@ function makeSourceMapAndFinish(
     loaderContext,
   );
 
-  setModuleMeta(loaderContext, fileVersion);
-
-  if (sourceMap === undefined || !inputSourceMap || !canUseSourceMapConsumer) {
+  if (sourceMap === undefined || !inputSourceMap) {
     callback(null, output, sourceMap);
     return;
   }
@@ -673,12 +635,20 @@ function makeSourceMapAndFinish(
     });
 }
 
+/**
+ * webpack hashes this with the module, so a change to the file's text changes
+ * the hash even where the JavaScript emitted is the same. Made from the text
+ * alone: a count would be kept in webpack's persistent cache, and give a build
+ * that takes the module from there other output names than one that compiles
+ * it.
+ */
 function setModuleMeta(
   loaderContext: webpack.LoaderContext<LoaderOptions>,
-  fileVersion: number,
+  contents: string,
 ) {
   if (loaderContext._module?.buildMeta !== undefined) {
-    loaderContext._module.buildMeta.tsLoaderFileVersion = fileVersion;
+    loaderContext._module.buildMeta.tsLoaderFileVersion =
+      loaderUtils.toContentVersionTag(contents);
   }
 }
 
@@ -703,46 +673,32 @@ function makeSourceMap(
   };
 }
 
-function mapToInputSourceMap(
+async function mapToInputSourceMap(
   sourceMap: RawSourceMap,
   loaderContext: webpack.LoaderContext<LoaderOptions>,
   inputSourceMap: RawSourceMap,
 ): Promise<RawSourceMap> {
-  return new Promise<RawSourceMap>((resolve, reject) => {
-    const inMap: RawSourceMap = {
-      file: loaderContext.remainingRequest,
-      mappings: inputSourceMap.mappings,
-      names: inputSourceMap.names,
-      sources: inputSourceMap.sources,
-      sourceRoot: inputSourceMap.sourceRoot,
-      sourcesContent: inputSourceMap.sourcesContent,
-      version: inputSourceMap.version,
-    };
-    Promise.all([
-      new SourceMapConsumer(inMap),
-      new SourceMapConsumer(sourceMap),
-    ])
-      .then(sourceMapConsumers => {
-        try {
-          const generator = SourceMapGenerator.fromSourceMap(
-            sourceMapConsumers[1],
-          );
-          generator.applySourceMap(sourceMapConsumers[0]);
-          const mappedSourceMap = generator.toJSON();
-
-          sourceMapConsumers.forEach(sourceMapConsumer =>
-            sourceMapConsumer.destroy(),
-          );
-          resolve(mappedSourceMap);
-        } catch (e) {
-          sourceMapConsumers.forEach(sourceMapConsumer =>
-            sourceMapConsumer.destroy(),
-          );
-          reject(e);
-        }
-      })
-      .catch(reject);
-  });
+  const inMap: RawSourceMap = {
+    file: loaderContext.remainingRequest,
+    mappings: inputSourceMap.mappings,
+    names: inputSourceMap.names,
+    sources: inputSourceMap.sources,
+    sourceRoot: inputSourceMap.sourceRoot,
+    sourcesContent: inputSourceMap.sourcesContent,
+    version: inputSourceMap.version,
+  };
+  const [inputConsumer, outputConsumer] = await Promise.all([
+    new SourceMapConsumer(inMap),
+    new SourceMapConsumer(sourceMap),
+  ]);
+  try {
+    const generator = SourceMapGenerator.fromSourceMap(outputConsumer);
+    generator.applySourceMap(inputConsumer);
+    return generator.toJSON();
+  } finally {
+    inputConsumer.destroy();
+    outputConsumer.destroy();
+  }
 }
 
 export = loader;

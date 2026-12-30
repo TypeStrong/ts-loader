@@ -1,24 +1,5 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
-
-/***/ "./app.ts":
-/*!****************!*\
-  !*** ./app.ts ***!
-  \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
-
-"use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nconst submodule = __webpack_require__(/*! ./submodule/submodule */ \"./submodule/submodule.ts\");\nconst externalLib = __webpack_require__(/*! externalLib */ \"./lib/externalLib.js\");\nexternalLib.doSomething2(submodule);\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
-
-/***/ }),
 
 /***/ "./lib/externalLib.js":
 /*!****************************!*\
@@ -26,7 +7,9 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\ncon
   \****************************/
 /***/ ((module) => {
 
-eval("{module.exports = {\n    doSomething: function() { }   \n}\n\n//# sourceURL=webpack:///./lib/externalLib.js?\n}");
+module.exports = {
+    doSomething: function() { }   
+}
 
 /***/ }),
 
@@ -37,7 +20,12 @@ eval("{module.exports = {\n    doSomething: function() { }   \n}\n\n//# sourceUR
 /***/ ((module, __unused_webpack_exports, __webpack_require__) => {
 
 "use strict";
-eval("{\nconst externalLib = __webpack_require__(/*! externalLib */ \"./lib/externalLib.js\");\nexternalLib.doSomething(\"\");\nvar message = \"Hello from submodule\";\nmodule.exports = message;\n\n\n//# sourceURL=webpack:///./submodule/submodule.ts?\n}");
+
+const externalLib = __webpack_require__(/*! externalLib */ "./lib/externalLib.js");
+externalLib.doSomething("");
+var message = "Hello from submodule";
+module.exports = message;
+
 
 /***/ })
 
@@ -68,11 +56,21 @@ eval("{\nconst externalLib = __webpack_require__(/*! externalLib */ \"./lib/exte
 /******/ 	}
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	var __webpack_exports__ = __webpack_require__("./app.ts");
-/******/ 	
+var __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
+(() => {
+"use strict";
+var exports = __webpack_exports__;
+/*!****************!*\
+  !*** ./app.ts ***!
+  \****************/
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const submodule = __webpack_require__(/*! ./submodule/submodule */ "./submodule/submodule.ts");
+const externalLib = __webpack_require__(/*! externalLib */ "./lib/externalLib.js");
+externalLib.doSomething2(submodule);
+
+})();
+
 /******/ })()
 ;

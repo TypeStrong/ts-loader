@@ -1,0 +1,14 @@
+asset bundle.js 2.63 KiB [compared for emit] (name: main)
+cached modules 278 bytes [cached] 2 modules
+cacheable modules 353 bytes
+  ./app.ts 197 bytes [built] [code generated]
+  ./c\0#dir/top.ts 156 bytes [built] [code generated] [1 error]
+
+ERROR in c#dir/top.ts
+./c\0#dir/top.ts 3:13-16
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mc#dir/top.ts(3,14)[39m[22m
+[1m[31m      TS2322: Type 'number' is not assignable to type 'boolean'.[39m[22m
+ts-loader-default_db83fb66e6d4c667
+ @ ./app.ts 4:14-36
+
+webpack compiled with 1 error

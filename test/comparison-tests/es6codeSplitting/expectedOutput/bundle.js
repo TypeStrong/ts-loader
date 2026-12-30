@@ -1,11 +1,3 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
@@ -16,7 +8,10 @@
   \**************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports[\"default\"] = 'a';\n\n\n//# sourceURL=webpack:///./a.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports["default"] = 'a';
+
 
 /***/ }),
 
@@ -26,7 +21,33 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
   \****************/
 /***/ (function(__unused_webpack_module, exports, __webpack_require__) {
 
-eval("{\nvar __importDefault = (this && this.__importDefault) || function (mod) {\n    return (mod && mod.__esModule) ? mod : { \"default\": mod };\n};\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nconst a_1 = __importDefault(__webpack_require__(/*! ./a */ \"./a.ts\"));\nconst b_1 = __importDefault(__webpack_require__(/*! ./b */ \"./b.ts\"));\nconsole.log(a_1.default);\nconsole.log(b_1.default);\n__webpack_require__.e(/*! require.ensure */ \"c_ts-d_ts\").then((function (require) {\n    // These require calls are emitted (note these are NOT TypeScript\n    // `import ... from` statements). `require.ensure` is defined in\n    // require.d.ts. Webpack sees this and automatically puts c and d\n    // into a separate chunk. \n    // Note that requiring an ES6 module always returns an object\n    // with the named exports. This means if you want to access\n    // the default export you have to do so manually.\n    // Since we used syntactic sugar for the default export for c, we\n    // go ahead and access the default property.\n    var cDefault = (__webpack_require__(/*! ./c */ \"./c.ts\")[\"default\"]);\n    // For d, we imported the whole module so we don't access the default\n    // property yet. \n    var dModule = __webpack_require__(/*! ./d */ \"./d.ts\");\n    console.log(cDefault);\n    console.log(dModule[\"default\"]);\n}).bind(null, __webpack_require__))['catch'](__webpack_require__.oe);\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
+
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const a_1 = __importDefault(__webpack_require__(/*! ./a */ "./a.ts"));
+const b_1 = __importDefault(__webpack_require__(/*! ./b */ "./b.ts"));
+console.log(a_1.default);
+console.log(b_1.default);
+__webpack_require__.e(/*! require.ensure */ "c_ts-d_ts").then((function (require) {
+    // These require calls are emitted (note these are NOT TypeScript
+    // `import ... from` statements). `require.ensure` is defined in
+    // require.d.ts. Webpack sees this and automatically puts c and d
+    // into a separate chunk. 
+    // Note that requiring an ES6 module always returns an object
+    // with the named exports. This means if you want to access
+    // the default export you have to do so manually.
+    // Since we used syntactic sugar for the default export for c, we
+    // go ahead and access the default property.
+    var cDefault = (__webpack_require__(/*! ./c */ "./c.ts")["default"]);
+    // For d, we imported the whole module so we don't access the default
+    // property yet. 
+    var dModule = __webpack_require__(/*! ./d */ "./d.ts");
+    console.log(cDefault);
+    console.log(dModule["default"]);
+}).bind(null, __webpack_require__))['catch'](__webpack_require__.oe);
+
 
 /***/ }),
 
@@ -36,7 +57,10 @@ eval("{\nvar __importDefault = (this && this.__importDefault) || function (mod) 
   \**************/
 /***/ ((__unused_webpack_module, exports) => {
 
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports[\"default\"] = 'b';\n\n\n//# sourceURL=webpack:///./b.ts?\n}");
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports["default"] = 'b';
+
 
 /***/ })
 

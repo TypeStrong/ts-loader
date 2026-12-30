@@ -1,4 +1,4 @@
-asset bundle.js 1.22 KiB [emitted] (name: main)
+asset bundle.js 186 bytes [emitted] (name: main)
 ./src/index.js 38 bytes [built] [code generated]
 
 ERROR in tsconfig.json

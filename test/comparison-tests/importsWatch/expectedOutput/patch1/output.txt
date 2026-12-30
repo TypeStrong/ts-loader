@@ -1,4 +1,4 @@
-asset bundle.js 1.31 KiB [emitted] (name: main)
+asset bundle.js 427 bytes [emitted] (name: main)
 ./app.ts 106 bytes [built] [code generated] [2 errors]
 
 ERROR in app.ts

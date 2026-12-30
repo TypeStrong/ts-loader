@@ -34,4 +34,12 @@ function getSkipReason(testPath, webpackVersion) {
     return undefined;
 }
 
-module.exports = { getSkipReason };
+/**
+ * A test pack's exit code when --match-test matches none of its tests. Not 0, as
+ * a mistyped expression would then look like tests that passed. Not 1 either:
+ * `npm test` gives both packs the same expression, and the tests it names may
+ * only be in one of them (see test/run-tests.js).
+ */
+const NO_TEST_MATCHED_EXIT_CODE = 2;
+
+module.exports = { getSkipReason, NO_TEST_MATCHED_EXIT_CODE };

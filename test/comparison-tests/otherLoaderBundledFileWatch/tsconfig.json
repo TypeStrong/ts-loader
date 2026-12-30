@@ -1,0 +1,11 @@
+{
+	"compilerOptions": {
+		"module": "commonjs",
+		"allowJs": true,
+		"checkJs": true,
+		"outDir": "out"
+	},
+	"files": [
+		"app.ts"
+	]
+}

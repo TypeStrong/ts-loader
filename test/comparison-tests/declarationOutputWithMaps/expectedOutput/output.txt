@@ -1,7 +1,7 @@
 assets by path .output/sub/ 237 bytes
   asset .output/sub/dep.d.ts.map 141 bytes [emitted]
   asset .output/sub/dep.d.ts 96 bytes [emitted]
-asset bundle.js 2.53 KiB [emitted] (name: main)
+asset bundle.js 1.86 KiB [emitted] (name: main)
 asset .output/app.d.ts.map 186 bytes [emitted]
 asset .output/app.d.ts 143 bytes [emitted]
 ./app.ts 124 bytes [built] [code generated]

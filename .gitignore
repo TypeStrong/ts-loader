@@ -10,6 +10,7 @@ npm-debug.log
 /.test/
 /.benchmark/
 /test/execution-tests/**/typings
+/test/comparison-tests/manyImports/generated/
 !/test/**/expectedOutput/**
 !/test/**/expectedOutput-transpile/**
 /**/node_modules

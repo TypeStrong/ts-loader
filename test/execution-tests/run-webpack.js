@@ -2,12 +2,24 @@
 
 // Builds the webpack.config.js in the current directory once, like `webpack --bail`,
 // so the execution tests don't need webpack-cli. Exits with 1 if the build has errors.
+// The output goes to a temporary folder, whatever the config's `output.path` is.
 // Like webpack-cli, the config can export an object, a function or a Promise, or an
 // array of them.
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const webpack = require('webpack');
 
 const exported = require(path.resolve('webpack.config.js'));
+const outputPath = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-loader-execution-test-'));
+process.on('exit', () => {
+    try {
+        fs.rmSync(outputPath, { recursive: true, force: true });
+    } catch {
+        // best effort: it is in the temporary folder
+    }
+});
+
 const env = { WEBPACK_BUNDLE: true, WEBPACK_BUILD: true };
 // What webpack-cli passes a config function for `webpack --bail`
 const argv = { env, bail: true };
@@ -17,7 +29,10 @@ Promise.resolve()
     .then(() => resolveConfig(exported))
     .then((config) => (Array.isArray(config) ? Promise.all(config.map(resolveConfig)) : config))
     .then((config) => {
-        (Array.isArray(config) ? config : [config]).forEach((c) => { c.bail = true; });
+        (Array.isArray(config) ? config : [config]).forEach((c, index) => {
+            c.bail = true;
+            c.output = Object.assign({}, c.output, { path: path.join(outputPath, String(index)) });
+        });
         webpack(config, /**
          * An array of configs gives MultiStats.
          * @param {Error | null | undefined} err

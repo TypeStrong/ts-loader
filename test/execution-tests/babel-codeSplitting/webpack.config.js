@@ -2,7 +2,6 @@
 'use strict';
 
 var path = require('path');
-var webpack = require('webpack');
 
 var babelOptions = {
   "presets": [
@@ -17,10 +16,6 @@ var babelOptions = {
 
 module.exports = {
   mode: 'development',
-  entry: './app.ts',
-  output: {
-      filename: 'bundle.js'
-  },
   module: {
     rules: [{
       test: /\.ts(x?)$/,

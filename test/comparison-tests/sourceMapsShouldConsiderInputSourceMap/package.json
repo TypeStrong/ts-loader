@@ -1,8 +1,0 @@
-{
-  "name": "source-maps-should-consider-input-source-map",
-  "version": "0.0.1",
-  "dependencies": {
-    "vue": "^3.5.40",
-    "vue-loader": "^17.4.2"
-  }
-}

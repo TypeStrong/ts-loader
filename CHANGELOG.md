@@ -1,69 +1,45 @@
 # Changelog
 
-## 10.0.0-beta.2
+## 10.0.0
 
-- [Keep type errors when webpack's persistent cache is used, and say which TypeScript version is needed](https://github.com/TypeStrong/ts-loader/pull/1731) - thanks @johnnyreilly
+- [ts-loader 10: TypeScript 7.1, through its native compiler API](https://github.com/TypeStrong/ts-loader/pull/1770) - thanks @johnnyreilly
 
-- With `cache: { type: 'filesystem' }`, a build that compiled some files and took the rest from the cache dropped the type errors of the files it took from the cache. The build could pass with type errors in it. Files taken from the cache are now type checked again in such a build, so their errors are reported, including ones that have appeared or gone since they were cached. A build that takes every file from the cache doesn't run ts-loader, and still reports the errors the cache holds.
-- When the installed TypeScript is older than 7.1, the error now says so, names the version found, and points to ts-loader 9. Before, it only said that `typescript/sync` could not be found.
+ts-loader 10 compiles and type checks through the native compiler API of TypeScript 7 (`typescript/sync`), which runs the compiler in a process of its own. It no longer uses the classic `LanguageService` API, so it needs TypeScript 7.1 or later. With TypeScript 6 or earlier, stay on ts-loader 9.
 
-- [Support `resolveModuleName` via the TypeScript 7.1 module resolver API](https://github.com/TypeStrong/ts-loader/pull/1715) - thanks @johnnyreilly
+Install it with `npm install --save-dev ts-loader typescript`.
 
-The `resolveModuleName` loader option works again when type checking; it was accepted but ignored in the earlier betas. Its signature has changed from v9: it is called with `(moduleName, containingDirectory, context)`, returns `{ resolvedFileName, originalPath?, packageId? }`, and returning `undefined` leaves the module to TypeScript's own resolution. `context.resolveDefault()` replaces `parentResolver`. A function that takes more than three parameters, as a v9 one does, is reported as an error. `resolveTypeReferenceDirective` is still ignored.
+### Breaking changes
 
-## 10.0.0-beta.1
+- TypeScript 7.1.2 or later is needed (v9: 3.6.3 or later). The `typescript` peer dependency range is `>=7.1.2 || >=7.2.0-0`.
+- Node.js 22.12 or later is needed (v9: 12 or later).
+- Seven loader options are removed, and setting one fails the build with an "unexpected loader option" error: `getCustomTransformers`, `resolveModuleName`, `resolveTypeReferenceDirective`, `happyPackMode`, `experimentalWatchApi`, `experimentalFileCaching` and `onlyCompileBundledFiles`. See [v9 options that v10 removes](README.md#v9-options-that-v10-removes).
+- `projectReferences` is still accepted, has no effect and gives a warning. Project references in `tsconfig.json` are followed without it, but v10 doesn't build referenced projects to disk the way `tsc --build` does.
+- ts-loader can't run in thread-loader's workers.
+- A package named by the `compiler` option must provide `<compiler>/sync` and `<compiler>/fs`, as TypeScript 7.1 does. A compiler built on the classic API, such as `ttypescript`, can't be used.
+- The `colors` argument of an `errorFormatter` is a small [`picocolors`](https://github.com/alexeyraspopov/picocolors)-backed helper, not a `chalk` instance.
 
-- [Report full error messages and option errors, and survive a dead compiler process](https://github.com/TypeStrong/ts-loader/pull/1726) - thanks @johnnyreilly
+### Other changes from v9
 
-Fixes for the TypeScript 7.1 API integration:
+- Errors that TypeScript only finds when it writes a file's declarations, such as `TS4094`, are reported. In v9 a build with `declaration` on passed where `tsc` failed.
+- A file's errors are reported in file order: by position, then by error code. v9 put a file's syntax errors ahead of its type errors.
+- With `allowTsInNodeModules`, every `.ts` file in `node_modules` that webpack sends to ts-loader is compiled. In v9 the file also had to be in the `files` or `include` of `tsconfig.json`.
+- With `logLevel: 'info'`, ts-loader's info messages are written to stderr, which is what the default of `logInfoToStdOut` has always documented. v9 wrote them to stdout whatever that option said. Set `logInfoToStdOut: true` to get them on stdout.
+- Content mappers, new in TypeScript 7.1, are not supported yet. With the type check on, a `tsconfig.json` that registers them fails the build with `TS18068` when the project has a file that one of them handles. See [Content mappers](README.md#content-mappers) for what to do.
+- Builds that type check are faster. In a run of this repository's benchmark on Linux, macOS and Windows, with a generated project of 300 files, a cold build took 31% to 45% less time than ts-loader 9 with TypeScript 6, and a rebuild after a change to a widely imported file 42% to 53% less. One case was not faster: with `declaration` on, a rebuild after a change to a file that few others import took about the same time on Linux, 8% longer on macOS and 19% longer on Windows.
 
-- Error messages include their elaboration again (the indented "Types of parameters ... are incompatible" lines), which 10.0.0-beta.0 dropped.
-- Compiler option errors, such as an option TypeScript 7 has removed, are reported when type checking and not only with `transpileOnly`.
-- With `transpileOnly`, a compiler option error is reported once per build, not once per file as well.
-- In watch mode, a change to `tsconfig.json` is picked up on the next rebuild when type checking. Before, the TypeScript project kept the options it started with.
-- If the TypeScript compiler process dies, ts-loader starts a new one and adds a warning to the build. Before, every later build of a watch session failed.
+### Since the prereleases
 
-- [Restore the `compilerOptions` and `context` loader options](https://github.com/TypeStrong/ts-loader/pull/1727) - thanks @johnnyreilly
+- [Move to TypeScript 7.1.2, its stable release](https://github.com/TypeStrong/ts-loader/pull/1805) - thanks @johnnyreilly
+- [Don't write every declaration file again on every rebuild](https://github.com/TypeStrong/ts-loader/pull/1809) - thanks @johnnyreilly
+- [Keep webpack's persistent cache in step with the type errors ts-loader finds at the end of a build](https://github.com/TypeStrong/ts-loader/pull/1780) - thanks @johnnyreilly
 
-Both were removed in 10.0.0-beta.0 and work again as they did in v9. `compilerOptions` overrides compiler options from `tsconfig.json`. `context` is an absolute path that relative paths in the TypeScript config are resolved against; with it set, a relative `extends` in the root config is also resolved against it.
-
-- [Emit declarations once per build, check new files, and drop orphaned source map options](https://github.com/TypeStrong/ts-loader/pull/1728) - thanks @johnnyreilly
-
-More fixes for the TypeScript 7.1 API integration:
-
-- With `declaration` or `composite`, builds are much faster: declarations are emitted once per build, not for every project file on every file compiled. A 300-file build went from 16s to 1.2s.
-- In watch mode, a file created under the tsconfig's `include` that webpack doesn't bundle is now type checked. Its errors appear on the next rebuild.
-- When the `compilerOptions` loader option turns off an option that others in `tsconfig.json` depend on, those are dropped too, so the override alone doesn't cause TS5051 or TS5069. This covers `sourceMap`, `inlineSourceMap` and `declarationMap` (for `inlineSources`, `sourceRoot`, `mapRoot`) and `declaration` (for `declarationMap`, `declarationDir`, `emitDeclarationOnly`).
-
-- [Only parse the config for new files when a project folder has changed](https://github.com/TypeStrong/ts-loader/pull/1729) - thanks @johnnyreilly
-
-Looking for newly created files no longer costs a config parse on every rebuild; it cost a few milliseconds per rebuild, mostly on Windows.
-
-## 10.0.0-beta.0
-
-- [Support TypeScript 7.1 API](https://github.com/TypeStrong/ts-loader/pull/1704) - thanks @johnnyreilly
-
-This is a ground-up rewrite of ts-loader's compilation engine. Instead of driving TypeScript's classic `LanguageService` / `Program` / watch APIs, ts-loader now compiles exclusively through TypeScript's new native `typescript/sync` API (https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-beta/#typescript-7.1-api) - the legacy compiler API integration has been removed entirely.
-
-### Breaking changes:
-
-- Minimum supported TypeScript version is now 7.1+ (up from 3.6.3+). Until TypeScript 7.1 has a stable release, that means the 7.1 beta or later.
-- Minimum supported Node.js version is now 22.x+ (up from 12.x+).
-- The `compiler` option must now resolve to a package exposing a `<compiler>/sync` entry point (the TypeScript native API). Drop-in classic-API compilers (e.g. `ttypescript`) are no longer supported.
-- Removed the `compilerOptions` loader option. (Restored in 10.0.0-beta.1.)
-- Removed the `context` loader option. (Restored in 10.0.0-beta.1.)
-- Removed the `happyPackMode` loader option - HappyPack / thread-loader based parallelisation is no longer supported this way.
-- Removed the `experimentalFileCaching` loader option; there's no equivalent under the native API's own caching model.
-- Removed the `experimentalWatchApi` loader option, now that the native API supersedes TypeScript's classic watch API.
-- Removed the `onlyCompileBundledFiles` loader option; the native API always resolves a project's own root files and offers no hook to restrict them to what webpack actually bundles.
-- Info-level log messages are now written to stderr by default, as documented; previously they always went to stdout regardless of `logInfoToStdOut`. Set `logInfoToStdOut: true` to keep them on stdout.
-- `errorFormatter`'s `colors` argument is now a small [`picocolors`](https://github.com/alexeyraspopov/picocolors)-backed helper object instead of a `chalk` instance; `chalk` has been dropped as a runtime dependency in favour of `picocolors`.
-
-### Not supported yet
-
-- `getCustomTransformers` is still accepted for backwards compatibility but is now inert. The native API doesn't expose equivalent extension points for custom transformers. It is possible that the API will support these in future, and so the option has been left in place for now, but it will be removed if the API never exposes them.
-- `resolveModuleName` and `resolveTypeReferenceDirective` are still accepted for backwards compatibility but are now inert. Support for custom resolvers is available: https://github.com/microsoft/TypeScript/pull/64299 - however it is not clear this is a feature generally used by ts-loader users and so has not been implemented at present.
-- Project references in `tsconfig.json` are followed by the native API. The `projectReferences` loader option is accepted but has no effect, and v10 doesn't build referenced projects to disk the way `tsc --build` does.
+- ts-loader is now built and tested against TypeScript 7.1.2, in place of the release candidate.
+- With `declaration` on, a rebuild only writes the declaration files whose text has changed. The prereleases wrote every declaration file of the project again on every rebuild, which gave each a new modification time and made a rebuild after a small change slow, most of all on Windows.
+- With webpack's persistent cache (`cache: { type: 'filesystem' }`), a build no longer reports a type error that has been fixed, or misses a new one, in a file whose module webpack took from its cache. ts-loader finds such an error when it checks the file again at the end of a build, which webpack didn't store; ts-loader now has webpack store that module again. In production mode the same holds for a file that webpack joins with the files it imports (an entry file with ES module imports, say), whose type errors were not in the cache at all, and which, when `tsconfig.json` doesn't include it, was not checked again once webpack took its module from the cache. v9 had these problems too.
+- The two fixes above are the only changes to the loader's own code since 10.0.0-rc.2.
+- The `typescript` peer dependency range is `>=7.1.2 || >=7.2.0-0` (was `>=7.1.1-rc || >=7.2.0-0`), so the 7.1 release candidate is no longer supported; move to TypeScript 7.1.2.
+- The `next` and `rc` tags are no longer needed to install ts-loader and TypeScript.
+- The prereleases, 10.0.0-beta.0 to 10.0.0-rc.2, each had a section here, most of it fixes to the prereleases themselves. They are in [the changelog as it was at 10.0.0-rc.2](https://github.com/TypeStrong/ts-loader/blob/v10.0.0-rc.2/CHANGELOG.md).
 
 ## 9.6.2
 
