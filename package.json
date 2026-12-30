@@ -55,9 +55,9 @@
     "source-map": "^0.8.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.17",
-    "@babel/preset-env": "^7.29.17",
-    "@babel/preset-react": "^7.29.17",
+    "@babel/core": "^8.0.0",
+    "@babel/preset-env": "^8.0.0",
+    "@babel/preset-react": "^8.0.0",
     "@types/jasmine": "^7.0.0",
     "@types/node": "^26.6.11",
     "@types/picomatch": "^4.0.0",
