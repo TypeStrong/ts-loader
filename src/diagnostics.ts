@@ -181,10 +181,7 @@ export function storeProjectErrorsWithModule(
   const copiesBefore = new Map<webpack.Module, string>();
   // The one before if any, then by identifier: webpack's order varies.
   let keeper: webpack.Module | undefined;
-  forEachModule(compilation, module => {
-    if (!isModuleOfInstance(module, loaderOptions)) {
-      return;
-    }
+  for (const module of getInstanceModules(instance, compilation)) {
     if (
       keeper === undefined ||
       (isKeeper(module) === isKeeper(keeper)
@@ -202,7 +199,7 @@ export function storeProjectErrorsWithModule(
         errors.filter(error => !isCopy(error)),
       );
     }
-  });
+  }
 
   if (keeper === undefined) {
     return;
