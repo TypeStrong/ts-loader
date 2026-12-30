@@ -9,7 +9,7 @@ Four fixes:
 - With webpack's persistent cache (`cache: { type: 'filesystem' }`), a build that webpack took whole from its cache reported no errors for the config, nor for project files that have no webpack module (a file only a type is imported from, a file nothing imports). ts-loader now keeps a copy of these errors with one of its modules, which is built again when one of those files changes.
 - Two compilers that shared one loader options object also shared the `transpileOnly` default, which depends on whether the compiler has `fork-ts-checker-webpack-plugin`.
 - A compiler made from a child compiler closed that child compiler's TypeScript process when it finished, mid-build ("The TypeScript compiler process stopped unexpectedly and was restarted.").
-- With the `compilerOptions` or `context` loader option, in watch mode: an error put in a file that webpack doesn't bundle while `tsconfig.json` couldn't be used was not reported once it was mended.
+- With the `compilerOptions` or `context` loader option, in watch mode: an error put in a file that webpack doesn't bundle while `tsconfig.json` couldn't be used was not reported once `tsconfig.json` was mended.
 
 For the first: webpack's stats count the copies as errors of the module that keeps them (`./app.ts 116 bytes [built] [2 errors]`). A new project file that nothing imports isn't noticed by a build taken whole from the cache, nor are the copies reported in one that the keeping module is no longer part of.
 

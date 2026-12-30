@@ -1,6 +1,7 @@
 import { EOL } from 'os';
 import * as path from 'path';
 import picomatch from 'picomatch';
+import { promisify } from 'util';
 import type * as webpack from 'webpack';
 import type { Diagnostic } from 'typescript/sync';
 
@@ -203,40 +204,37 @@ export function storeProjectErrorsWithModule(
     }
   });
 
-  const modulesByFile = getModulesByFile();
+  if (keeper === undefined) {
+    return;
+  }
+
   const withoutModule = Array.from(instance.pendingDiagnostics).filter(
     ([filePath, pending]) =>
       getPendingModuleKey(instance, pending) === filePath &&
-      !modulesByFile.has(filePath),
+      !getModulesByFile().has(filePath),
   );
-  const copies =
-    keeper === undefined
-      ? []
-      : withoutModule.flatMap(([filePath, pending]) =>
-          getPendingErrors(instance, filePath, pending).map(error => {
-            // No position: webpack would show it as one in the keeper.
-            const copy = makeError(
-              loaderOptions,
-              error.message,
-              error.file ?? '',
-            );
-            copy.details = mark;
-            addErrorToModule(keeper!, copy);
-            return copy;
-          }),
-        );
+  const copies: Error[] = [];
+  for (const [filePath, pending] of withoutModule) {
+    for (const error of getPendingErrors(instance, filePath, pending)) {
+      // No position: webpack would show it as one in the keeper.
+      const copy = makeError(loaderOptions, error.message, error.file ?? '');
+      copy.details = mark;
+      addErrorToModule(keeper, copy);
+      copies.push(copy);
+    }
+  }
   const fileNames = withoutModule.map(([, { fileName }]) => fileName).sort();
+  const buildInfo = keeper.buildInfo!;
   if (
-    keeper?.buildInfo !== undefined &&
     fileNames.length > 0 &&
-    String(keeper.buildInfo.tsLoaderProjectFiles) !== String(fileNames)
+    String(buildInfo.tsLoaderProjectFiles) !== String(fileNames)
   ) {
-    keeper.buildInfo.tsLoaderProjectFiles = fileNames;
+    buildInfo.tsLoaderProjectFiles = fileNames;
     noteChangedModule(compilation, keeper);
   }
   for (const module of new Set([...copiesBefore.keys(), keeper])) {
     const now = module === keeper ? toText(copies) : '';
-    if (module !== undefined && (copiesBefore.get(module) ?? '') !== now) {
+    if ((copiesBefore.get(module) ?? '') !== now) {
       noteChangedModule(compilation, module);
     }
   }
@@ -247,35 +245,24 @@ export function storeProjectErrorsWithModule(
  * snapshot, the module that keeps their errors is built again when one
  * changes, and so ts-loader checks them.
  */
-function addProjectFilesToSnapshot(
-  compilation: webpack.Compilation,
+async function addProjectFilesToSnapshot(
+  { fileSystemInfo, startTime, options }: webpack.Compilation,
   { buildInfo }: webpack.Module,
-): Promise<void> {
+) {
   const fileNames = buildInfo?.tsLoaderProjectFiles;
   if (!fileNames || !buildInfo?.snapshot) {
-    return Promise.resolve();
+    return;
   }
-  const { fileSystemInfo, startTime, options } = compilation;
-  return new Promise((resolve, reject) =>
-    fileSystemInfo.createSnapshot(
-      startTime,
-      fileNames,
-      null,
-      null,
-      options.snapshot.module,
-      (error, snapshot) => {
-        if (error || !snapshot) {
-          reject(error);
-          return;
-        }
-        buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
-          buildInfo.snapshot,
-          snapshot,
-        );
-        resolve();
-      },
-    ),
-  );
+  const snapshot = await promisify(
+    fileSystemInfo.createSnapshot.bind(fileSystemInfo),
+  )(startTime, fileNames, null, null, options.snapshot.module);
+  // Without one, webpack couldn't make it: the module is stored as it is.
+  if (snapshot) {
+    buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
+      buildInfo.snapshot,
+      snapshot,
+    );
+  }
 }
 
 /** With those of emitting the file's declarations. */
