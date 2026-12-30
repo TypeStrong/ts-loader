@@ -231,7 +231,12 @@ function getTypeScriptInstance(
   if (compiler.isChild()) {
     // webpack never closes a child compiler, and a plugin can make a new one
     // for every build. If it compiles again, the `compile` hook starts another.
-    compiler.hooks.afterCompile.tap('ts-loader', disposeTypeScriptApiInstance);
+    compiler.hooks.afterCompile.tap('ts-loader', compilation => {
+      // A compiler made from this one inherits the tap.
+      if (compilation.compiler === compiler) {
+        disposeTypeScriptApiInstance();
+      }
+    });
   } else {
     compiler.hooks.watchClose.tap('ts-loader', disposeTypeScriptApiInstance);
     if (loaderUtils.isWebpack5) {

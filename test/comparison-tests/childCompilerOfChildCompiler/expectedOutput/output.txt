@@ -1,0 +1,6 @@
+asset worker.js 2.26 KiB [emitted]
+asset bundle.js 441 bytes [emitted] (name: main)
+asset inner.js 147 bytes [emitted]
+asset worker-compilation.txt 21 bytes [emitted]
+./app.ts 120 bytes [built] [code generated]
+webpack compiled successfully
