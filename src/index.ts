@@ -39,7 +39,16 @@ import * as logger from './logger';
 import type { RawSourceMap } from 'source-map';
 import { SourceMapConsumer, SourceMapGenerator } from 'source-map';
 
-const loaderOptionsCache = new WeakMap<LoaderOptions, LoaderOptions>();
+/**
+ * By compiler too: the `transpileOnly` default comes from the compiler's
+ * plugins, and two compilers can share one options object.
+ */
+const loaderOptionsCache = new WeakMap<
+  object,
+  WeakMap<LoaderOptions, LoaderOptions>
+>();
+/** For a loader context without a compiler. */
+const noCompiler = {};
 
 function loader(
   this: webpack.LoaderContext<LoaderOptions>,
@@ -479,7 +488,12 @@ function getOptionsHash(loaderOptions: LoaderOptions) {
 function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
   const loaderOptions = loaderUtils.getOptions(loaderContext);
 
-  const cached = loaderOptionsCache.get(loaderOptions);
+  const compilerOptionsCache = loaderUtils.getOrCreate(
+    loaderOptionsCache,
+    loaderContext._compiler ?? noCompiler,
+    () => new WeakMap<LoaderOptions, LoaderOptions>(),
+  );
+  const cached = compilerOptionsCache.get(loaderOptions);
   if (cached !== undefined) {
     return cached;
   }
@@ -518,7 +532,7 @@ function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
     loaderOptions.instance || 'default_' + getOptionsHash(loaderOptions);
   options.configFile = options.configFile || 'tsconfig.json';
 
-  loaderOptionsCache.set(loaderOptions, options);
+  compilerOptionsCache.set(loaderOptions, options);
 
   return options;
 }
