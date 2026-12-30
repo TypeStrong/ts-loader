@@ -91,5 +91,8 @@
   },
   "publishConfig": {
     "provenance": true
+  },
+  "allowScripts": {
+    "pnpm": false
   }
 }
