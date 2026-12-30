@@ -532,6 +532,48 @@ By default, `ts-loader` won't compile `.ts` files in `node_modules`. You shouldn
 
 See also: [microsoft/TypeScript#12358](https://github.com/Microsoft/TypeScript/issues/12358).
 
+#### resolveModuleName
+
+| Type                                                                                                                                                                              | Default Value |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `(moduleName: string, containingDirectory: string, context: ResolveModuleNameContext) => { resolvedFileName: string; originalPath?: string; packageId?: PackageId } \| undefined` | `undefined`   |
+
+A function that resolves the modules TypeScript imports, for projects where TypeScript's own resolution isn't enough. Return the file a module resolves to, or `undefined` to leave it to TypeScript's own resolution. It has no effect with `transpileOnly`, which resolves nothing.
+
+```javascript
+options: {
+  resolveModuleName: (moduleName, containingDirectory, context) => {
+    if (moduleName === 'foo') {
+      // resolve 'foo' as TypeScript would resolve this path
+      return context.resolveDefault(path.join(__dirname, 'packages/foo'));
+    }
+  },
+}
+```
+
+`context` has:
+
+- `resolveDefault(moduleName?, containingDirectory?)` - TypeScript's own resolution. Both arguments default to the ones being resolved.
+- `resolutionMode` - whether the import is resolved as ESM or CommonJS, where that matters.
+- `compilerOptions` - the compiler options in use.
+
+The signature changed in v10. v9 called the function with `(moduleName, containingFile, compilerOptions, compilerHost, parentResolver)`; TypeScript's native API says which directory an import is in, not which file, and has no compiler host. ts-loader reports an error if the function takes more than three parameters.
+
+If the function throws, or returns something other than an object with a `resolvedFileName` (or `undefined`), ts-loader reports an error that names the option and resolves that import as TypeScript would. In a TypeScript webpack config, the type of `context` is `loader.ResolveModuleNameContext`, with `loader` being the default import of `ts-loader`.
+
+What it costs:
+
+- TypeScript calls the function from its own process, and each call is a round trip to Node: about 0.1ms a call on the projects measured, before any work the function does. Imports inside the type declarations in `node_modules` are resolved through it too.
+- A rebuild that only changes a file's contents doesn't call it; TypeScript keeps the resolutions it has.
+- A rebuild that adds or removes an import makes TypeScript resolve every import again. On a 300-module project that rebuild took two to three times as long as without the option.
+- Keep the function cheap, and return `undefined` early for the names it doesn't handle.
+
+Known limits:
+
+- An error in the function while resolving an import that TypeScript adds itself isn't reported by naming the option. That is `tslib` under `importHelpers`, and probably the JSX runtime under `jsx: react-jsx`. TypeScript's own error (for example TS2354) is still reported.
+- A v9 function has to be rewritten, including one supplied by a plugin such as a Yarn Plug'n'Play helper. The new signature has not been tested with any such plugin.
+- A module can't be marked as deliberately unresolved: `undefined` always means "use TypeScript's own resolution".
+
 ### v9 options that v10 removes
 
 `ts-loader` v10 rejects these v9 options with an "unexpected loader option" error. A build that needs one of them should stay on v9.
@@ -540,7 +582,7 @@ See also: [microsoft/TypeScript#12358](https://github.com/Microsoft/TypeScript/i
 - **`happyPackMode`** - for running ts-loader in worker processes, with [thread-loader](https://github.com/webpack/thread-loader) or HappyPack. v10 can't run in thread-loader's workers: it needs webpack's compiler, which a loader in a worker doesn't have, so a build with thread-loader in front of ts-loader fails. For faster builds, see [Faster builds](#faster-builds).
 - **`experimentalWatchApi`** and **`experimentalFileCaching`** - TypeScript's native API takes the place of the classic watch API, and does its own caching.
 - **`onlyCompileBundledFiles`** - TypeScript's native API always loads the files your `tsconfig.json` names, so v10 type checks them all. To leave files out, narrow `files`, `include` or `exclude` in the `tsconfig.json` that ts-loader uses (see [`configFile`](#configfile)).
-- **`resolveModuleName` and `resolveTypeReferenceDirective`** - custom module resolution functions (used for things like Yarn Plug'n'Play). TypeScript's native API can take custom resolvers ([microsoft/TypeScript#64299](https://github.com/microsoft/TypeScript/pull/64299)), but ts-loader doesn't pass any to it yet. [#1715](https://github.com/TypeStrong/ts-loader/pull/1715) is an experiment in bringing `resolveModuleName` back on that API, with a new signature. It will only land if there is a real need for it; if you have one, please say so on that pull request.
+- **`resolveTypeReferenceDirective`** - a custom resolver for type reference directives (used for things like Yarn Plug'n'Play). TypeScript's native API has no hook for it. `resolveModuleName` does work, with a new signature; see [resolveModuleName](#resolvemodulename).
 
 One v9 option is still accepted and has no effect:
 

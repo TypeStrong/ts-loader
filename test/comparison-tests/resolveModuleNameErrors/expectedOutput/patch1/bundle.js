@@ -1,44 +1,26 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./app.ts":
-/*!****************!*\
-  !*** ./app.ts ***!
-  \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
-
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nconst legacy_1 = __webpack_require__(/*! legacy */ \"legacy\");\nconst text_1 = __webpack_require__(/*! text */ \"text\");\nconsole.log(legacy_1.b, text_1.c, 'edited');\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
-
-/***/ }),
-
-/***/ "legacy":
+/***/ "legacy"
 /*!*************************!*\
   !*** external "legacy" ***!
   \*************************/
-/***/ ((module) => {
+(module) {
 
 module.exports = legacy;
 
-/***/ }),
+/***/ },
 
-/***/ "text":
+/***/ "text"
 /*!***********************!*\
   !*** external "text" ***!
   \***********************/
-/***/ ((module) => {
+(module) {
 
 module.exports = text;
 
-/***/ })
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -60,6 +42,12 @@ module.exports = text;
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -67,11 +55,20 @@ module.exports = text;
 /******/ 	}
 /******/ 	
 /************************************************************************/
-/******/ 	
-/******/ 	// startup
-/******/ 	// Load entry module and return exports
-/******/ 	// This entry module can't be inlined because the eval devtool is used.
-/******/ 	var __webpack_exports__ = __webpack_require__("./app.ts");
-/******/ 	
+let __webpack_exports__ = {};
+// This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
+(() => {
+let exports = __webpack_exports__;
+/*!****************!*\
+  !*** ./app.ts ***!
+  \****************/
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const legacy_1 = __webpack_require__(/*! legacy */ "legacy");
+const text_1 = __webpack_require__(/*! text */ "text");
+console.log(legacy_1.b, text_1.c, 'edited');
+
+})();
+
 /******/ })()
 ;

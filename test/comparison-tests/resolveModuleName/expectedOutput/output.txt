@@ -1,4 +1,4 @@
-asset bundle.js 3.34 KiB [emitted] (name: main)
+asset bundle.js 2.82 KiB [emitted] (name: main)
 ./app.ts 482 bytes [built] [code generated] [1 error]
 ./baz-pkg/index.js 90 bytes [built] [code generated]
 ./greeting.ts 132 bytes [built] [code generated]

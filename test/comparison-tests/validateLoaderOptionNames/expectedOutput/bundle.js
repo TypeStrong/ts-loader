@@ -7,7 +7,7 @@
   \****************/
 () {
 
-throw new Error("Module build failed (from ../../index.js):\nError: ts-loader was supplied with an unexpected loader option: notRealOption\n\nPlease take a look at the options you are supplying; the following are valid options:\nsilent / logLevel / logInfoToStdOut / instance / compiler / configFile / context / compilerOptions / transpileOnly / ignoreDiagnostics / errorFormatter / colors / appendTsSuffixTo / appendTsxSuffixTo / reportFiles / allowTsInNodeModules / projectReferences / useCaseSensitiveFileNames\n\n    at validateLoaderOptions (../../dist/index.js:330:19)\n    at getLoaderOptions (../../dist/index.js:359:5)\n    at successLoader (../../dist/index.js:58:25)\n    at Object.loader (../../dist/index.js:50:37)");
+throw new Error("Module build failed (from ../../index.js):\nError: ts-loader was supplied with an unexpected loader option: notRealOption\n\nPlease take a look at the options you are supplying; the following are valid options:\nsilent / logLevel / logInfoToStdOut / instance / compiler / configFile / context / compilerOptions / transpileOnly / ignoreDiagnostics / errorFormatter / colors / appendTsSuffixTo / appendTsxSuffixTo / reportFiles / allowTsInNodeModules / projectReferences / resolveModuleName / useCaseSensitiveFileNames\n\n    at validateLoaderOptions (../../dist/index.js:333:19)\n    at getLoaderOptions (../../dist/index.js:368:5)\n    at successLoader (../../dist/index.js:59:25)\n    at Object.loader (../../dist/index.js:51:37)");
 
 /***/ }
 

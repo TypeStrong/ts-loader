@@ -1,4 +1,4 @@
-asset bundle.js 2.9 KiB [emitted] (name: main)
+asset bundle.js 2.36 KiB [emitted] (name: main)
 ./app.ts 228 bytes [built] [code generated]
 external "throws" 42 bytes [built] [code generated]
 external "legacy" 42 bytes [built] [code generated]

@@ -1,45 +1,54 @@
-/*
- * ATTENTION: The "eval" devtool has been used (maybe by default in mode: "development").
- * This devtool is neither made for production nor for readable output files.
- * It uses "eval()" calls to create a separate source file in the browser devtools.
- * If you are trying to read the output file, select a different devtool (https://webpack.js.org/configuration/devtool/)
- * or disable the default devtool with "devtool: false".
- * If you are looking for production-ready output files, see mode: "production" (https://webpack.js.org/configuration/mode/).
- */
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./app.ts":
+/***/ "./app.ts"
 /*!****************!*\
   !*** ./app.ts ***!
   \****************/
-/***/ ((__unused_webpack_module, exports, __webpack_require__) => {
+(__unused_webpack_module, exports, __webpack_require__) {
 
 "use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.wrong = exports.def = void 0;\nconst baz_1 = __webpack_require__(/*! baz */ \"./baz-pkg/index.js\");\nconst greeting_1 = __webpack_require__(/*! ./greeting */ \"./greeting.ts\");\nexports.def = (0, baz_1.makeHello)(1, 2);\n// Deliberate type error: only reported this way if 'baz' and 'foo' resolved\n// through the custom resolver - otherwise it's a TS2307 \"Cannot find module\".\nexports.wrong = exports.def.hello;\nconsole.log(greeting_1.greeting, exports.def, exports.wrong);\n\n\n//# sourceURL=webpack:///./app.ts?\n}");
 
-/***/ }),
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.wrong = exports.def = void 0;
+const baz_1 = __webpack_require__(/*! baz */ "./baz-pkg/index.js");
+const greeting_1 = __webpack_require__(/*! ./greeting */ "./greeting.ts");
+exports.def = (0, baz_1.makeHello)(1, 2);
+// Deliberate type error: only reported this way if 'baz' and 'foo' resolved
+// through the custom resolver - otherwise it's a TS2307 "Cannot find module".
+exports.wrong = exports.def.hello;
+console.log(greeting_1.greeting, exports.def, exports.wrong);
 
-/***/ "./baz-pkg/index.js":
-/*!**************************!*\
-  !*** ./baz-pkg/index.js ***!
-  \**************************/
-/***/ ((__unused_webpack_module, exports) => {
 
-eval("{exports.makeHello = function (hello, world) {\n  return { hello: hello, world: world };\n};\n\n\n//# sourceURL=webpack:///./baz-pkg/index.js?\n}");
+/***/ },
 
-/***/ }),
-
-/***/ "./greeting.ts":
+/***/ "./greeting.ts"
 /*!*********************!*\
   !*** ./greeting.ts ***!
   \*********************/
-/***/ ((__unused_webpack_module, exports) => {
+(__unused_webpack_module, exports) {
 
 "use strict";
-eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexports.greeting = void 0;\nexports.greeting = 'hello';\n\n\n//# sourceURL=webpack:///./greeting.ts?\n}");
 
-/***/ })
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.greeting = void 0;
+exports.greeting = 'hello';
+
+
+/***/ },
+
+/***/ "./baz-pkg/index.js"
+/*!**************************!*\
+  !*** ./baz-pkg/index.js ***!
+  \**************************/
+(__unused_webpack_module, exports) {
+
+exports.makeHello = function (hello, world) {
+  return { hello: hello, world: world };
+};
+
+
+/***/ }
 
 /******/ 	});
 /************************************************************************/
@@ -61,6 +70,12 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
+/******/ 		if (!(moduleId in __webpack_modules__)) {
+/******/ 			delete __webpack_module_cache__[moduleId];
+/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			e.code = 'MODULE_NOT_FOUND';
+/******/ 			throw e;
+/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -72,7 +87,7 @@ eval("{\nObject.defineProperty(exports, \"__esModule\", ({ value: true }));\nexp
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
-/******/ 	var __webpack_exports__ = __webpack_require__("./app.ts");
+/******/ 	let __webpack_exports__ = __webpack_require__("./app.ts");
 /******/ 	
 /******/ })()
 ;
