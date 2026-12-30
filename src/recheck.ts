@@ -212,14 +212,22 @@ function keepWatchingProjectFiles(
 ) {
   for (const { fileNames } of instance.projectFilesCache.values()) {
     for (const fileName of fileNames) {
-      const watchableFileName = toWatchableFileName(
-        instance,
-        path.normalize(fileName),
-      );
-      if (watchableFileName !== undefined) {
-        compilation.fileDependencies.add(watchableFileName);
-      }
+      watchProjectFile(instance, compilation, fileName);
     }
+  }
+}
+
+function watchProjectFile(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+  projectFileName: string,
+) {
+  const watchableFileName = toWatchableFileName(
+    instance,
+    path.normalize(projectFileName),
+  );
+  if (watchableFileName !== undefined) {
+    compilation.fileDependencies.add(watchableFileName);
   }
 }
 
@@ -530,13 +538,7 @@ function collectFilesToRecheck(
     if (!bundledWithoutTSLoader) {
       // No loader call ever registers an unbundled file with webpack's
       // watcher, so its edits would otherwise never trigger a rebuild.
-      const watchableFileName = toWatchableFileName(
-        instance,
-        path.normalize(projectFileName),
-      );
-      if (watchableFileName !== undefined) {
-        compilation.fileDependencies.add(watchableFileName);
-      }
+      watchProjectFile(instance, compilation, projectFileName);
     }
     if (
       recheckEverything ||

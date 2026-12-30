@@ -27,7 +27,6 @@ import {
   setModuleErrors,
   toAssetPath,
   toForwardSlashPath,
-  tsLoaderProjectSource,
   tsLoaderSource,
   wasModuleBuilt,
 } from './loaderUtils';
@@ -175,16 +174,19 @@ export function storeProjectErrorsWithModule(
     return;
   }
   const { loaderOptions } = instance;
-  const projectSource = tsLoaderProjectSource(loaderOptions);
+  const projectSource = `${tsLoaderSource(loaderOptions)}-project`;
   const isCopy = (error: Error) =>
     (error as webpack.WebpackError)?.details === projectSource;
   const getCopyMessages = (module: webpack.Module) =>
-    Array.from(getModuleErrors(module))
-      .filter(isCopy)
-      .map(({ message }) => message);
+    JSON.stringify(
+      Array.from(getModuleErrors(module))
+        .filter(isCopy)
+        .map(({ message }) => message),
+    );
+  const noMessages = JSON.stringify([]);
 
   compilation.errors = compilation.errors.filter(error => !isCopy(error));
-  const messagesBefore = new Map<webpack.Module, string[]>();
+  const messagesBefore = new Map<webpack.Module, string>();
   let firstModule: webpack.Module | undefined;
   let previousKeeper: webpack.Module | undefined;
   forEachModule(compilation, module => {
@@ -196,7 +198,7 @@ export function storeProjectErrorsWithModule(
       previousKeeper ??= module;
     }
     const messages = getCopyMessages(module);
-    if (messages.length > 0) {
+    if (messages !== noMessages) {
       messagesBefore.set(module, messages);
       setModuleErrors(
         module,
@@ -217,7 +219,7 @@ export function storeProjectErrorsWithModule(
         addErrorToModule(keeper, copy);
       }
     }
-    messagesBefore.set(keeper, messagesBefore.get(keeper) ?? []);
+    messagesBefore.set(keeper, messagesBefore.get(keeper) ?? noMessages);
 
     const fileNames = withoutModule.map(([, { fileName }]) => fileName).sort();
     const buildInfo = keeper.buildInfo!;
@@ -235,11 +237,7 @@ export function storeProjectErrorsWithModule(
   }
 
   for (const [module, messages] of messagesBefore) {
-    const messagesNow = getCopyMessages(module);
-    if (
-      messagesNow.length !== messages.length ||
-      messagesNow.some((message, index) => message !== messages[index])
-    ) {
+    if (getCopyMessages(module) !== messages) {
       noteChangedModule(compilation, module);
     }
   }
@@ -247,7 +245,7 @@ export function storeProjectErrorsWithModule(
 
 function hasPersistentCache(compilation: webpack.Compilation): boolean {
   const { cache } = compilation.compiler.options;
-  return isWebpack5 && typeof cache === 'object' && cache.type === 'filesystem';
+  return typeof cache === 'object' && cache.type === 'filesystem';
 }
 
 /**
@@ -283,44 +281,44 @@ const modulesToRebuildWithFiles = new WeakMap<
  * depend on these files: when one changes it is built again, so ts-loader
  * runs and checks them.
  */
-export function rebuildModulesWithProjectFiles(
+function rebuildModulesWithProjectFiles(
   compilation: webpack.Compilation,
-  callback: (error?: Error | null) => void,
-) {
-  const modules = Array.from(modulesToRebuildWithFiles.get(compilation) ?? []);
+): Promise<void[]> {
+  const modules = modulesToRebuildWithFiles.get(compilation) ?? [];
   modulesToRebuildWithFiles.delete(compilation);
   const { fileSystemInfo } = compilation;
-  function next(error?: Error | null) {
-    const entry = modules.pop();
-    if (error || entry === undefined) {
-      callback(error);
-      return;
-    }
-    const [module, fileNames] = entry;
-    const buildInfo = module.buildInfo!;
-    // A module without one isn't kept in the cache.
-    if (!buildInfo.snapshot) {
-      next();
-      return;
-    }
-    fileSystemInfo.createSnapshot(
-      compilation.startTime,
-      fileNames,
-      null,
-      null,
-      compilation.options.snapshot.module,
-      (snapshotError, snapshot) => {
-        if (!snapshotError && snapshot && buildInfo.snapshot) {
-          buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
-            buildInfo.snapshot,
-            snapshot,
+  return Promise.all(
+    Array.from(
+      modules,
+      ([module, fileNames]) =>
+        new Promise<void>((resolve, reject) => {
+          const buildInfo = module.buildInfo!;
+          // A module without one isn't kept in the cache.
+          if (!buildInfo.snapshot) {
+            resolve();
+            return;
+          }
+          fileSystemInfo.createSnapshot(
+            compilation.startTime,
+            fileNames,
+            null,
+            null,
+            compilation.options.snapshot.module,
+            (error, snapshot) => {
+              if (error || !snapshot) {
+                reject(error);
+                return;
+              }
+              buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
+                buildInfo.snapshot,
+                snapshot,
+              );
+              resolve();
+            },
           );
-        }
-        next(snapshotError);
-      },
-    );
-  }
-  next();
+        }),
+    ),
+  );
 }
 
 /** With those of emitting the file's declarations. */
@@ -392,11 +390,15 @@ export function storeChangedModules(
   const modules = modulesToStore.get(compilation) ?? [];
   modulesToStore.delete(compilation);
   const modulesCache = compilation.getCache('Compilation/modules');
-  Promise.all(
-    Array.from(modules, module =>
-      modulesCache.storePromise(module.identifier(), null, module),
-    ),
-  ).then(() => callback(), callback);
+  rebuildModulesWithProjectFiles(compilation)
+    .then(() =>
+      Promise.all(
+        Array.from(modules, module =>
+          modulesCache.storePromise(module.identifier(), null, module),
+        ),
+      ),
+    )
+    .then(() => callback(), callback);
 }
 
 /**

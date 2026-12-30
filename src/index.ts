@@ -8,7 +8,6 @@ import {
   determineModulesByFile,
   emitPendingDeclarationFiles,
   makeReportFilesMatcher,
-  rebuildModulesWithProjectFiles,
   reportPendingTypeScriptDiagnostics,
   storeChangedModules,
   storeProjectErrorsWithModule,
@@ -46,11 +45,9 @@ import { SourceMapConsumer, SourceMapGenerator } from 'source-map';
  * plugins, and two compilers can share one options object.
  */
 const loaderOptionsCache = new WeakMap<
-  object,
+  webpack.Compiler,
   WeakMap<LoaderOptions, LoaderOptions>
 >();
-/** For a loader context without a compiler. */
-const noCompiler = {};
 
 function loader(
   this: webpack.LoaderContext<LoaderOptions>,
@@ -315,13 +312,7 @@ function addPostCompileHooks(
             callback(error as Error);
             return;
           }
-          rebuildModulesWithProjectFiles(compilation, error => {
-            if (error) {
-              callback(error);
-              return;
-            }
-            storeChangedModules(compilation, callback);
-          });
+          storeChangedModules(compilation, callback);
         },
       );
     };
@@ -504,7 +495,7 @@ function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
 
   const compilerOptionsCache = loaderUtils.getOrCreate(
     loaderOptionsCache,
-    loaderContext._compiler ?? noCompiler,
+    loaderContext._compiler!,
     () => new WeakMap<LoaderOptions, LoaderOptions>(),
   );
   const cached = compilerOptionsCache.get(loaderOptions);

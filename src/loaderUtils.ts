@@ -224,14 +224,6 @@ export function tsLoaderSource(loaderOptions: LoaderOptions) {
   return `ts-loader-${loaderOptions.instance}`;
 }
 
-/**
- * What marks the copy of an error that is kept with a module other than its
- * file's: see storeProjectErrorsWithModule.
- */
-export function tsLoaderProjectSource(loaderOptions: LoaderOptions) {
-  return `${tsLoaderSource(loaderOptions)}-project`;
-}
-
 /** The same for the same text, in any process. */
 export function toContentVersionTag(text: string): string {
   return crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);
