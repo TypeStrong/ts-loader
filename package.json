@@ -55,15 +55,15 @@
     "source-map": "^0.8.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.17",
-    "@babel/preset-env": "^7.29.17",
-    "@babel/preset-react": "^7.29.17",
+    "@babel/core": "^8.1.9",
+    "@babel/preset-env": "^8.1.5",
+    "@babel/preset-react": "^8.1.5",
     "@types/jasmine": "^7.0.0",
     "@types/node": "^26.6.11",
     "@types/picomatch": "^4.0.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "babel-loader": "^8.4.1",
+    "babel-loader": "^10.1.1",
     "jasmine": "^7.0.0",
     "knip": "^6.52.0",
     "loader-utils": "^1.4.2",
@@ -87,11 +87,6 @@
   "peerDependenciesMeta": {
     "loader-utils": {
       "optional": true
-    }
-  },
-  "overrides": {
-    "babel-loader": {
-      "webpack": "$webpack"
     }
   },
   "publishConfig": {
