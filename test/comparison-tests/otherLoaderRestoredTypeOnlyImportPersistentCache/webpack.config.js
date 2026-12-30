@@ -8,8 +8,7 @@ var path = require('path');
 //   compiler builds other.ts; the module of dep.ts comes from webpack's
 //   persistent cache. dep.ts is checked again all the same, with the text
 //   webpack compiled, and its new error is reported. app.ts is built too: it
-//   is the module ts-loader keeps the errors of files without a module with,
-//   and so depends on models.ts.
+//   keeps the errors of files without a module, so depends on models.ts.
 module.exports = {
     mode: 'development',
     entry: ['./app.ts', './other.ts'],

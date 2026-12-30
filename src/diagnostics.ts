@@ -153,45 +153,33 @@ export function reportPendingTypeScriptDiagnostics(
 
 /**
  * webpack's persistent cache keeps a module's errors and not the
- * compilation's. An error of a file that has no module (a project file that
- * webpack doesn't bundle, the config) would so be missing from a build that
- * webpack takes whole from its cache, in which no loader runs to report it.
- * A copy of each is kept with one module of the instance, for webpack to
- * report from there in such a build.
- *
- * The copies have a mark of their own, so that they are told from the
- * module's errors. Every build that ts-loader runs in takes away those of the
- * build before, which webpack has reported by now, and reports the errors
- * themselves. Only with the persistent cache: the copies count as errors of
- * the module that keeps them.
+ * compilation's, so a build taken whole from it would lack the errors of
+ * files that have no module. One module of the instance keeps a marked copy
+ * of each. A build that ts-loader runs in takes the copies away again, as it
+ * reports the errors themselves.
  */
 export function storeProjectErrorsWithModule(
   instance: TSInstance,
   compilation: webpack.Compilation,
   getModulesByFile: () => ModulesByFile,
 ) {
-  if (!hasPersistentCache(compilation)) {
+  const { cache } = compilation.compiler.options;
+  if (typeof cache !== 'object' || cache.type !== 'filesystem') {
     return;
   }
   const { loaderOptions } = instance;
-  const projectSource = `${tsLoaderSource(loaderOptions)}-project`;
+  const mark = `${tsLoaderSource(loaderOptions)}-project`;
   const isCopy = (error: Error) =>
-    (error as webpack.WebpackError)?.details === projectSource;
-  const getCopyMessages = (module: webpack.Module) =>
-    JSON.stringify(
-      Array.from(getModuleErrors(module))
-        .filter(isCopy)
-        .map(({ message }) => message),
-    );
-  const noMessages = JSON.stringify([]);
+    (error as webpack.WebpackError).details === mark;
+  const toText = (errors: Error[]) =>
+    errors.map(({ message }) => message).join('\n');
+  const isKeeper = (module: webpack.Module) =>
+    module.buildInfo?.tsLoaderProjectFiles !== undefined;
 
   compilation.errors = compilation.errors.filter(error => !isCopy(error));
-  const messagesBefore = new Map<webpack.Module, string>();
-  // The one that kept them before, so that no other has to be stored. By
-  // identifier among several: webpack's order of modules varies between runs.
+  const copiesBefore = new Map<webpack.Module, string>();
+  // The one before if any, then by identifier: webpack's order varies.
   let keeper: webpack.Module | undefined;
-  const isKeeper = (module: webpack.Module | undefined) =>
-    module?.buildInfo?.tsLoaderProjectFiles !== undefined;
   forEachModule(compilation, module => {
     if (!isModuleOfInstance(module, loaderOptions)) {
       return;
@@ -204,125 +192,88 @@ export function storeProjectErrorsWithModule(
     ) {
       keeper = module;
     }
-    const messages = getCopyMessages(module);
-    if (messages !== noMessages) {
-      messagesBefore.set(module, messages);
+    const errors = Array.from(getModuleErrors(module));
+    const copies = errors.filter(isCopy);
+    if (copies.length > 0) {
+      copiesBefore.set(module, toText(copies));
       setModuleErrors(
         module,
-        Array.from(getModuleErrors(module)).filter(error => !isCopy(error)),
+        errors.filter(error => !isCopy(error)),
       );
     }
   });
 
-  const withoutModule = getPendingWithoutModule(instance, getModulesByFile);
-  if (keeper !== undefined && withoutModule.length > 0) {
-    for (const [filePath, pending] of withoutModule) {
-      for (const error of getPendingErrors(instance, filePath, pending)) {
-        // No position: webpack would show it as one in the module.
-        const copy = makeError(loaderOptions, error.message, error.file ?? '');
-        copy.details = projectSource;
-        addErrorToModule(keeper, copy);
-      }
-    }
-    messagesBefore.set(keeper, messagesBefore.get(keeper) ?? noMessages);
-
-    const fileNames = withoutModule.map(([, { fileName }]) => fileName).sort();
-    const buildInfo = keeper.buildInfo!;
-    if (
-      JSON.stringify(buildInfo.tsLoaderProjectFiles) !==
-      JSON.stringify(fileNames)
-    ) {
-      buildInfo.tsLoaderProjectFiles = fileNames;
-      getOrCreate(
-        projectFilesBySnapshotModule,
-        compilation,
-        () => new Map(),
-      ).set(keeper, fileNames);
-      noteChangedModule(compilation, keeper);
-    }
+  const modulesByFile = getModulesByFile();
+  const withoutModule = Array.from(instance.pendingDiagnostics).filter(
+    ([filePath, pending]) =>
+      getPendingModuleKey(instance, pending) === filePath &&
+      !modulesByFile.has(filePath),
+  );
+  const copies =
+    keeper === undefined
+      ? []
+      : withoutModule.flatMap(([filePath, pending]) =>
+          getPendingErrors(instance, filePath, pending).map(error => {
+            // No position: webpack would show it as one in the keeper.
+            const copy = makeError(
+              loaderOptions,
+              error.message,
+              error.file ?? '',
+            );
+            copy.details = mark;
+            addErrorToModule(keeper!, copy);
+            return copy;
+          }),
+        );
+  const fileNames = withoutModule.map(([, { fileName }]) => fileName).sort();
+  if (
+    keeper?.buildInfo !== undefined &&
+    fileNames.length > 0 &&
+    String(keeper.buildInfo.tsLoaderProjectFiles) !== String(fileNames)
+  ) {
+    keeper.buildInfo.tsLoaderProjectFiles = fileNames;
+    noteChangedModule(compilation, keeper);
   }
-
-  for (const [module, messages] of messagesBefore) {
-    if (getCopyMessages(module) !== messages) {
+  for (const module of new Set([...copiesBefore.keys(), keeper])) {
+    const now = module === keeper ? toText(copies) : '';
+    if (module !== undefined && (copiesBefore.get(module) ?? '') !== now) {
       noteChangedModule(compilation, module);
     }
   }
 }
 
-function hasPersistentCache(compilation: webpack.Compilation): boolean {
-  const { cache } = compilation.compiler.options;
-  return typeof cache === 'object' && cache.type === 'filesystem';
-}
-
 /**
- * The files whose errors reportPendingTypeScriptDiagnostics puts on no
- * module, with or without errors now.
+ * No module depends on a file that webpack doesn't bundle. With them in its
+ * snapshot, the module that keeps their errors is built again when one
+ * changes, and so ts-loader checks them.
  */
-function getPendingWithoutModule(
-  instance: TSInstance,
-  getModulesByFile: () => ModulesByFile,
-): [FilePath, PendingTypeScriptDiagnostics][] {
-  if (instance.pendingDiagnostics.size === 0) {
-    return [];
-  }
-  const modulesByFile = getModulesByFile();
-  return Array.from(instance.pendingDiagnostics).filter(
-    ([filePath, pending]) => {
-      const moduleKey = getPendingModuleKey(instance, pending);
-      return moduleKey === filePath && !modulesByFile.has(moduleKey);
-    },
-  );
-}
-
-/** By module, the files to add to its snapshot. */
-const projectFilesBySnapshotModule = new WeakMap<
-  webpack.Compilation,
-  Map<webpack.Module, readonly string[]>
->();
-
-/**
- * No module depends on a file that webpack doesn't bundle, so a change to
- * one would leave every module in webpack's persistent cache, and the copies
- * of its errors with them. The module that keeps the copies is made to
- * depend on these files: when one changes it is built again, so ts-loader
- * runs and checks them.
- */
-function addProjectFilesToModuleSnapshots(
+function addProjectFilesToSnapshot(
   compilation: webpack.Compilation,
-): Promise<void[]> {
-  const modules = projectFilesBySnapshotModule.get(compilation) ?? [];
-  projectFilesBySnapshotModule.delete(compilation);
-  const { fileSystemInfo } = compilation;
-  return Promise.all(
-    Array.from(
-      modules,
-      ([module, fileNames]) =>
-        new Promise<void>((resolve, reject) => {
-          const buildInfo = module.buildInfo!;
-          // A module without one isn't kept in the cache.
-          if (!buildInfo.snapshot) {
-            resolve();
-            return;
-          }
-          fileSystemInfo.createSnapshot(
-            compilation.startTime,
-            fileNames,
-            null,
-            null,
-            compilation.options.snapshot.module,
-            (error, snapshot) => {
-              if (error || !snapshot) {
-                reject(error);
-                return;
-              }
-              buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
-                buildInfo.snapshot,
-                snapshot,
-              );
-              resolve();
-            },
-          );
-        }),
+  { buildInfo }: webpack.Module,
+): Promise<void> {
+  const fileNames = buildInfo?.tsLoaderProjectFiles;
+  if (!fileNames || !buildInfo?.snapshot) {
+    return Promise.resolve();
+  }
+  const { fileSystemInfo, startTime, options } = compilation;
+  return new Promise((resolve, reject) =>
+    fileSystemInfo.createSnapshot(
+      startTime,
+      fileNames,
+      null,
+      null,
+      options.snapshot.module,
+      (error, snapshot) => {
+        if (error || !snapshot) {
+          reject(error);
+          return;
+        }
+        buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
+          buildInfo.snapshot,
+          snapshot,
+        );
+        resolve();
+      },
     ),
   );
 }
@@ -396,15 +347,13 @@ export function storeChangedModules(
   const modules = modulesToStore.get(compilation) ?? [];
   modulesToStore.delete(compilation);
   const modulesCache = compilation.getCache('Compilation/modules');
-  addProjectFilesToModuleSnapshots(compilation)
-    .then(() =>
-      Promise.all(
-        Array.from(modules, module =>
-          modulesCache.storePromise(module.identifier(), null, module),
-        ),
+  Promise.all(
+    Array.from(modules, module =>
+      addProjectFilesToSnapshot(compilation, module).then(() =>
+        modulesCache.storePromise(module.identifier(), null, module),
       ),
-    )
-    .then(() => callback(), callback);
+    ),
+  ).then(() => callback(), callback);
 }
 
 /**

@@ -1,20 +1,13 @@
 var path = require('path');
 
-// Each patch is built by a new compiler. Two files of the project have no
-// webpack module, and so no module to keep their errors in webpack's
-// persistent cache: types.ts, which app.ts imports only a type from, and
-// other.ts, which nothing imports. ts-loader keeps a copy of their errors
-// with one of its modules.
-// - patch0: no source file changes. Every module comes from the cache and
-//   ts-loader doesn't run. Both errors are reported, from the cache.
-// - patch1: b.ts changes and is built, so ts-loader runs. app.ts stays cached,
-//   with the copies. Each error is reported once.
-// - patch2: other.ts is mended. No module depends on it but the one keeping
-//   the copies, which is built again. Only the error in types.ts is left.
-// - patch3: no source file changes. The error in types.ts is reported from
-//   the cache, and the one other.ts had is not.
-// - patch4: types.ts is mended. No error is left.
-// - patch5: no source file changes, and no error comes from the cache.
+// Each patch is built by a new compiler. types.ts (only a type is imported
+// from it) and other.ts (nothing imports it) have no webpack module to keep
+// their errors in webpack's persistent cache.
+// - patch0, patch3, patch5: nothing changes, so every module comes from the
+//   cache and ts-loader doesn't run. Both errors, then one, then none.
+// - patch1: b.ts is built, so ts-loader runs. Each error is reported once.
+// - patch2: other.ts is mended, and its error goes.
+// - patch4: types.ts is mended.
 module.exports = {
     mode: 'development',
     entry: ['./app.ts', './b.ts'],

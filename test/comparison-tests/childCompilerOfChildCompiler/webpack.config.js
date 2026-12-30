@@ -1,13 +1,9 @@
 const webpack = require('webpack');
 
 // worker.ts is compiled in a child compiler, and a loader of one of its
-// imports makes a compiler of its own from that one. webpack gives a compiler
-// the hooks of the one it is made from, ts-loader's among them: the inner
-// compiler's end must not close the TypeScript process of the child compiler,
-// which has late.ts still to compile. Closed, it was restarted with a warning.
-//
-// worker-compilation.txt has the warnings and errors of the child compiler's
-// compilation.
+// imports makes a compiler from that one, which inherits ts-loader's hooks.
+// Its end must not close the TypeScript process of the child compiler, which
+// has late.ts still to compile: worker-compilation.txt has no restart warning.
 class CompileWorkerInChildCompiler {
     apply(compiler) {
         compiler.hooks.make.tapAsync('CompileWorkerInChildCompiler', (compilation, callback) => {

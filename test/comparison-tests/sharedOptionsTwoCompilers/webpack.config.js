@@ -1,18 +1,14 @@
 const webpack = require('webpack');
 
-// Stands in for fork-ts-checker-webpack-plugin, which ts-loader knows by name:
-// a compiler that has it gets `transpileOnly` by default.
+// ts-loader knows fork-ts-checker-webpack-plugin by name, and only transpiles
+// by default in a compiler that has it.
 class ForkTsCheckerWebpackPlugin {
     apply() {}
 }
 
-// Before this compiler builds, another one builds the same file with the same
-// rules, and so the same loader options object, and with the plugin. What
-// ts-loader makes of the options for that compiler must not be what it uses
-// for this one, which has no such plugin and so reports the error in app.ts.
-//
-// other-compiler-errors.txt has the number of errors the other compiler
-// reported: none, as it only transpiles.
+// Another compiler, with the plugin, first builds the same file with the same
+// loader options object. This one must still report the error in app.ts.
+// other-compiler-errors.txt has the other's number of errors: none.
 class BuildWithAnotherCompilerFirst {
     apply(compiler) {
         let otherCompilerErrors;

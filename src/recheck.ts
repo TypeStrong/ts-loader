@@ -198,11 +198,7 @@ function recheckChangedFiles(
   return changed;
 }
 
-/**
- * The recheck has webpack watch the files it doesn't bundle. In a build
- * without one, a change to such a file would go unseen, and TypeScript keep
- * its old text.
- */
+/** As the recheck does, or a change to an unbundled file would go unseen. */
 function keepWatchingProjectFiles(
   instance: TSInstance,
   compilation: webpack.Compilation,

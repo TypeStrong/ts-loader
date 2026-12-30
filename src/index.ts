@@ -40,10 +40,7 @@ import * as logger from './logger';
 import type { RawSourceMap } from 'source-map';
 import { SourceMapConsumer, SourceMapGenerator } from 'source-map';
 
-/**
- * By compiler too: the `transpileOnly` default comes from the compiler's
- * plugins, and two compilers can share one options object.
- */
+/** By compiler too: the `transpileOnly` default comes from its plugins. */
 const loaderOptionsCache = new WeakMap<
   webpack.Compiler,
   WeakMap<LoaderOptions, LoaderOptions>
