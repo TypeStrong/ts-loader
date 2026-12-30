@@ -152,6 +152,10 @@ function recheckChangedFiles(
     changedFileNames,
   );
   if (programs === undefined) {
+    // No file can be checked until the config can be used.
+    instance.recheckEverything = true;
+    forgetStoredFileErrors(instance);
+    keepWatchingProjectFiles(instance, compilation);
     return undefined;
   }
   const modulesByFile = getModulesByFile();
@@ -195,6 +199,28 @@ function recheckChangedFiles(
     programs.sourceFilePaths,
   );
   return changed;
+}
+
+/**
+ * The recheck has webpack watch the files it doesn't bundle. In a build
+ * without one, a change to such a file would go unseen, and TypeScript keep
+ * its old text.
+ */
+function keepWatchingProjectFiles(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+) {
+  for (const { fileNames } of instance.projectFilesCache.values()) {
+    for (const fileName of fileNames) {
+      const watchableFileName = toWatchableFileName(
+        instance,
+        path.normalize(fileName),
+      );
+      if (watchableFileName !== undefined) {
+        compilation.fileDependencies.add(watchableFileName);
+      }
+    }
+  }
 }
 
 /**
