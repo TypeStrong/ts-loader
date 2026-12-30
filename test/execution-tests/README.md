@@ -69,7 +69,7 @@ Each entry describes one error, by any of:
 
 An entry needs a `"code"` or a `"message"`; give as much of the rest as the test is about.
 
-An error that fails the whole build (the one webpack passes to its callback, with no stats) counts as the build's one error, given by its `"message"`.
+An error that webpack passes to its callback, which fails the whole build, counts as the build's one error, given by its `"message"`.
 
 The other properties are optional:
 
