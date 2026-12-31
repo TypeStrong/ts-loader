@@ -217,6 +217,9 @@ export function storeProjectErrorsWithModule(
     }
   }
 
+  if (withoutModule.length === 0 && copiesBefore.size === 0) {
+    return;
+  }
   // The one before if any. Else one that no other module of the instance
   // imports: a watching webpack builds the keeper again when a file without a
   // module is saved, and ts-loader then checks all that imports it.

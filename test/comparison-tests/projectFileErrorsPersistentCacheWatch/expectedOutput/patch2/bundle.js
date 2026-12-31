@@ -1,5 +1,4 @@
 /******/ (() => { // webpackBootstrap
-/******/ 	"use strict";
 /******/ 	var __webpack_modules__ = ({
 
 /***/ "./a.ts"
@@ -8,10 +7,28 @@
   \**************/
 (__unused_webpack_module, exports) {
 
+"use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.a = void 0;
 exports.a = 1;
+
+
+/***/ },
+
+/***/ "./app.ts"
+/*!****************!*\
+  !*** ./app.ts ***!
+  \****************/
+(__unused_webpack_module, exports, __webpack_require__) {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.twice = exports.app = void 0;
+const a_1 = __webpack_require__(/*! ./a */ "./a.ts");
+exports.app = a_1.a;
+exports.twice = exports.app * 2;
 
 
 /***/ }
@@ -52,20 +69,16 @@ exports.a = 1;
 let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
 (() => {
-let exports = {};
-/*!****************!*\
-  !*** ./app.ts ***!
-  \****************/
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.app = void 0;
-const a_1 = __webpack_require__(/*! ./a */ "./a.ts");
-exports.app = a_1.a;
+/*!******************!*\
+  !*** ./index.js ***!
+  \******************/
+__webpack_require__(/*! ./app */ "./app.ts");
 
 })();
 
-// This entry needs to be wrapped in an IIFE because it needs to be isolated against other entry modules.
+// This entry needs to be wrapped in an IIFE because it needs to be in strict mode.
 (() => {
+"use strict";
 let exports = __webpack_exports__;
 /*!**************!*\
   !*** ./b.ts ***!
