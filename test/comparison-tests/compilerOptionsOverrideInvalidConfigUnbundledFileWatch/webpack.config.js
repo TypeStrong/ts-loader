@@ -2,7 +2,8 @@
 // tsconfig.json can't be used. stale.ts, which webpack doesn't bundle, has an
 // error throughout.
 // - patch0 breaks tsconfig.json. The error of stale.ts isn't reported beside
-//   the config's: no one would see it go.
+//   the config's: nothing is checked then, so it would stay if stale.ts were
+//   mended.
 // - patch1 puts an error in other.ts, which webpack doesn't bundle either
 // - patch2 mends tsconfig.json, and both errors are reported
 // patch0 and patch2 change app.ts too: webpack 5 doesn't watch tsconfig.json.
