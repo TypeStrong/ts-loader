@@ -1,6 +1,7 @@
-asset bundle.js 736 bytes [emitted] (name: main)
-./app.ts 116 bytes [built] [code generated] [1 error]
+asset bundle.js 2.29 KiB [emitted] (name: main)
+./app.ts 148 bytes [built] [code generated] [1 error]
 ./b.ts 112 bytes [built] [code generated]
+./a.ts 112 bytes [built] [code generated]
 
 ERROR in other.ts
 1:13-18

@@ -7,7 +7,8 @@ const a = [1];
 ;// ./d.ts
 const d = ['one'];
 
-;// ./app.ts
+;// ./app.js
+
 
 
 console.log(a, d);

@@ -1,6 +1,6 @@
 var path = require('path');
 
-// In production mode webpack joins app.ts, a.ts and d.ts into one
+// In production mode webpack joins app.js, a.ts and d.ts into one
 // concatenated module. other.ts (nothing imports it) has no module, so a.ts
 // keeps a copy of its errors for webpack's persistent cache. webpack's stats
 // count the errors of a concatenated module (`[1 error]`) from those its
@@ -14,7 +14,7 @@ var path = require('path');
 // - patch3: every module comes from the cache, with no error.
 module.exports = {
     mode: 'production',
-    entry: './app.ts',
+    entry: './app.js',
     output: {
         filename: 'bundle.js'
     },

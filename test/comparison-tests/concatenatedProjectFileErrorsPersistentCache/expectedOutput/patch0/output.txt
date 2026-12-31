@@ -1,7 +1,7 @@
-asset bundle.js 171 bytes [emitted] (name: main)
+asset bundle.js 172 bytes [emitted] (name: main)
 cached modules 22 bytes [cached] 1 module
 orphan modules 26 bytes [orphan] 1 module
-./app.ts + 2 modules 117 bytes [built] [code generated] [1 error]
+./app.js + 2 modules 118 bytes [built] [code generated] [1 error]
 
 ERROR in other.ts
 3:13-18

@@ -76,14 +76,16 @@ export function reportLoaderErrors(
 /**
  * `pendingDiagnostics` is never cleared: an entry is replaced when its file
  * is checked again, so errors are reported on every build until fixed.
+ * Returns the entries of files that have no module, with their errors.
  */
 export function reportPendingTypeScriptDiagnostics(
   instance: TSInstance,
   compilation: webpack.Compilation,
   getModulesByFile: () => ModulesByFile,
 ) {
+  const withoutModule: PendingTypeScriptDiagnostics[] = [];
   if (instance.pendingDiagnostics.size === 0) {
-    return;
+    return withoutModule;
   }
 
   const modulesByFile = getModulesByFile();
@@ -99,7 +101,12 @@ export function reportPendingTypeScriptDiagnostics(
   const errorsBefore = new Map<webpack.Module, string[]>();
 
   for (const [filePath, pending] of instance.pendingDiagnostics) {
-    const errors = getPendingErrors(instance, filePath, pending);
+    const declarationErrors =
+      instance.pendingDeclarationFiles.get(filePath)?.errors ?? [];
+    const errors =
+      declarationErrors.length === 0
+        ? pending.errors
+        : [...pending.errors, ...declarationErrors];
     const moduleKey = getPendingModuleKey(instance, pending);
     const associatedModules = modulesByFile.get(moduleKey);
 
@@ -109,6 +116,7 @@ export function reportPendingTypeScriptDiagnostics(
       // are kept, since webpack can bring the module back from its cache.
       if (moduleKey === filePath) {
         compilation.errors.push(...errors);
+        withoutModule.push({ ...pending, errors });
       }
       continue;
     }
@@ -152,6 +160,7 @@ export function reportPendingTypeScriptDiagnostics(
   updateConcatenatedModuleErrors(compilation, error =>
     isTSLoaderModuleError(error, instance.loaderOptions),
   );
+  return withoutModule;
 }
 
 /**
@@ -164,7 +173,7 @@ export function reportPendingTypeScriptDiagnostics(
 export function storeProjectErrorsWithModule(
   instance: TSInstance,
   compilation: webpack.Compilation,
-  getModulesByFile: () => ModulesByFile,
+  withoutModule: readonly PendingTypeScriptDiagnostics[],
 ) {
   const { cache } = compilation.compiler.options;
   if (typeof cache !== 'object' || cache.type !== 'filesystem') {
@@ -179,20 +188,24 @@ export function storeProjectErrorsWithModule(
     errors.map(({ message }) => message).join('\n');
   const isKeeper = (module: webpack.Module) =>
     module.buildInfo?.tsLoaderProjectFiles !== undefined;
+  const isImported = (module: webpack.Module) =>
+    Array.from(compilation.moduleGraph.getIncomingConnections(module)).some(
+      ({ originModule }) =>
+        originModule &&
+        originModule !== module &&
+        isModuleOfInstance(originModule, loaderOptions),
+    );
+  // By identifier: webpack's order varies.
+  const first = (modules: webpack.Module[]) =>
+    modules.reduce<webpack.Module | undefined>(
+      (a, b) => (a && a.identifier() < b.identifier() ? a : b),
+      undefined,
+    );
 
   compilation.errors = compilation.errors.filter(error => !isCopy(error));
   const copiesBefore = new Map<webpack.Module, string>();
-  // The one before if any, then by identifier: webpack's order varies.
-  let keeper: webpack.Module | undefined;
-  for (const module of getInstanceModules(instance, compilation)) {
-    if (
-      keeper === undefined ||
-      (isKeeper(module) === isKeeper(keeper)
-        ? module.identifier() < keeper.identifier()
-        : isKeeper(module))
-    ) {
-      keeper = module;
-    }
+  const modules = Array.from(getInstanceModules(instance, compilation));
+  for (const module of modules) {
     const errors = Array.from(getModuleErrors(module));
     const copies = errors.filter(isCopy);
     if (copies.length > 0) {
@@ -204,29 +217,29 @@ export function storeProjectErrorsWithModule(
     }
   }
 
+  // The one before if any. Else one that no other module of the instance
+  // imports: a watching webpack builds the keeper again when a file without a
+  // module is saved, and ts-loader then checks all that imports it.
+  const keeper =
+    first(modules.filter(isKeeper)) ??
+    first(modules.filter(module => !isImported(module))) ??
+    first(modules);
   if (keeper === undefined) {
     return;
   }
 
-  const withoutModule = Array.from(instance.pendingDiagnostics).filter(
-    ([filePath, pending]) =>
-      getPendingModuleKey(instance, pending) === filePath &&
-      !getModulesByFile().has(filePath),
-  );
   const copies: Error[] = [];
-  for (const [filePath, pending] of withoutModule) {
-    for (const error of getPendingErrors(instance, filePath, pending)) {
-      // No position: webpack would show it as one in the keeper.
-      const copy = makeError(loaderOptions, error.message, error.file ?? '');
-      copy.details = mark;
-      addErrorToModule(keeper, copy);
-      copies.push(copy);
-    }
+  for (const error of withoutModule.flatMap(({ errors }) => errors)) {
+    // No position: webpack would show it as one in the keeper.
+    const copy = makeError(loaderOptions, error.message, error.file ?? '');
+    copy.details = mark;
+    addErrorToModule(keeper, copy);
+    copies.push(copy);
   }
   // As webpack spells them: it watches what a module's snapshot lists, and
   // takes TypeScript's spelling on Windows for a file that has gone.
   const fileNames = withoutModule
-    .map(([, { fileName }]) => path.normalize(fileName))
+    .map(({ fileName }) => path.normalize(fileName))
     .sort();
   const buildInfo = keeper.buildInfo!;
   if (
@@ -276,19 +289,6 @@ async function addProjectFilesToSnapshot(
       snapshot,
     );
   }
-}
-
-/** With those of emitting the file's declarations. */
-function getPendingErrors(
-  instance: TSInstance,
-  filePath: FilePath,
-  pending: PendingTypeScriptDiagnostics,
-): webpack.WebpackError[] {
-  const declarationErrors =
-    instance.pendingDeclarationFiles.get(filePath)?.errors ?? [];
-  return declarationErrors.length === 0
-    ? pending.errors
-    : [...pending.errors, ...declarationErrors];
 }
 
 /**

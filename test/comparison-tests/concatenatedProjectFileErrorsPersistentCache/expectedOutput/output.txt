@@ -1,4 +1,4 @@
-asset bundle.js 167 bytes [emitted] (name: main)
+asset bundle.js 168 bytes [emitted] (name: main)
 orphan modules 44 bytes [orphan] 2 modules
-./app.ts + 2 modules 113 bytes [built] [code generated]
+./app.js + 2 modules 114 bytes [built] [code generated]
 webpack compiled successfully

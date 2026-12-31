@@ -1,1 +1,3 @@
-export const app: number = 1;
+import { a } from './a';
+
+export const app: number = a;

@@ -2,7 +2,9 @@ var path = require('path');
 
 // One compiler, watching, with webpack's persistent cache. other.ts (nothing
 // imports it) has no webpack module, so app.ts keeps its errors and has it in
-// its snapshot, whose files webpack watches.
+// its snapshot, whose files webpack watches. Not a.ts, though it is the first
+// by name: app.ts imports it, and ts-loader checks all that imports a module
+// that webpack builds.
 // - patch0, patch2: b.ts changes. app.ts isn't built, and other.ts isn't
 //   taken for a file that has gone.
 // - patch1: other.ts is mended, so app.ts is built and the error goes.
