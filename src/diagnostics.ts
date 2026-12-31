@@ -149,7 +149,9 @@ export function reportPendingTypeScriptDiagnostics(
     }
   }
 
-  updateConcatenatedModuleErrors(compilation, instance.loaderOptions);
+  updateConcatenatedModuleErrors(compilation, error =>
+    isTSLoaderModuleError(error, instance.loaderOptions),
+  );
 }
 
 /**
@@ -240,6 +242,7 @@ export function storeProjectErrorsWithModule(
       noteChangedModule(compilation, module);
     }
   }
+  updateConcatenatedModuleErrors(compilation, isCopy);
 }
 
 /**
@@ -291,11 +294,11 @@ function getPendingErrors(
 /**
  * A concatenated module has the errors its modules had when webpack made
  * it, which is before ts-loader reports. webpack's stats count them
- * (`[1 error]`), so they are made to follow.
+ * (`[1 error]`), so those that `follow` are made to.
  */
 function updateConcatenatedModuleErrors(
   compilation: webpack.Compilation,
-  loaderOptions: LoaderOptions,
+  follow: (error: Error) => boolean,
 ) {
   if (!isWebpack5) {
     return;
@@ -305,13 +308,15 @@ function updateConcatenatedModuleErrors(
     if (modules === undefined) {
       return;
     }
-    removeModuleTSLoaderErrors(module, loaderOptions);
-    for (const concatenated of modules) {
-      for (const error of getModuleErrors(concatenated)) {
-        if (isTSLoaderModuleError(error, loaderOptions)) {
-          addErrorToModule(module, error);
-        }
-      }
+    const errors = Array.from(getModuleErrors(module));
+    const following = modules.flatMap(concatenated =>
+      Array.from(getModuleErrors(concatenated)).filter(follow),
+    );
+    if (following.length > 0 || errors.some(follow)) {
+      setModuleErrors(module, [
+        ...errors.filter(error => !follow(error)),
+        ...following,
+      ]);
     }
   });
 }
