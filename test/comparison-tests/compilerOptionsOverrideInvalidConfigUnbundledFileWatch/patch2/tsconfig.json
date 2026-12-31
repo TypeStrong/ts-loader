@@ -5,6 +5,7 @@
 	},
 	"files": [
 		"app.ts",
-		"other.ts"
+		"other.ts",
+		"stale.ts"
 	]
 }
