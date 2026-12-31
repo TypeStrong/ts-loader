@@ -176,7 +176,7 @@ export function storeProjectErrorsWithModule(
   withoutModule: readonly PendingTypeScriptDiagnostics[],
 ) {
   const { cache } = compilation.compiler.options;
-  if (typeof cache !== 'object' || cache.type !== 'filesystem') {
+  if (!isWebpack5 || typeof cache !== 'object' || cache.type !== 'filesystem') {
     return;
   }
   const { loaderOptions } = instance;
