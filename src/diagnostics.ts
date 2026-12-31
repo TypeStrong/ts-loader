@@ -169,7 +169,8 @@ export function storeProjectErrorsWithModule(
     return;
   }
   const { loaderOptions } = instance;
-  const mark = `${tsLoaderSource(loaderOptions)}-project`;
+  // Not an instance's own source, which starts with `ts-loader-`.
+  const mark = `project-${tsLoaderSource(loaderOptions)}`;
   const isCopy = (error: Error) =>
     (error as webpack.WebpackError).details === mark;
   const toText = (errors: Error[]) =>
