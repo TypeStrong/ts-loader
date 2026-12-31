@@ -6,6 +6,8 @@
 //   mended.
 // - patch1 puts an error in other.ts, which webpack doesn't bundle either
 // - patch2 mends tsconfig.json, and both errors are reported
+// - patch3 breaks tsconfig.json again and saves only other.ts. webpack builds
+//   no module, and the config's error is still reported.
 // patch0 and patch2 change app.ts too: webpack 5 doesn't watch tsconfig.json.
 module.exports = {
     mode: 'development',

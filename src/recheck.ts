@@ -875,10 +875,9 @@ function getUnreportedConfigErrors(
   snapshot: Snapshot,
 ): webpack.WebpackError[] {
   const { configFilePath } = instance;
-  const diagnostics = getPrimaryConfigErrors(
-    instance,
-    getPrimaryProgram(instance, snapshot),
-  );
+  const diagnostics =
+    getOverriddenConfig(instance)?.errors ??
+    getPrimaryConfigErrors(instance, getPrimaryProgram(instance, snapshot));
   return diagnostics.length === 0 ||
     hasModuleErrorNaming(compilation, configFilePath, instance.loaderOptions)
     ? []
