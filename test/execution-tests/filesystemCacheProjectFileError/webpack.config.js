@@ -1,17 +1,12 @@
-const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
 // webpack 4 takes this `cache` too, as its in-memory store: it has no
 // persistent cache. other.ts, which nothing imports, has the error.
-// A new folder each time, so that webpack 5 never builds from the cache.
-const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-loader-execution-test-cache-'));
-process.on('exit', () => fs.rmSync(cacheDirectory, { recursive: true, force: true }));
-
+// Read-only, so that webpack 5 never has a cache to build from.
 module.exports = {
     mode: 'development',
     entry: './app.ts',
-    cache: { type: 'filesystem', cacheDirectory },
+    cache: { type: 'filesystem', readonly: true },
     resolve: {
         extensions: ['.ts', '.js']
     },
