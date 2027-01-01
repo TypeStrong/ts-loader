@@ -1,5 +1,15 @@
 # Changelog
 
+## 10.0.3
+
+- [fix: report the type errors of files that a child compiler builds](https://github.com/TypeStrong/ts-loader/pull/1845) [#1842] - thanks @johnnyreilly
+
+A file that only a child compiler builds (an entry that a plugin compiles in a compiler of its own) had none of its type or syntax errors reported, on the child compilation or on the main one: ts-loader keeps a file's errors until the end of the build, and reported nothing at the end of a child compiler's. Its JavaScript was emitted as if the file were clean.
+
+The errors are now reported on the child compilation, which webpack's stats show with the main one's. A child compiler's ts-loader reports the files its own compilation builds, and the `tsconfig.json` errors. The project files that its compilation has no module for, and the project's declaration files, it leaves to the main compiler, as before.
+
+Where the main compiler's ts-loader has the same file in its project, it reports that file too, as a project file that it doesn't bundle: the error is then listed twice, once for each compilation.
+
 ## 10.0.2
 
 - [fix: state that ts-loader keeps between builds and compilers](https://github.com/TypeStrong/ts-loader/pull/1841) [#1836] [#1837] [#1838] [#1839] [#1840] - thanks @johnnyreilly

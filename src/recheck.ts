@@ -180,14 +180,17 @@ function recheckChangedFiles(
       programs,
       filesToCheck,
     );
-    recordStaleDeclarationFiles(
-      instance,
-      compilation.compiler.context,
-      modulesByFile,
-      programs,
-      changedFileNames,
-      filesToCheck,
-    );
+    // A child compiler leaves the project's declaration files to the main one.
+    if (!compilation.compiler.isChild()) {
+      recordStaleDeclarationFiles(
+        instance,
+        compilation.compiler.context,
+        modulesByFile,
+        programs,
+        changedFileNames,
+        filesToCheck,
+      );
+    }
   }
   forgetGoneFiles(
     instance,
@@ -527,6 +530,11 @@ function collectFilesToRecheck(
       ) {
         filesToCheck.set(projectFilePath, projectFileName);
       }
+      continue;
+    }
+    // A child compiler builds part of a project. Checking the rest in each
+    // would check the whole project once per compiler.
+    if (fileModules === undefined && compilation.compiler.isChild()) {
       continue;
     }
     if (!bundledWithoutTSLoader) {
