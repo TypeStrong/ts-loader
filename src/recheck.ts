@@ -479,6 +479,27 @@ function collectFilesToRecheck(
     }
   }
 
+  const getFileModules = (filePath: FilePath, fileName: string) =>
+    modulesByFile.get(
+      getPendingModuleKey(
+        instance,
+        getCompiledFile(instance, filePath) ?? { fileName },
+      ),
+    );
+  // A child compiler builds part of a project. Of the files it has no module
+  // for, it checks those its modules import, as a type-only import does.
+  // Checking the rest in each would check the whole project once per compiler.
+  const importedByModules = compilation.compiler.isChild()
+    ? findTransitiveImports(
+        instance,
+        graphProgram,
+        projectFileNames,
+        sourceFilePaths,
+        (filePath, fileName) =>
+          getFileModules(filePath, fileName) !== undefined,
+      )
+    : undefined;
+
   // Not where TypeScript has a file from ts-loader alone: an import of a
   // `.vue` file that a `declare module '*.vue'` answered would be answered by
   // the `.vue` file's script here, and so change type.
@@ -499,14 +520,7 @@ function collectFilesToRecheck(
       pending !== undefined &&
       pending.errors.length > 0 &&
       !keepsStoredErrors;
-    const fileModules = modulesByFile.get(
-      getPendingModuleKey(
-        instance,
-        getCompiledFile(instance, projectFilePath) ?? {
-          fileName: projectFileName,
-        },
-      ),
-    );
+    const fileModules = getFileModules(projectFilePath, projectFileName);
     // A file that only other loaders bundle (a `.js` file of an `allowJs`
     // project) is checked by no loader call, so it is checked here.
     const bundledWithoutTSLoader =
@@ -532,9 +546,10 @@ function collectFilesToRecheck(
       }
       continue;
     }
-    // A child compiler builds part of a project. Checking the rest in each
-    // would check the whole project once per compiler.
-    if (fileModules === undefined && compilation.compiler.isChild()) {
+    if (
+      fileModules === undefined &&
+      importedByModules?.has(projectFilePath) === false
+    ) {
       continue;
     }
     if (!bundledWithoutTSLoader) {
@@ -992,6 +1007,39 @@ function findTransitiveDependants(
     }
     frontier = nextFrontier;
   }
+}
+
+/** The files that `isRoot` picks, and all that they import, directly or not. */
+function findTransitiveImports(
+  typeScriptInstance: TypeScriptInstance,
+  program: Program,
+  projectFileNames: readonly string[],
+  sourceFilePaths: ReadonlySet<FilePath>,
+  isRoot: (filePath: FilePath, fileName: string) => boolean,
+): Set<FilePath> {
+  const { resolvedFilePathCache } = typeScriptInstance;
+  const directImports = getCachedDirectResolvedImports(
+    typeScriptInstance,
+    program,
+    projectFileNames,
+    sourceFilePaths,
+  );
+  const importsByFile = new Map<FilePath, readonly string[]>();
+  const reached = new Set<FilePath>();
+  projectFileNames.forEach((fileName, index) => {
+    const filePath = resolvedFilePathCache(fileName);
+    importsByFile.set(filePath, directImports[index]);
+    if (isRoot(filePath, fileName)) {
+      reached.add(filePath);
+    }
+  });
+  // A set's loop also visits what is added to it on the way.
+  for (const filePath of reached) {
+    for (const importedFileName of importsByFile.get(filePath) ?? []) {
+      reached.add(resolvedFilePathCache(importedFileName));
+    }
+  }
+  return reached;
 }
 
 /**

@@ -6,7 +6,7 @@
 
 A file that only a child compiler builds (an entry that a plugin compiles in a compiler of its own) had none of its type or syntax errors reported, on the child compilation or on the main one: ts-loader keeps a file's errors until the end of the build, and reported nothing at the end of a child compiler's. Its JavaScript was emitted as if the file were clean.
 
-The errors are now reported on the child compilation, which webpack's stats show with the main one's. A child compiler's ts-loader reports the files its own compilation builds, and the `tsconfig.json` errors. The project files that its compilation has no module for, and the project's declaration files, it leaves to the main compiler, as before.
+The errors are now reported on the child compilation, which webpack's stats show with the main one's. A child compiler's ts-loader reports the files its own compilation builds, the files those import (a file that only a type is imported from has no module), and the `tsconfig.json` errors. It does not check the rest of the project, nor emit declaration files: where the main compiler's ts-loader has the same project, that one does both, and where it doesn't, nothing does, as before.
 
 Where the main compiler's ts-loader has the same file in its project, it reports that file too, as a project file that it doesn't bundle: the error is then listed twice, once for each compilation.
 

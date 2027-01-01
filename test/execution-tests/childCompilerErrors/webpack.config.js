@@ -4,9 +4,11 @@ const webpack = require('webpack');
 const EntryPlugin = webpack.EntryPlugin || webpack.SingleEntryPlugin;
 
 // worker.ts is compiled in a child compiler, as plugins that compile entries of
-// their own do, and by no other. The errors of the child compilation are put on
-// the main one, which is the one the test harness looks at: once the build is
-// done, or a ts-loader of the main compiler would take them for its own.
+// their own do, and by no other. It imports a type from types.ts, which so has
+// no module, and whose error only the child compiler's ts-loader can report.
+// The errors of the child compilation are put on the main one, which is the
+// one the test harness looks at: once the build is done, or a ts-loader of the
+// main compiler would take them for its own.
 class CompileWorkerInChildCompiler {
     apply(compiler) {
         let workerErrors = [];
