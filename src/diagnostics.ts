@@ -177,7 +177,8 @@ export function storeProjectErrorsWithModule(
 ) {
   const { cache } = compilation.compiler.options;
   // A child compiler's instance ends with its compilation, so the next build
-  // lacks them whenever its modules all come from webpack's cache, of any kind.
+  // lacks these errors whenever its modules all come from webpack's cache, of
+  // any kind.
   if (
     !isWebpack5 ||
     (!compilation.compiler.isChild() &&
