@@ -24,17 +24,29 @@ class CompileWorkerInChildCompiler {
                         workerErrors = [
                             ...workerCompilation.errors,
                             ...Object.keys(workerCompilation.assets)
-                                .filter(assetName => assetName.endsWith('.d.ts'))
+                                .filter(isDeclarationFile)
                                 .map(assetName => new Error(`The child compilation emitted ${assetName}`))
                         ];
                     }
                     callback(err);
                 });
         });
+        // The main compilation's declaration files are named relative to the
+        // output folder. The harness builds into a temporary one, which on
+        // Windows can be on another drive, where no such name can be written.
+        compiler.hooks.emit.tap('CompileWorkerInChildCompiler', compilation => {
+            for (const assetName of Object.keys(compilation.assets).filter(isDeclarationFile)) {
+                delete compilation.assets[assetName];
+            }
+        });
         compiler.hooks.done.tap('CompileWorkerInChildCompiler', stats => {
             stats.compilation.errors.push(...workerErrors);
         });
     }
+}
+
+function isDeclarationFile(assetName) {
+    return assetName.endsWith('.d.ts');
 }
 
 module.exports = {
