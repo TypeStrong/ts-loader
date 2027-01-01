@@ -546,10 +546,7 @@ function collectFilesToRecheck(
       }
       continue;
     }
-    if (
-      fileModules === undefined &&
-      importedByModules?.has(projectFilePath) === false
-    ) {
+    if (importedByModules?.has(projectFilePath) === false) {
       continue;
     }
     if (!bundledWithoutTSLoader) {
