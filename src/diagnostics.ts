@@ -1,6 +1,7 @@
 import { EOL } from 'os';
 import * as path from 'path';
 import picomatch from 'picomatch';
+import { promisify } from 'util';
 import type * as webpack from 'webpack';
 import type { Diagnostic } from 'typescript/sync';
 
@@ -75,14 +76,16 @@ export function reportLoaderErrors(
 /**
  * `pendingDiagnostics` is never cleared: an entry is replaced when its file
  * is checked again, so errors are reported on every build until fixed.
+ * Returns the entries of files that have no module, with their errors.
  */
 export function reportPendingTypeScriptDiagnostics(
   instance: TSInstance,
   compilation: webpack.Compilation,
   getModulesByFile: () => ModulesByFile,
 ) {
+  const withoutModule: PendingTypeScriptDiagnostics[] = [];
   if (instance.pendingDiagnostics.size === 0) {
-    return;
+    return withoutModule;
   }
 
   const modulesByFile = getModulesByFile();
@@ -113,6 +116,7 @@ export function reportPendingTypeScriptDiagnostics(
       // are kept, since webpack can bring the module back from its cache.
       if (moduleKey === filePath) {
         compilation.errors.push(...errors);
+        withoutModule.push({ ...pending, errors });
       }
       continue;
     }
@@ -153,17 +157,151 @@ export function reportPendingTypeScriptDiagnostics(
     }
   }
 
-  updateConcatenatedModuleErrors(compilation, instance.loaderOptions);
+  updateConcatenatedModuleErrors(compilation, error =>
+    isTSLoaderModuleError(error, instance.loaderOptions),
+  );
+  return withoutModule;
+}
+
+/**
+ * webpack's persistent cache keeps a module's errors and not the
+ * compilation's, so a build taken whole from it would lack the errors of
+ * files that have no module. One module of the instance keeps a marked copy
+ * of each. A build that ts-loader runs in takes the copies away again, as it
+ * reports the errors themselves.
+ */
+export function storeProjectErrorsWithModule(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+  withoutModule: readonly PendingTypeScriptDiagnostics[],
+) {
+  const { cache } = compilation.compiler.options;
+  if (!isWebpack5 || typeof cache !== 'object' || cache.type !== 'filesystem') {
+    return;
+  }
+  const { loaderOptions } = instance;
+  // Not an instance's own source, which starts with `ts-loader-`.
+  const mark = `project-${tsLoaderSource(loaderOptions)}`;
+  const isCopy = (error: Error) =>
+    (error as webpack.WebpackError).details === mark;
+  const toText = (errors: Error[]) =>
+    errors.map(({ message }) => message).join('\n');
+  const isKeeper = (module: webpack.Module) =>
+    module.buildInfo?.tsLoaderProjectFiles !== undefined;
+  const isImported = (module: webpack.Module) =>
+    Array.from(compilation.moduleGraph.getIncomingConnections(module)).some(
+      ({ originModule }) =>
+        originModule &&
+        originModule !== module &&
+        isModuleOfInstance(originModule, loaderOptions),
+    );
+  // By identifier: webpack's order varies.
+  const first = (modules: webpack.Module[]) =>
+    modules.reduce<webpack.Module | undefined>(
+      (a, b) => (a && a.identifier() < b.identifier() ? a : b),
+      undefined,
+    );
+
+  compilation.errors = compilation.errors.filter(error => !isCopy(error));
+  const copiesBefore = new Map<webpack.Module, string>();
+  const modules = Array.from(getInstanceModules(instance, compilation));
+  for (const module of modules) {
+    const errors = Array.from(getModuleErrors(module));
+    const copies = errors.filter(isCopy);
+    if (copies.length > 0) {
+      copiesBefore.set(module, toText(copies));
+      setModuleErrors(
+        module,
+        errors.filter(error => !isCopy(error)),
+      );
+    }
+  }
+
+  if (withoutModule.length === 0 && copiesBefore.size === 0) {
+    return;
+  }
+  // The one before if any. Else one that no other module of the instance
+  // imports: a watching webpack builds the keeper again when a file without a
+  // module is saved, and ts-loader then checks all that imports it.
+  const keeper =
+    first(modules.filter(isKeeper)) ??
+    first(modules.filter(module => !isImported(module))) ??
+    first(modules);
+  if (keeper === undefined) {
+    return;
+  }
+
+  const copies: Error[] = [];
+  for (const error of withoutModule.flatMap(({ errors }) => errors)) {
+    // No position: webpack would show it as one in the keeper.
+    const copy = makeError(loaderOptions, error.message, error.file ?? '');
+    copy.details = mark;
+    addErrorToModule(keeper, copy);
+    copies.push(copy);
+  }
+  // As webpack spells them: it watches what a module's snapshot lists, and
+  // takes TypeScript's spelling on Windows for a file that has gone.
+  const fileNames = withoutModule
+    .map(({ fileName }) => path.normalize(fileName))
+    .sort();
+  const buildInfo = keeper.buildInfo!;
+  if (
+    fileNames.length > 0 &&
+    String(buildInfo.tsLoaderProjectFiles) !== String(fileNames)
+  ) {
+    buildInfo.tsLoaderProjectFiles = fileNames;
+    noteChangedModule(compilation, keeper);
+  }
+  for (const module of new Set([...copiesBefore.keys(), keeper])) {
+    const now = module === keeper ? toText(copies) : '';
+    if ((copiesBefore.get(module) ?? '') !== now) {
+      noteChangedModule(compilation, module);
+    }
+  }
+  updateConcatenatedModuleErrors(compilation, isCopy);
+}
+
+/**
+ * No module depends on a file that webpack doesn't bundle. With them in its
+ * snapshot, the module that keeps their errors is built again when one
+ * changes, and so ts-loader checks them.
+ */
+async function addProjectFilesToSnapshot(
+  { fileSystemInfo, compiler, options }: webpack.Compilation,
+  { buildInfo }: webpack.Module,
+) {
+  const fileNames = buildInfo?.tsLoaderProjectFiles;
+  if (!fileNames || !buildInfo?.snapshot) {
+    return;
+  }
+  // A start time as a module's own has: merged with a snapshot that has
+  // none, the module's would no longer catch a file saved during the build.
+  const snapshot = await promisify(
+    fileSystemInfo.createSnapshot.bind(fileSystemInfo),
+  )(
+    compiler.fsStartTime || Date.now(),
+    fileNames,
+    null,
+    null,
+    options.snapshot.module,
+  );
+  // Without one, webpack couldn't make it: the module is stored as it is.
+  if (snapshot) {
+    buildInfo.snapshot = fileSystemInfo.mergeSnapshots(
+      buildInfo.snapshot,
+      snapshot,
+    );
+  }
 }
 
 /**
  * A concatenated module has the errors its modules had when webpack made
  * it, which is before ts-loader reports. webpack's stats count them
- * (`[1 error]`), so they are made to follow.
+ * (`[1 error]`), so those that `follow` are made to.
  */
 function updateConcatenatedModuleErrors(
   compilation: webpack.Compilation,
-  loaderOptions: LoaderOptions,
+  follow: (error: Error) => boolean,
 ) {
   if (!isWebpack5) {
     return;
@@ -173,13 +311,15 @@ function updateConcatenatedModuleErrors(
     if (modules === undefined) {
       return;
     }
-    removeModuleTSLoaderErrors(module, loaderOptions);
-    for (const concatenated of modules) {
-      for (const error of getModuleErrors(concatenated)) {
-        if (isTSLoaderModuleError(error, loaderOptions)) {
-          addErrorToModule(module, error);
-        }
-      }
+    const errors = Array.from(getModuleErrors(module));
+    const following = modules.flatMap(concatenated =>
+      Array.from(getModuleErrors(concatenated)).filter(follow),
+    );
+    if (following.length > 0 || errors.some(follow)) {
+      setModuleErrors(module, [
+        ...errors.filter(error => !follow(error)),
+        ...following,
+      ]);
     }
   });
 }
@@ -214,7 +354,9 @@ export function storeChangedModules(
   const modulesCache = compilation.getCache('Compilation/modules');
   Promise.all(
     Array.from(modules, module =>
-      modulesCache.storePromise(module.identifier(), null, module),
+      addProjectFilesToSnapshot(compilation, module).then(() =>
+        modulesCache.storePromise(module.identifier(), null, module),
+      ),
     ),
   ).then(() => callback(), callback);
 }

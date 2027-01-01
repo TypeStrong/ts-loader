@@ -1,0 +1,11 @@
+{
+	"compilerOptions": {
+		"module": "esnext",
+		"strict": true
+	},
+	"files": [
+		"a.ts",
+		"d.ts",
+		"other.ts"
+	]
+}

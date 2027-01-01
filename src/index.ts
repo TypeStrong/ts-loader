@@ -10,6 +10,7 @@ import {
   makeReportFilesMatcher,
   reportPendingTypeScriptDiagnostics,
   storeChangedModules,
+  storeProjectErrorsWithModule,
 } from './diagnostics';
 import type { ModulesByFile } from './diagnostics';
 import {
@@ -39,7 +40,11 @@ import * as logger from './logger';
 import type { RawSourceMap } from 'source-map';
 import { SourceMapConsumer, SourceMapGenerator } from 'source-map';
 
-const loaderOptionsCache = new WeakMap<LoaderOptions, LoaderOptions>();
+/** By compiler too: the `transpileOnly` default comes from its plugins. */
+const loaderOptionsCache = new WeakMap<
+  webpack.Compiler,
+  WeakMap<LoaderOptions, LoaderOptions>
+>();
 
 function loader(
   this: webpack.LoaderContext<LoaderOptions>,
@@ -222,7 +227,12 @@ function getTypeScriptInstance(
   if (compiler.isChild()) {
     // webpack never closes a child compiler, and a plugin can make a new one
     // for every build. If it compiles again, the `compile` hook starts another.
-    compiler.hooks.afterCompile.tap('ts-loader', disposeTypeScriptApiInstance);
+    compiler.hooks.afterCompile.tap('ts-loader', compilation => {
+      // A compiler made from this one inherits the tap.
+      if (compilation.compiler === compiler) {
+        disposeTypeScriptApiInstance();
+      }
+    });
   } else {
     compiler.hooks.watchClose.tap('ts-loader', disposeTypeScriptApiInstance);
     if (loaderUtils.isWebpack5) {
@@ -275,11 +285,12 @@ function addPostCompileHooks(
           ) as webpack.WebpackError,
         );
       }
-      reportPendingTypeScriptDiagnostics(
+      const withoutModule = reportPendingTypeScriptDiagnostics(
         instance,
         compilation,
         getModulesByFile,
       );
+      storeProjectErrorsWithModule(instance, compilation, withoutModule);
       emitPendingDeclarationFiles(instance, compilation, getModulesByFile);
     }
   };
@@ -306,12 +317,10 @@ function addPostCompileHooks(
     attachToCompilation(loader._compilation!);
     loader._compiler!.hooks.compilation.tap('ts-loader', attachToCompilation);
   } else {
-    loader._compiler!.hooks.afterCompile.tapAsync(
+    // As a promise: thrown, webpack 4 doesn't catch an error of the report.
+    loader._compiler!.hooks.afterCompile.tapPromise(
       'ts-loader',
-      (compilation, callback) => {
-        report(compilation);
-        callback();
-      },
+      async compilation => report(compilation),
     );
   }
 }
@@ -478,8 +487,14 @@ function getOptionsHash(loaderOptions: LoaderOptions) {
 
 function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
   const loaderOptions = loaderUtils.getOptions(loaderContext);
+  const compiler = loaderContext._compiler!;
 
-  const cached = loaderOptionsCache.get(loaderOptions);
+  const compilerOptionsCache = loaderUtils.getOrCreate(
+    loaderOptionsCache,
+    compiler,
+    () => new WeakMap<LoaderOptions, LoaderOptions>(),
+  );
+  const cached = compilerOptionsCache.get(loaderOptions);
   if (cached !== undefined) {
     return cached;
   }
@@ -487,7 +502,7 @@ function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
   validateLoaderOptions(loaderOptions);
 
   const hasForkTsCheckerWebpackPlugin =
-    loaderContext._compiler?.options.plugins?.some(
+    compiler.options.plugins?.some(
       plugin =>
         plugin !== null &&
         typeof plugin === 'object' &&
@@ -518,7 +533,7 @@ function getLoaderOptions(loaderContext: webpack.LoaderContext<LoaderOptions>) {
     loaderOptions.instance || 'default_' + getOptionsHash(loaderOptions);
   options.configFile = options.configFile || 'tsconfig.json';
 
-  loaderOptionsCache.set(loaderOptions, options);
+  compilerOptionsCache.set(loaderOptions, options);
 
   return options;
 }

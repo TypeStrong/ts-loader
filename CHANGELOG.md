@@ -1,5 +1,20 @@
 # Changelog
 
+## 10.0.2
+
+- [fix: state that ts-loader keeps between builds and compilers](https://github.com/TypeStrong/ts-loader/pull/1841) [#1836] [#1837] [#1838] [#1839] [#1840] - thanks @johnnyreilly
+
+Six fixes:
+
+- With webpack's persistent cache (`cache: { type: 'filesystem' }`), a build that webpack took whole from its cache reported no errors for the config, nor for project files that have no webpack module (a file only a type is imported from, a file nothing imports). ts-loader now keeps a copy of these errors with one of its modules, which is built again when one of those files changes.
+- Two compilers that shared one loader options object also shared the `transpileOnly` default, which depends on whether the compiler has `fork-ts-checker-webpack-plugin`.
+- A compiler made from a child compiler closed that child compiler's TypeScript process when it finished, mid-build ("The TypeScript compiler process stopped unexpectedly and was restarted.").
+- With the `compilerOptions` or `context` loader option, in watch mode: an error put in a file that webpack doesn't bundle while `tsconfig.json` couldn't be used was not reported once `tsconfig.json` was mended.
+- With the `compilerOptions` or `context` loader option, in watch mode: a file that another loader changes before ts-loader, that webpack no longer bundles, and that was edited just as the TypeScript process had to be restarted, kept its old text in the new process.
+- With webpack 4, an error thrown while ts-loader reports at the end of a build stopped the process as an uncaught exception. It now fails the build, as it does with webpack 5.
+
+For the first: webpack's stats count the copies as errors of the module that keeps them (`./app.ts 116 bytes [built] [2 errors]`). A new project file that nothing imports isn't noticed by a build taken whole from the cache, nor are the copies reported in one that the keeping module is no longer part of.
+
 ## 10.0.1
 
 - [fix: emit declaration files in a build that webpack takes from its persistent cache](https://github.com/TypeStrong/ts-loader/pull/1815) [#1332] - thanks @johnnyreilly

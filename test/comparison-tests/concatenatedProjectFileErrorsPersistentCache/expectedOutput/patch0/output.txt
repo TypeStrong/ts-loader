@@ -1,0 +1,13 @@
+asset bundle.js 172 bytes [emitted] (name: main)
+cached modules 22 bytes [cached] 1 module
+orphan modules 26 bytes [orphan] 1 module
+./app.js + 2 modules 118 bytes [built] [code generated] [1 error]
+
+ERROR in other.ts
+3:13-18
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mother.ts(3,14)[39m[22m
+[1m[31m      TS2322: Type 'string[]' is not assignable to type 'number[]'.
+  Type 'string' is not assignable to type 'number'.[39m[22m
+ts-loader-default_db83fb66e6d4c667
+
+webpack compiled with 1 error

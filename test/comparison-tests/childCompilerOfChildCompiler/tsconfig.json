@@ -1,0 +1,10 @@
+{
+	"compilerOptions": {
+		"module": "commonjs"
+	},
+	"files": [
+		"app.ts",
+		"worker.ts",
+		"late.ts"
+	]
+}

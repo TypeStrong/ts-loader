@@ -47,13 +47,14 @@ if (transpileOnly) {
 config.output = Object.assign({}, config.output, { path: outputPath });
 
 webpack(config, (err, stats) => {
-    if (err || !stats) {
-        console.error(err || new Error('webpack returned no stats'));
+    if (!err && !stats) {
+        console.error(new Error('webpack returned no stats'));
         process.exitCode = 1;
         return;
     }
-    const errorsMatch = report('errors', expectation.errors, stats.compilation.errors);
-    const warningsMatch = expectation.warnings === undefined
+    // An error that fails the build is its one error.
+    const errorsMatch = report('errors', expectation.errors, stats && !err ? stats.compilation.errors : [err]);
+    const warningsMatch = err || !stats || expectation.warnings === undefined
         || report('warnings', expectation.warnings, stats.compilation.warnings);
     if (!errorsMatch || !warningsMatch) {
         process.exitCode = 1;

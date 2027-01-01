@@ -152,6 +152,8 @@ function recheckChangedFiles(
     changedFileNames,
   );
   if (programs === undefined) {
+    forgetStoredFileErrors(instance);
+    keepWatchingProjectFiles(instance, compilation);
     return undefined;
   }
   const modulesByFile = getModulesByFile();
@@ -169,7 +171,6 @@ function recheckChangedFiles(
   );
   if (getPrimaryConfigErrors(instance, programs.primaryProgram).length > 0) {
     // Errors stored for a file here would take the config's off its module.
-    instance.recheckEverything = true;
     forgetStoredFileErrors(instance);
   } else {
     recordRecheckDiagnostics(
@@ -197,12 +198,39 @@ function recheckChangedFiles(
   return changed;
 }
 
+/** As the recheck does, or a change to an unbundled file would go unseen. */
+function keepWatchingProjectFiles(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+) {
+  for (const { fileNames } of instance.projectFilesCache.values()) {
+    for (const fileName of fileNames) {
+      watchProjectFile(instance, compilation, fileName);
+    }
+  }
+}
+
+function watchProjectFile(
+  instance: TSInstance,
+  compilation: webpack.Compilation,
+  projectFileName: string,
+) {
+  const watchableFileName = toWatchableFileName(
+    instance,
+    path.normalize(projectFileName),
+  );
+  if (watchableFileName !== undefined) {
+    compilation.fileDependencies.add(watchableFileName);
+  }
+}
+
 /**
  * For a config that can't be used. No file is checked until it can be, so the
  * errors stored for files would be reported as they are.
  */
 function forgetStoredFileErrors(instance: TSInstance) {
   const { fileLayers } = instance;
+  instance.recheckEverything = true;
   for (const [filePath, pending] of instance.pendingDiagnostics) {
     // A `keepsStoredErrors` file's are all there is to go by.
     if (
@@ -504,13 +532,7 @@ function collectFilesToRecheck(
     if (!bundledWithoutTSLoader) {
       // No loader call ever registers an unbundled file with webpack's
       // watcher, so its edits would otherwise never trigger a rebuild.
-      const watchableFileName = toWatchableFileName(
-        instance,
-        path.normalize(projectFileName),
-      );
-      if (watchableFileName !== undefined) {
-        compilation.fileDependencies.add(watchableFileName);
-      }
+      watchProjectFile(instance, compilation, projectFileName);
     }
     if (
       recheckEverything ||
@@ -853,10 +875,9 @@ function getUnreportedConfigErrors(
   snapshot: Snapshot,
 ): webpack.WebpackError[] {
   const { configFilePath } = instance;
-  const diagnostics = getPrimaryConfigErrors(
-    instance,
-    getPrimaryProgram(instance, snapshot),
-  );
+  const diagnostics =
+    getOverriddenConfig(instance)?.errors ??
+    getPrimaryConfigErrors(instance, getPrimaryProgram(instance, snapshot));
   return diagnostics.length === 0 ||
     hasModuleErrorNaming(compilation, configFilePath, instance.loaderOptions)
     ? []
