@@ -1,0 +1,12 @@
+asset notInProject.js 503 bytes [emitted] (name: notInProject)
+asset app.js 179 bytes [emitted] (name: app)
+./app.ts 49 bytes [built] [code generated]
+./notInProject.ts 155 bytes [built] [code generated] [1 error]
+
+ERROR in notInProject.ts
+./notInProject.ts 1:23-28
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mnotInProject.ts(1,24)[39m[22m
+[1m[31m      TS7006: Parameter 'value' implicitly has an 'any' type.[39m[22m
+ts-loader-update
+
+webpack compiled with 1 error
