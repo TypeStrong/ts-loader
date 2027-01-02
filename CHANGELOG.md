@@ -2,6 +2,12 @@
 
 ## 10.0.3
 
+- [fix: a failed check at the end of a build no longer loses what it was to check](https://github.com/TypeStrong/ts-loader/pull/1848) [#1844] - thanks @johnnyreilly
+
+If ts-loader's check at the end of a build threw an error while the TypeScript process was still running (an `errorFormatter` that throws does it), the build failed, as it should, but the files that the check was to look at were forgotten. A compiler that built again afterwards (a second `compiler.run()`, or `watching.invalidate()`) reported a file as clean whose type error that check would have found, until the file or something it imports changed again.
+
+The next build now checks every file of the project again.
+
 - [fix: report the type errors of files that a child compiler builds](https://github.com/TypeStrong/ts-loader/pull/1845) [#1842] - thanks @johnnyreilly
 
 A file that only a child compiler builds (an entry that a plugin compiles in a compiler of its own) had none of its type or syntax errors reported, on the child compilation or on the main one: ts-loader keeps a file's errors until the end of the build, and reported nothing at the end of a child compiler's. Its JavaScript was emitted as if the file were clean.

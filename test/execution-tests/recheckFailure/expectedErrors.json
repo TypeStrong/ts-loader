@@ -1,0 +1,9 @@
+{
+  "errors": [
+    { "code": "TS2322", "file": "c.ts", "line": 3, "column": 7 }
+  ],
+  "warnings": [],
+  "transpileOnly": {
+    "errors": []
+  }
+}

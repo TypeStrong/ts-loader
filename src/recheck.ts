@@ -140,7 +140,8 @@ function recheckChangedFiles(
   if (anchorFileName === undefined) {
     return undefined;
   }
-  // Consumed up front so a later throw here can't replay the same recheck.
+  // Taken up front. If the work below throws, `report` has the next recheck
+  // check everything.
   instance.changedFilesThisBuild = new Set();
   instance.watcherChangedFiles = new Set();
   const { recheckEverything } = instance;
