@@ -104,8 +104,10 @@ show that what it protects is still protected once it is gone:
    `npm run build`.
 2. Run the candidate alone. It must fail. If it passes, you have the wrong
    behaviour or the test protects nothing; find out which before going on.
-3. Run the tests that are to stay (or the merged test). At least one must
-   fail, and for the same reason, not by accident: read its diff.
+3. Run the tests that are to stay. At least one must fail, and for the same
+   reason, not by accident: read its diff. For a merge, build the merged
+   test first (see "Make the change"), with `src/` as it was, and it is the
+   merged test that must fail, once for each test that went into it.
 4. Restore `src/` (`git checkout -- src`), rebuild, and check
    `git status` shows no change under `src/`.
 
@@ -119,11 +121,18 @@ contained in the other's. Say in the report which removals were decided this
 way.
 
 A test of something that is no longer in `src/`, or one that only webpack or
-TypeScript could fail, has nothing to break in step 1. Prove those the other
-way round: show that nothing in `src/` reads the option or reaches the code
-path (search for it, and say what you searched for), or, for the second kind,
-that the test's output is the same with the loader's part of its sentence
-taken away. If you find code in `src/` that the test does reach, it is an
+TypeScript could fail, has nothing of its own to break in step 1. Prove those
+the other way round:
+
+- For the first kind, show that nothing in `src/` reads the option or
+  reaches the code path: search for it, and say what you searched for.
+- For the second kind, name a surviving test that sends the loader down the
+  same path: the same loader options, the same `tsconfig.json` settings that
+  ts-loader reads, and the same `test.json`. What the candidate has beyond
+  that (the code it compiles, a webpack feature) must be something ts-loader
+  passes through without looking at.
+
+If you find code in `src/` that only the candidate reaches, it is an
 ordinary candidate: go back to step 1.
 
 The proof runs on this machine only: one operating system, and one version
@@ -189,8 +198,9 @@ changed. It is not a request to merge it: landing is mine.
 - If this session can subscribe to the PR's activity, do so, so that CI
   results arrive on their own. If not, check CI with `gh` after each push.
   Fix a red build: a pack that is green here can fail on Windows or on
-  another TypeScript or webpack version. If a removal or merge is the cause and the
-  fix isn't plain, revert that commit and say so in the PR and the report.
+  another TypeScript or webpack version. If a removal or merge is the cause
+  and the fix isn't plain, revert that commit and say so in the PR and the
+  report.
 - Never approve, merge, enable auto-merge, or force-push.
 
 ## Rules that hold throughout

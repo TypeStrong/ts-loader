@@ -59,11 +59,11 @@ Look for, in this order:
   versions CI covers, where the change touches them.
 - **Tests**: a bug fix or feature needs a comparison test or an execution test
   that fails without it (CONTRIBUTING.md). A new test directory where an
-  existing test could have held the case is a finding (AGENTS.md, "Extend a
-  test before adding one"): name the test it belongs in. Snapshots under `expectedOutput/`
-  that changed must have changed for a reason the PR explains. A new `"skip"`
-  in a `test.json`, a deleted test, or a loosened assertion is blocking
-  unless the task asked for it.
+  existing test could have held the case is blocking, as a simplification is
+  (AGENTS.md, "Extend a test before adding one"): name the test it belongs
+  in. Snapshots under `expectedOutput/` that changed must have changed for a
+  reason the PR explains. A new `"skip"` in a `test.json`, a deleted test, or
+  a loosened assertion is blocking unless the task asked for it.
 - **Scope**: changes the task did not ask for.
 - **Release hygiene**: a change to what is published (`src/`, `index.js`,
   dependencies in `package.json`) needs a `CHANGELOG.md` entry under the
