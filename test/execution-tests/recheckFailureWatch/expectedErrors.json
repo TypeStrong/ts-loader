@@ -1,6 +1,6 @@
 {
   "errors": [
-    { "code": "TS2322", "line": 1, "column": 14 }
+    { "code": "TS2322", "line": 3, "column": 7 }
   ],
   "warnings": [],
   "transpileOnly": {
