@@ -1,6 +1,7 @@
 {
 	"compilerOptions": {
 		"module": "commonjs",
-		"declaration": true
+		"declaration": true,
+		"baseUrl": "."
 	}
 }

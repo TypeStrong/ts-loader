@@ -1,0 +1,6 @@
+assets by status 164 bytes [cached] 1 asset
+asset worker.js 2.06 KiB [emitted]
+asset outer.js 272 bytes [emitted]
+cached modules 34 bytes [cached] 1 module
+1 ERROR in child compilations (Use 'stats.children: true' resp. '--stats-children' for more details)
+webpack compiled with 1 error

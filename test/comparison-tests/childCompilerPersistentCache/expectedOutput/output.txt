@@ -1,0 +1,5 @@
+asset worker.js 2.24 KiB [emitted]
+asset bundle.js 164 bytes [emitted] (name: main)
+./app.ts 34 bytes [built] [code generated] [2 errors]
+2 ERRORS in child compilations (Use 'stats.children: true' resp. '--stats-children' for more details)
+webpack compiled with 2 errors

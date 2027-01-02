@@ -100,6 +100,13 @@ export function reportPendingTypeScriptDiagnostics(
   // storeChangedModules.
   const errorsBefore = new Map<webpack.Module, string[]>();
 
+  // By message: webpack's persistent cache doesn't keep an error's file.
+  const childCompilationErrors = new Set<string>();
+  for (const child of getChildCompilations(compilation)) {
+    child.errors.forEach(({ message }) => childCompilationErrors.add(message));
+  }
+  const configKey = instance.resolvedFilePathCache(instance.configFilePath);
+
   for (const [filePath, pending] of instance.pendingDiagnostics) {
     const declarationErrors =
       instance.pendingDeclarationFiles.get(filePath)?.errors ?? [];
@@ -115,7 +122,15 @@ export function reportPendingTypeScriptDiagnostics(
       // a name ts-loader made up, whose module has left the build: the errors
       // are kept, since webpack can bring the module back from its cache.
       if (moduleKey === filePath) {
-        compilation.errors.push(...errors);
+        // A child compiler's ts-loader may have the file in its build. The
+        // config is this compilation's too, so its errors stay.
+        compilation.errors.push(
+          ...(filePath === configKey
+            ? errors
+            : errors.filter(
+                error => !childCompilationErrors.has(error.message),
+              )),
+        );
         withoutModule.push({ ...pending, errors });
       }
       continue;
@@ -161,6 +176,16 @@ export function reportPendingTypeScriptDiagnostics(
     isTSLoaderModuleError(error, instance.loaderOptions),
   );
   return withoutModule;
+}
+
+/** The compilations made from this one, at any depth. */
+function* getChildCompilations(
+  compilation: webpack.Compilation,
+): Generator<webpack.Compilation> {
+  for (const child of compilation.children) {
+    yield child;
+    yield* getChildCompilations(child);
+  }
 }
 
 /**
