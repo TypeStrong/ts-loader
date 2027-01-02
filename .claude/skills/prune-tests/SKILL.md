@@ -39,7 +39,11 @@ ts-loader that would have to break for it to fail. Find it from:
 - the commit that added it, and the source it changed:
   `git log --diff-filter=A --format='%h %s' -- test/<pack>/<name>`. A test
   added with a fix is that fix's regression test, and the fix says what it
-  protects.
+  protects. Two things make that commit the wrong one: a shallow clone,
+  where the oldest commit seems to add everything (`git rev-parse
+  --is-shallow-repository`; deepen it with `git fetch --unshallow origin`),
+  and a commit that moved or rewrote the whole pack. If the commit touches
+  many tests it says nothing about this one: go by the files.
 
 A test whose sentence you can't write is not a candidate yet: find out more,
 or leave it.
@@ -101,18 +105,23 @@ show that what it protects is still protected once it is gone:
 
 1. Break the behaviour from its sentence in `src/` (revert the hunk of the
    fix that added the test, invert the condition, drop the call) and run
-   `npm run build`.
+   `npm run build`. The break must compile without errors (an unused
+   variable is one), so that you know `dist/` holds it.
 2. Run the candidate alone. It must fail. If it passes, you have the wrong
    behaviour or the test protects nothing; find out which before going on.
-3. Run the tests that are to stay. At least one must fail, and for the same
-   reason, not by accident: read its diff. For a merge, build the merged
+3. Run the test you named as protecting the same thing. It must fail, and
+   for the same reason, not by accident: read its diff. That other tests in
+   the pack fail on the break proves nothing unless their sentence is the
+   candidate's too. For a merge, build the merged
    test first (see "Make the change"), with `src/` as it was, and it is the
    merged test that must fail, once for each test that went into it.
 4. Restore `src/` (`git checkout -- src`), rebuild, and check
    `git status` shows no change under `src/`.
 
-If no surviving test fails in step 3, the candidate is not redundant. Keep
-it, or, if it is a merge, fix the merged test until it does fail.
+If the named test passes in step 3, the candidate is not redundant, however
+alike the two look: the same error can reach the output by more than one
+route through `src/`. Keep it, or, if it is a merge, fix the merged test
+until it does fail.
 
 Step 1 may be skipped only where the redundancy can be read off the files
 with no judgement: the candidate's files, options and settings are the same
@@ -147,7 +156,7 @@ diff.
 - Work on the branch this session was told to use; if it was told none, make
   one. Either way, start it from the latest `main`.
 - Remove a test by deleting its directory. Then search for its name
-  (`grep -rn "<name>" --include='*.md' --include='*.js' --include='*.ts' --include='*.yml' --include='*.json' . --exclude-dir=node_modules`):
+  (`grep -rn "<name>" --include='*.md' --include='*.js' --include='*.ts' --include='*.yml' . --exclude-dir=node_modules --exclude-dir=.test`):
   READMEs point at tests as examples, and a harness or workflow may name
   one. Point each reference at a test that still shows the same thing.
 - Merge into the test whose name best says what the merged test covers, or
