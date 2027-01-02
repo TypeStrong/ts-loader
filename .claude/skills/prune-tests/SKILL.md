@@ -52,8 +52,9 @@ that stays. Typical cases:
 - The same project and options as another test, with a difference the loader
   never sees (file names, the content of the code, a comment).
 - A test that is a strict prefix of another: the same files and options,
-  where the other goes on to do more (a watch test whose initial build is the
-  whole of a non-watch test, and which runs with the same settings).
+  where the other goes on to do more (a test with patches whose initial build
+  is the whole of a test without any, and which runs with the same settings;
+  the harness builds both with `compiler.watch`).
 - A test of an option or a code path that no longer exists in `src/`.
 - A test that can only fail if webpack or TypeScript breaks, not ts-loader:
   its sentence names no code in `src/`.
@@ -75,9 +76,10 @@ variation. Typical cases:
 
 - Tests that differ in a loader option, a `tsconfig.json` setting or a
   `test.json` field: those are different code paths.
-- A watch test, a `newCompilerPerPatch` (persistent cache) test and a
-  single-build test of the same scenario. What ts-loader keeps between builds
-  and between processes is where most of its bugs have been.
+- A watch test and a `newCompilerPerPatch` (persistent cache) test of the
+  same scenario. What ts-loader keeps between builds and what it keeps
+  between processes are different code, and where most of its bugs have
+  been.
 - The same scenario in both packs. The execution pack runs it across the
   version matrix and runs the output; the comparison pack pins how errors
   are formatted and covers watch mode. Remove one side only if it checks
@@ -116,13 +118,25 @@ as the surviving test's apart from names, and its expected output is
 contained in the other's. Say in the report which removals were decided this
 way.
 
+A test of something that is no longer in `src/`, or one that only webpack or
+TypeScript could fail, has nothing to break in step 1. Prove those the other
+way round: show that nothing in `src/` reads the option or reaches the code
+path (search for it, and say what you searched for), or, for the second kind,
+that the test's output is the same with the loader's part of its sentence
+taken away. If you find code in `src/` that the test does reach, it is an
+ordinary candidate: go back to step 1.
+
+The proof runs on this machine only: one operating system, and one version
+each of Node.js, TypeScript and webpack. Say so in the report, and treat a
+test whose sentence names a platform or a version as not proved by it.
+
 Never leave `src/` changed. Nothing under `src/` is part of this skill's
 diff.
 
 ## Make the change
 
 - Work on the branch this session was told to use; if it was told none, make
-  one from the latest `main`.
+  one. Either way, start it from the latest `main`.
 - Remove a test by deleting its directory. Then search for its name
   (`grep -rn "<name>" --include='*.md' --include='*.js' --include='*.ts' --include='*.yml' --include='*.json' . --exclude-dir=node_modules`):
   READMEs point at tests as examples, and a harness or workflow may name
@@ -156,8 +170,8 @@ changed. It is not a request to merge it: landing is mine.
   and stop.
 - Push with `git push -u origin <branch>`, and open the PR against `main`
   with a conventional-commit title that gives the size of the change:
-  `test: remove <n> redundant tests and merge <m>`. A test-only change needs
-  no `CHANGELOG.md` entry.
+  `test: remove <n> redundant tests and merge <m>`, leaving out the half
+  that didn't happen. A test-only change needs no `CHANGELOG.md` entry.
 - The description is for a reviewer who has to be sure no protection was
   lost, without repeating the work. Write it so that each removal can be
   checked on its own:
@@ -166,14 +180,16 @@ changed. It is not a request to merge it: landing is mine.
   - then a table with a row per removed or merged test: the test, what it
     protected (its sentence), the test that protects that now, and the
     proof (the break made in `src/` and the test that failed on it, or
-    "read off the files" with what was compared);
+    "read off the files" with what was compared), and that the proof was
+    run on one platform and one set of versions;
   - for each merge, where each assertion of the original tests is now found
     in the merged test's snapshots or specs;
   - the tests examined and kept, each with what it alone protects;
   - what was run, and its result.
-- If this session can subscribe to the PR's activity, do so, and fix a red
-  build: a pack that is green here can fail on Windows or on another
-  TypeScript or webpack version. If a removal or merge is the cause and the
+- If this session can subscribe to the PR's activity, do so, so that CI
+  results arrive on their own. If not, check CI with `gh` after each push.
+  Fix a red build: a pack that is green here can fail on Windows or on
+  another TypeScript or webpack version. If a removal or merge is the cause and the
   fix isn't plain, revert that commit and say so in the PR and the report.
 - Never approve, merge, enable auto-merge, or force-push.
 

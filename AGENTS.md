@@ -146,3 +146,5 @@ npm run benchmark -- --root-a . --root-b ../ts-loader-main # compare against ano
 ```
 
 Always add or update tests when fixing bugs or adding features — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+**Extend a test before adding one.** Every test is built on each run, twice (as it is, and with `transpileOnly`), on every operating system or across the version matrix, so a new test directory has to earn its place. Before adding one, look for an existing test of the same option, mode and files, and extend it if it can hold the new case and would still say what broke when it fails: another patch in a watch test, another file or error in an errors test, another spec file in an execution test. Add a new test only when no existing one can hold the case (it needs its own loader options, `tsconfig.json` or `test.json`, or it would bury what an existing test is for), and say in the PR which tests you looked at. The `/prune-tests` skill (`.claude/skills/prune-tests/SKILL.md`) removes and merges tests that have become redundant; it is run from time to time, by hand, not as part of each change.
