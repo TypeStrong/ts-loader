@@ -1,17 +1,6 @@
+asset worker.js 2.24 KiB [compared for emit]
 asset bundle.js 167 bytes [compared for emit] (name: main)
-asset worker.js 139 bytes [emitted]
-./app.ts 37 bytes [built] [2 errors]
-
-ERROR in helper.ts
-1:13-19
-[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mhelper.ts(1,14)[39m[22m
-[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
-ts-loader-default_db83fb66e6d4c667
-
-ERROR in types.ts
-3:6-12
-[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mtypes.ts(3,7)[39m[22m
-[1m[31m      TS2322: Type 'string' is not assignable to type 'number'.[39m[22m
-ts-loader-default_db83fb66e6d4c667
-
+asset plain.js 150 bytes [emitted]
+cached modules 37 bytes [cached] 1 module
+2 ERRORS in child compilations (Use 'stats.children: true' resp. '--stats-children' for more details)
 webpack compiled with 2 errors

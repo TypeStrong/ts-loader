@@ -76,7 +76,8 @@ export function reportLoaderErrors(
 /**
  * `pendingDiagnostics` is never cleared: an entry is replaced when its file
  * is checked again, so errors are reported on every build until fixed.
- * Returns the entries of files that have no module, with their errors.
+ * Returns the entries of files that have no module, with the errors reported
+ * for them, and the child compilations that list the rest.
  */
 export function reportPendingTypeScriptDiagnostics(
   instance: TSInstance,
@@ -84,8 +85,9 @@ export function reportPendingTypeScriptDiagnostics(
   getModulesByFile: () => ModulesByFile,
 ) {
   const withoutModule: PendingTypeScriptDiagnostics[] = [];
+  const listingChildren = new Set<webpack.Compilation>();
   if (instance.pendingDiagnostics.size === 0) {
-    return withoutModule;
+    return { withoutModule, listingChildren };
   }
 
   const modulesByFile = getModulesByFile();
@@ -101,9 +103,9 @@ export function reportPendingTypeScriptDiagnostics(
   const errorsBefore = new Map<webpack.Module, string[]>();
 
   // By message: webpack's persistent cache doesn't keep an error's file.
-  const childCompilationErrors = new Set<string>();
+  const childByError = new Map<string, webpack.Compilation>();
   for (const child of getChildCompilations(compilation)) {
-    child.errors.forEach(({ message }) => childCompilationErrors.add(message));
+    child.errors.forEach(({ message }) => childByError.set(message, child));
   }
 
   for (const [filePath, pending] of instance.pendingDiagnostics) {
@@ -122,9 +124,13 @@ export function reportPendingTypeScriptDiagnostics(
       // are kept, since webpack can bring the module back from its cache.
       if (moduleKey === filePath) {
         // A child compiler's ts-loader may have the file in its build.
-        const unlisted = errors.filter(
-          error => !childCompilationErrors.has(error.message),
-        );
+        const unlisted = errors.filter(error => {
+          const child = childByError.get(error.message);
+          if (child !== undefined) {
+            listingChildren.add(child);
+          }
+          return child === undefined;
+        });
         compilation.errors.push(...unlisted);
         withoutModule.push({ ...pending, errors: unlisted });
       }
@@ -170,7 +176,7 @@ export function reportPendingTypeScriptDiagnostics(
   updateConcatenatedModuleErrors(compilation, error =>
     isTSLoaderModuleError(error, instance.loaderOptions),
   );
-  return withoutModule;
+  return { withoutModule, listingChildren };
 }
 
 /** The compilations made from this one, at any depth. */
@@ -194,6 +200,7 @@ export function storeProjectErrorsWithModule(
   instance: TSInstance,
   compilation: webpack.Compilation,
   withoutModule: readonly PendingTypeScriptDiagnostics[],
+  listingChildren: ReadonlySet<webpack.Compilation>,
 ) {
   const { cache } = compilation.compiler.options;
   // A child compiler's instance ends with its compilation, so the next build
@@ -273,8 +280,10 @@ export function storeProjectErrorsWithModule(
   );
   // An error that a child compilation lists has no copy. What the child
   // compilation lists can change with any file it is built from.
-  for (const child of getChildCompilations(compilation)) {
-    fileNames.push(...child.fileDependencies);
+  for (const child of listingChildren) {
+    for (const fileName of child.fileDependencies) {
+      fileNames.push(fileName);
+    }
   }
   fileNames.sort();
   const buildInfo = keeper.buildInfo!;
@@ -295,9 +304,9 @@ export function storeProjectErrorsWithModule(
 }
 
 /**
- * No module depends on a file that webpack doesn't bundle. With them in its
- * snapshot, the module that keeps their errors is built again when one
- * changes, and so ts-loader checks them.
+ * No module depends on a file that webpack doesn't bundle, or on what a child
+ * compilation is built from. With them in its snapshot, the module that keeps
+ * the errors is built again when one changes, and so ts-loader checks them.
  */
 async function addProjectFilesToSnapshot(
   { fileSystemInfo, compiler, options }: webpack.Compilation,
