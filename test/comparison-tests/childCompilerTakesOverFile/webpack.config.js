@@ -4,13 +4,22 @@ const webpack = require('webpack');
 // compiler's ts-loader reports it, as a project file that it doesn't bundle.
 // The patch has worker.ts import it, which a child compiler builds: the child
 // compiler's ts-loader reports it from then on, and the main compiler's has
-// to leave the error out, or it would be listed twice.
-class CompileWorkerInChildCompiler {
+// to leave the error out, or it would be listed twice. The child compiler is
+// made from another child compiler, which builds outer.js: the main
+// compiler's ts-loader has to look that far.
+class CompileInChildCompiler {
+    constructor(name, entry, plugins = []) {
+        this.name = name;
+        this.entry = entry;
+        this.plugins = plugins;
+    }
+
     apply(compiler) {
-        compiler.hooks.make.tapAsync('CompileWorkerInChildCompiler', (compilation, callback) => {
+        compiler.hooks.make.tapAsync('CompileInChildCompiler', (compilation, callback) => {
             compilation
-                .createChildCompiler('worker', { filename: 'worker.js' }, [
-                    new webpack.EntryPlugin(compiler.context, './worker.ts', { name: 'worker' })
+                .createChildCompiler(this.name, { filename: `${this.name}.js` }, [
+                    new webpack.EntryPlugin(compiler.context, this.entry, { name: this.name }),
+                    ...this.plugins
                 ])
                 .runAsChild(callback);
         });
@@ -31,5 +40,9 @@ module.exports = {
             { test: /\.ts$/, loader: 'ts-loader' }
         ]
     },
-    plugins: [new CompileWorkerInChildCompiler()]
+    plugins: [
+        new CompileInChildCompiler('outer', './outer.js', [
+            new CompileInChildCompiler('worker', './worker.ts')
+        ])
+    ]
 }

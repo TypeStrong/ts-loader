@@ -1,5 +1,6 @@
 asset worker.js 176 bytes [emitted]
 asset bundle.js 164 bytes [emitted] (name: main)
+asset outer.js 147 bytes [emitted]
 ./app.ts 34 bytes [built] [code generated]
 
 ERROR in helper.ts

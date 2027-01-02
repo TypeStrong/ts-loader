@@ -100,7 +100,11 @@ export function reportPendingTypeScriptDiagnostics(
   // storeChangedModules.
   const errorsBefore = new Map<webpack.Module, string[]>();
 
-  const childCompilationErrorKeys = getChildCompilationErrorKeys(compilation);
+  // By message: webpack's persistent cache doesn't keep an error's file.
+  const childCompilationErrors = new Set<string>();
+  for (const child of getChildCompilations(compilation)) {
+    child.errors.forEach(({ message }) => childCompilationErrors.add(message));
+  }
 
   for (const [filePath, pending] of instance.pendingDiagnostics) {
     const declarationErrors =
@@ -119,7 +123,7 @@ export function reportPendingTypeScriptDiagnostics(
       if (moduleKey === filePath) {
         // A child compiler's ts-loader may have the file in its build.
         const unlisted = errors.filter(
-          error => !childCompilationErrorKeys.has(getErrorKey(error)),
+          error => !childCompilationErrors.has(error.message),
         );
         compilation.errors.push(...unlisted);
         withoutModule.push({ ...pending, errors: unlisted });
@@ -169,23 +173,14 @@ export function reportPendingTypeScriptDiagnostics(
   return withoutModule;
 }
 
-function getErrorKey({
-  file,
-  message,
-}: Pick<webpack.WebpackError, 'file' | 'message'>): string {
-  return `${file}\n${message}`;
-}
-
-/** Of the compilations made from this one, at any depth. */
-function getChildCompilationErrorKeys(
+/** The compilations made from this one, at any depth. */
+function* getChildCompilations(
   compilation: webpack.Compilation,
-  keys = new Set<string>(),
-): Set<string> {
+): Generator<webpack.Compilation> {
   for (const child of compilation.children) {
-    child.errors.forEach(error => keys.add(getErrorKey(error)));
-    getChildCompilationErrorKeys(child, keys);
+    yield child;
+    yield* getChildCompilations(child);
   }
-  return keys;
 }
 
 /**
@@ -273,9 +268,15 @@ export function storeProjectErrorsWithModule(
   }
   // As webpack spells them: it watches what a module's snapshot lists, and
   // takes TypeScript's spelling on Windows for a file that has gone.
-  const fileNames = withoutModule
-    .map(({ fileName }) => path.normalize(fileName))
-    .sort();
+  const fileNames = withoutModule.map(({ fileName }) =>
+    path.normalize(fileName),
+  );
+  // An error that a child compilation lists has no copy. What the child
+  // compilation lists can change with any file it is built from.
+  for (const child of getChildCompilations(compilation)) {
+    fileNames.push(...child.fileDependencies);
+  }
+  fileNames.sort();
   const buildInfo = keeper.buildInfo!;
   if (
     fileNames.length > 0 &&

@@ -1,0 +1,5 @@
+asset worker.js 2.24 KiB [compared for emit]
+asset bundle.js 167 bytes [compared for emit] (name: main)
+cached modules 37 bytes [cached] 1 module
+2 ERRORS in child compilations (Use 'stats.children: true' resp. '--stats-children' for more details)
+webpack compiled with 2 errors
