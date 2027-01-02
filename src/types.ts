@@ -244,9 +244,9 @@ export interface TypeScriptProcessState {
    */
   recheckWithoutSnapshot: boolean;
   /**
-   * This process replaced one that died, and what ts-loader had worked out
-   * with that one went with it. So the next end-of-build recheck checks
-   * every file of the project.
+   * What ts-loader had worked out can't be relied on: this process replaced
+   * one that died, a recheck failed, or the config couldn't be used. So the
+   * next end-of-build recheck checks every file of the project.
    */
   recheckEverything: boolean;
   fileLayers: FileLayers;

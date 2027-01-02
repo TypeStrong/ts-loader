@@ -278,8 +278,9 @@ function addPostCompileHooks(
         // Still owed: webpack won't rebuild these files' dependants itself.
         instance.changedFilesThisBuild = changedFiles;
         if (!restarted) {
-          // What else the recheck took, which a new process starts with.
           instance.recheckEverything = true;
+          // Not known: left empty, a build that compiles no file would skip
+          // the recheck.
           instance.watcherChangedFiles = undefined;
           throw error;
         }
