@@ -12,7 +12,8 @@ const EntryPlugin = webpack.EntryPlugin || webpack.SingleEntryPlugin;
 // which worker.ts imports a type from, are the same. The child compiler's
 // ts-loader reports their type errors, so the main compiler's leaves those
 // out: each is reported once. The error in worker.ts's declaration file is
-// the main compiler's alone, as it emits that file. The
+// the main compiler's alone, as it emits that file. The error in
+// tsconfig.json is each compilation's own, and is reported twice. The
 // errors of the child compilation are put on the main one, which is the one
 // the test harness looks at: once the build is done, or the main compiler's
 // ts-loader would take them for its own.

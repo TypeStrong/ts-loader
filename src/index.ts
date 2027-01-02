@@ -294,18 +294,12 @@ function addPostCompileHooks(
           ) as webpack.WebpackError,
         );
       }
-      const { withoutModule, listingChildren } =
-        reportPendingTypeScriptDiagnostics(
-          instance,
-          compilation,
-          getModulesByFile,
-        );
-      storeProjectErrorsWithModule(
+      const withoutModule = reportPendingTypeScriptDiagnostics(
         instance,
         compilation,
-        withoutModule,
-        listingChildren,
+        getModulesByFile,
       );
+      storeProjectErrorsWithModule(instance, compilation, withoutModule);
       emitPendingDeclarationFiles(instance, compilation, getModulesByFile);
     }
   };

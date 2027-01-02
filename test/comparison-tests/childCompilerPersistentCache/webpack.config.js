@@ -8,25 +8,18 @@ const webpack = require('webpack');
 // compiler's, which has the three files in its project, leaves them out.
 // - patch0: app.ts changes, so the main compiler's ts-loader runs, and the
 //   child compilation comes from the cache. Each error is listed once still.
-// - patch1, patch4: nothing changes, so every module comes from the cache and
-//   ts-loader doesn't run. Each error is listed once, as in the build before.
-// - patch2: plain.js changes, which another child compiler builds. That one
-//   lists no error of the project, so no module of the main compilation is
-//   built again.
-// - patch3: w.js no longer requires worker.ts. No file of the project
-//   changed, but the child compilation has lost both errors: the main
-//   compiler's ts-loader has to run, and report them.
-class CompileInChildCompiler {
-    constructor(name, entry) {
-        this.name = name;
-        this.entry = entry;
-    }
-
+// - patch1: nothing changes, so every module comes from the cache and
+//   ts-loader doesn't run. The main compilation has the copies of both
+//   errors that ts-loader keeps for such a build, and nothing is there to
+//   leave them out: each error is listed twice.
+// - patch2: w.js no longer requires worker.ts, and ts-loader doesn't run.
+//   The child compilation has lost both errors, and the copies list them.
+class CompileWorkerInChildCompiler {
     apply(compiler) {
-        compiler.hooks.make.tapAsync('CompileInChildCompiler', (compilation, callback) => {
+        compiler.hooks.make.tapAsync('CompileWorkerInChildCompiler', (compilation, callback) => {
             compilation
-                .createChildCompiler(this.name, { filename: `${this.name}.js` }, [
-                    new webpack.EntryPlugin(compiler.context, this.entry, { name: this.name })
+                .createChildCompiler('worker', { filename: 'worker.js' }, [
+                    new webpack.EntryPlugin(compiler.context, './w.js', { name: 'worker' })
                 ])
                 .runAsChild(callback);
         });
@@ -51,8 +44,5 @@ module.exports = {
             { test: /\.ts$/, loader: 'ts-loader' }
         ]
     },
-    plugins: [
-        new CompileInChildCompiler('worker', './w.js'),
-        new CompileInChildCompiler('plain', './plain.js')
-    ]
+    plugins: [new CompileWorkerInChildCompiler()]
 }
