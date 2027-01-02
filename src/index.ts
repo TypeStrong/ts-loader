@@ -274,11 +274,15 @@ function addPostCompileHooks(
         recheckAllTransitiveDependants(instance, compilation, getModulesByFile);
         recordProgramDiagnostics(instance, compilation);
       } catch (error) {
-        if (!restartTypeScriptApiIfDead(instance)) {
-          throw error;
-        }
+        const restarted = restartTypeScriptApiIfDead(instance);
         // Still owed: webpack won't rebuild these files' dependants itself.
         instance.changedFilesThisBuild = changedFiles;
+        if (!restarted) {
+          // What else the recheck took, which a new process starts with.
+          instance.recheckEverything = true;
+          instance.watcherChangedFiles = undefined;
+          throw error;
+        }
         // A plain Error: webpack 4 has no WebpackError.
         compilation.errors.push(
           withCause(
