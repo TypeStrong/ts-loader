@@ -216,6 +216,9 @@ function getTypeScriptInstance(
     );
   });
 
+  // First: webpack 4 reports on `afterCompile` too, and needs the process.
+  addPostCompileHooks(loader, instance);
+
   // Each instance holds a live `tsgo` child process that nothing else kills.
   function disposeTypeScriptApiInstance() {
     if (!closeTypeScriptApiWithCompiler(instance)) {
@@ -240,8 +243,6 @@ function getTypeScriptInstance(
     }
   }
 
-  addPostCompileHooks(loader, instance);
-
   setTSInstanceInCache(compiler, loaderOptions.instance, instance);
   log.logInfo(`Using ${loaderOptions.compiler} API with ${configFilePath}`);
   return instance;
@@ -257,8 +258,11 @@ function addPostCompileHooks(
   loader: webpack.LoaderContext<LoaderOptions>,
   instance: TSInstance,
 ) {
+  // webpack clears it from the loader context once the loader is done.
+  const compiler = loader._compiler!;
   const report = (compilation: webpack.Compilation) => {
-    if (!compilation.compiler.isChild()) {
+    // A compiler made from this one inherits the taps.
+    if (compilation.compiler === compiler) {
       // The recheck empties this set before it does any work.
       const changedFiles = instance.changedFilesThisBuild;
       let modulesByFile: ModulesByFile | undefined;
@@ -315,12 +319,11 @@ function addPostCompileHooks(
     };
 
     attachToCompilation(loader._compilation!);
-    loader._compiler!.hooks.compilation.tap('ts-loader', attachToCompilation);
+    compiler.hooks.compilation.tap('ts-loader', attachToCompilation);
   } else {
     // As a promise: thrown, webpack 4 doesn't catch an error of the report.
-    loader._compiler!.hooks.afterCompile.tapPromise(
-      'ts-loader',
-      async compilation => report(compilation),
+    compiler.hooks.afterCompile.tapPromise('ts-loader', async compilation =>
+      report(compilation),
     );
   }
 }

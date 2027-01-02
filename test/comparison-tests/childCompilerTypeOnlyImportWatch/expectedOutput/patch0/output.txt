@@ -1,0 +1,5 @@
+assets by status 456 bytes [cached] 1 asset
+asset bundle.js 152 bytes [emitted] (name: main)
+./app.js 33 bytes [built] [code generated]
+1 ERROR in child compilations (Use 'stats.children: true' resp. '--stats-children' for more details)
+webpack compiled with 1 error

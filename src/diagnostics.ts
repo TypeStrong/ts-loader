@@ -176,7 +176,14 @@ export function storeProjectErrorsWithModule(
   withoutModule: readonly PendingTypeScriptDiagnostics[],
 ) {
   const { cache } = compilation.compiler.options;
-  if (!isWebpack5 || typeof cache !== 'object' || cache.type !== 'filesystem') {
+  // A child compiler's instance ends with its compilation, so the next build
+  // lacks these errors whenever its modules all come from webpack's cache, of
+  // any kind.
+  if (
+    !isWebpack5 ||
+    (!compilation.compiler.isChild() &&
+      (typeof cache !== 'object' || cache.type !== 'filesystem'))
+  ) {
     return;
   }
   const { loaderOptions } = instance;
