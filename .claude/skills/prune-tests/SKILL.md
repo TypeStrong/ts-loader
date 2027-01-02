@@ -1,6 +1,6 @@
 ---
 name: prune-tests
-description: Find tests in the comparison and execution packs that protect nothing another test doesn't already protect, prove it, and remove or merge them, so the packs stay as small as they can be without losing coverage.
+description: Find tests in the comparison and execution packs that protect nothing another test doesn't already protect, prove it, remove or merge them, and open a pull request that explains each one, so the packs stay as small as they can be without losing coverage.
 argument-hint: '[scope: a pack, a test-name regex, or an area such as "vue" or "persistent cache"]'
 disable-model-invocation: true
 ---
@@ -147,9 +147,35 @@ Then run what CI runs on the change: both packs in full
 `npm run check:execution-tests` if a harness file changed. The packs must be
 green with nothing skipped that wasn't skipped before.
 
-Don't open a pull request unless I ask for one. If I do, its title is
-`test: …` and its description holds the report below; a test-only change
-needs no `CHANGELOG.md` entry.
+## Open the pull request
+
+Running this skill is my explicit request to open a pull request for what it
+changed. It is not a request to merge it: landing is mine.
+
+- If nothing was removed or merged, open no pull request: give me the report
+  and stop.
+- Push with `git push -u origin <branch>`, and open the PR against `main`
+  with a conventional-commit title that gives the size of the change:
+  `test: remove <n> redundant tests and merge <m>`. A test-only change needs
+  no `CHANGELOG.md` entry.
+- The description is for a reviewer who has to be sure no protection was
+  lost, without repeating the work. Write it so that each removal can be
+  checked on its own:
+  - first, one paragraph: how many tests each pack had and has, and that
+    nothing under `src/` or the harnesses changed;
+  - then a table with a row per removed or merged test: the test, what it
+    protected (its sentence), the test that protects that now, and the
+    proof (the break made in `src/` and the test that failed on it, or
+    "read off the files" with what was compared);
+  - for each merge, where each assertion of the original tests is now found
+    in the merged test's snapshots or specs;
+  - the tests examined and kept, each with what it alone protects;
+  - what was run, and its result.
+- If this session can subscribe to the PR's activity, do so, and fix a red
+  build: a pack that is green here can fail on Windows or on another
+  TypeScript or webpack version. If a removal or merge is the cause and the
+  fix isn't plain, revert that commit and say so in the PR and the report.
+- Never approve, merge, enable auto-merge, or force-push.
 
 ## Rules that hold throughout
 
@@ -169,6 +195,7 @@ needs no `CHANGELOG.md` entry.
 
 One message, at the end:
 
+- **PR**: the link, or that none was opened because nothing was redundant.
 - **Before and after**: the number of tests in each pack.
 - **Removed**: each test, the sentence for what it protected, the test that
   still protects it, and how that was proved (which break in `src/`, which
