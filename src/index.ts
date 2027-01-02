@@ -76,8 +76,6 @@ function successLoader(
     // Kept with the module in webpack's persistent cache.
     if (loaderContext._module?.buildInfo !== undefined) {
       loaderContext._module.buildInfo.tsLoaderInstance = options.instance;
-      loaderContext._module.buildInfo.tsLoaderTypeChecks =
-        !options.transpileOnly;
     }
     const rawFilePath = path.normalize(loaderContext.resourcePath);
     const filePath = appendSuffixesIfRequired(rawFilePath, options);

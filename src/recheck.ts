@@ -16,7 +16,6 @@ import {
   forEachModule,
   getErrorModule,
   getPendingModuleKey,
-  getResourceKey,
   hasModuleErrorNaming,
   isRestoredModuleOfInstance,
   removeTSLoaderErrorsOfModules,
@@ -416,27 +415,6 @@ function isCompiledByTSLoader(module: webpack.Module): boolean {
   return module.buildInfo?.tsLoaderInstance !== undefined;
 }
 
-/**
- * The files that a ts-loader of a compilation made from this one checks. It
- * reports them there, so reported here too they would be listed twice.
- */
-function getFilesCheckedInChildCompilations(
-  instance: TSInstance,
-  compilation: webpack.Compilation,
-  filePaths = new Set<FilePath>(),
-): Set<FilePath> {
-  for (const child of compilation.children) {
-    forEachModule(child, module => {
-      const { resource } = module as webpack.NormalModule;
-      if (resource && module.buildInfo?.tsLoaderTypeChecks) {
-        filePaths.add(getResourceKey(instance, resource));
-      }
-    });
-    getFilesCheckedInChildCompilations(instance, child, filePaths);
-  }
-  return filePaths;
-}
-
 interface FilesToRecheck {
   /** Canonical key -> the name to check the file under. */
   filesToCheck: Map<FilePath, string>;
@@ -523,11 +501,6 @@ function collectFilesToRecheck(
       )
     : undefined;
 
-  const checkedInChildCompilations = getFilesCheckedInChildCompilations(
-    instance,
-    compilation,
-  );
-
   // Not where TypeScript has a file from ts-loader alone: an import of a
   // `.vue` file that a `declare module '*.vue'` answered would be answered by
   // the `.vue` file's script here, and so change type.
@@ -575,11 +548,6 @@ function collectFilesToRecheck(
       continue;
     }
     if (importedByModules?.has(projectFilePath) === false) {
-      continue;
-    }
-    if (checkedInChildCompilations.has(projectFilePath)) {
-      // It may have been this compiler's to check before.
-      instance.pendingDiagnostics.delete(projectFilePath);
       continue;
     }
     if (!bundledWithoutTSLoader) {

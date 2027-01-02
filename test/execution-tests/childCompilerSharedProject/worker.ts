@@ -1,3 +1,9 @@
-const workers: number = 'one';
+import type { Count } from './types';
 
-export default workers;
+const workers: Count = 'one';
+
+export const Worker = class {
+    private count() {
+        return workers;
+    }
+};

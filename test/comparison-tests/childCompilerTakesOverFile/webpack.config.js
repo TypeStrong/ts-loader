@@ -4,7 +4,7 @@ const webpack = require('webpack');
 // compiler's ts-loader reports it, as a project file that it doesn't bundle.
 // The patch has worker.ts import it, which a child compiler builds: the child
 // compiler's ts-loader reports it from then on, and the main compiler's has
-// to stop, or the error it had for the file would be listed for good.
+// to leave the error out, or it would be listed twice.
 class CompileWorkerInChildCompiler {
     apply(compiler) {
         compiler.hooks.make.tapAsync('CompileWorkerInChildCompiler', (compilation, callback) => {

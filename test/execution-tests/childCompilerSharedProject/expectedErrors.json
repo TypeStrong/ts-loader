@@ -1,7 +1,9 @@
 {
   "errors": [
     { "code": "TS2322", "file": "app.ts", "line": 1, "column": 7 },
-    { "code": "TS2322", "file": "worker.ts", "line": 1, "column": 7 }
+    { "code": "TS2322", "file": "types.ts", "line": 3, "column": 7 },
+    { "code": "TS2322", "file": "worker.ts", "line": 3, "column": 7 },
+    { "code": "TS4094", "file": "worker.ts", "line": 5, "column": 14 }
   ],
   "warnings": [],
   "transpileOnly": {

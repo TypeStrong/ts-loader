@@ -100,6 +100,8 @@ export function reportPendingTypeScriptDiagnostics(
   // storeChangedModules.
   const errorsBefore = new Map<webpack.Module, string[]>();
 
+  const childCompilationErrorKeys = getChildCompilationErrorKeys(compilation);
+
   for (const [filePath, pending] of instance.pendingDiagnostics) {
     const declarationErrors =
       instance.pendingDeclarationFiles.get(filePath)?.errors ?? [];
@@ -115,8 +117,12 @@ export function reportPendingTypeScriptDiagnostics(
       // a name ts-loader made up, whose module has left the build: the errors
       // are kept, since webpack can bring the module back from its cache.
       if (moduleKey === filePath) {
-        compilation.errors.push(...errors);
-        withoutModule.push({ ...pending, errors });
+        // A child compiler's ts-loader may have the file in its build.
+        const unlisted = errors.filter(
+          error => !childCompilationErrorKeys.has(getErrorKey(error)),
+        );
+        compilation.errors.push(...unlisted);
+        withoutModule.push({ ...pending, errors: unlisted });
       }
       continue;
     }
@@ -161,6 +167,25 @@ export function reportPendingTypeScriptDiagnostics(
     isTSLoaderModuleError(error, instance.loaderOptions),
   );
   return withoutModule;
+}
+
+function getErrorKey({
+  file,
+  message,
+}: Pick<webpack.WebpackError, 'file' | 'message'>): string {
+  return `${file}\n${message}`;
+}
+
+/** Of the compilations made from this one, at any depth. */
+function getChildCompilationErrorKeys(
+  compilation: webpack.Compilation,
+  keys = new Set<string>(),
+): Set<string> {
+  for (const child of compilation.children) {
+    child.errors.forEach(error => keys.add(getErrorKey(error)));
+    getChildCompilationErrorKeys(child, keys);
+  }
+  return keys;
 }
 
 /**
@@ -411,10 +436,7 @@ export function getPendingModuleKey(
  * Not its fragment, so that the module of a file is found by the file's path
  * whatever fragment it was requested with.
  */
-export function getResourceKey(
-  instance: TSInstance,
-  resource: string,
-): FilePath {
+function getResourceKey(instance: TSInstance, resource: string): FilePath {
   const { path: resourcePath, query } = parseResource(resource);
   return instance.resolvedFilePathCache(resourcePath + query);
 }
