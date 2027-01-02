@@ -40,9 +40,10 @@ ts-loader that would have to break for it to fail. Find it from:
   `git log --diff-filter=A --format='%h %s' -- test/<pack>/<name>`. A test
   added with a fix is that fix's regression test, and the fix says what it
   protects. Two things make that commit the wrong one: a shallow clone,
-  where the oldest commit seems to add everything (`git rev-parse
-  --is-shallow-repository`; deepen it with `git fetch --unshallow origin`),
-  and a commit that moved or rewrote the whole pack. If the commit touches
+  where the oldest commit seems to add everything (check with
+  `git rev-parse --is-shallow-repository`, deepen it with
+  `git fetch --unshallow origin`), and a commit that moved or rewrote the
+  whole pack. If the commit touches
   many tests it says nothing about this one: go by the files.
 
 A test whose sentence you can't write is not a candidate yet: find out more,
@@ -54,7 +55,9 @@ or leave it.
 that stays. Typical cases:
 
 - The same project and options as another test, with a difference the loader
-  never sees (file names, the content of the code, a comment).
+  never sees (file names, a comment, code that compiles to the same thing).
+  Code that differs in the errors it has is not such a difference: two
+  errors of the same kind can reach the output by different routes.
 - A test that is a strict prefix of another: the same files and options,
   where the other goes on to do more (a test with patches whose initial build
   is the whole of a test without any, and which runs with the same settings;
@@ -112,9 +115,9 @@ show that what it protects is still protected once it is gone:
 3. Run the test you named as protecting the same thing. It must fail, and
    for the same reason, not by accident: read its diff. That other tests in
    the pack fail on the break proves nothing unless their sentence is the
-   candidate's too. For a merge, build the merged
-   test first (see "Make the change"), with `src/` as it was, and it is the
-   merged test that must fail, once for each test that went into it.
+   candidate's too. For a merge, build the merged test first (see "Make the
+   change"), with `src/` as it was, and it is the merged test that must
+   fail, once for each test that went into it.
 4. Restore `src/` (`git checkout -- src`), rebuild, and check
    `git status` shows no change under `src/`.
 
@@ -139,7 +142,8 @@ the other way round:
   same path: the same loader options, the same `tsconfig.json` settings that
   ts-loader reads, and the same `test.json`. What the candidate has beyond
   that (the code it compiles, a webpack feature) must be something ts-loader
-  passes through without looking at.
+  passes through without looking at, so its expected output can hold no
+  error or warning that ts-loader reports.
 
 If you find code in `src/` that only the candidate reaches, it is an
 ordinary candidate: go back to step 1.
