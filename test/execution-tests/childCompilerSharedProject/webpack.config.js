@@ -7,7 +7,9 @@ const EntryPlugin = webpack.EntryPlugin || webpack.SingleEntryPlugin;
 // one tsconfig.json for both. To the child compiler's ts-loader, app.ts is a
 // project file that no module of its compilation is made from. It is the main
 // compiler's to report, and to emit the declaration file of: the error in it
-// is reported once, and the child compilation has no declaration files. The
+// is reported once, and the child compilation has no declaration files. To the
+// main compiler's ts-loader, worker.ts is the same, but the child compiler's
+// reports it: its error is reported once too. The
 // errors of the child compilation are put on the main one, which is the one
 // the test harness looks at: once the build is done, or the main compiler's
 // ts-loader would take them for its own.

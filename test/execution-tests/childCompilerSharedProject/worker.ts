@@ -1,3 +1,3 @@
-const workers = 1;
+const workers: number = 'one';
 
 export default workers;

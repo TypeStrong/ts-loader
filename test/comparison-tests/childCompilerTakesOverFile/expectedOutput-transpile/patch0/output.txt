@@ -1,0 +1,4 @@
+assets by status 164 bytes [cached] 1 asset
+asset worker.js 2.06 KiB [emitted]
+cached modules 34 bytes [cached] 1 module
+webpack compiled successfully

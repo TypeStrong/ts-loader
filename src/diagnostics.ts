@@ -411,7 +411,10 @@ export function getPendingModuleKey(
  * Not its fragment, so that the module of a file is found by the file's path
  * whatever fragment it was requested with.
  */
-function getResourceKey(instance: TSInstance, resource: string): FilePath {
+export function getResourceKey(
+  instance: TSInstance,
+  resource: string,
+): FilePath {
   const { path: resourcePath, query } = parseResource(resource);
   return instance.resolvedFilePathCache(resourcePath + query);
 }

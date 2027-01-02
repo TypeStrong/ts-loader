@@ -14,7 +14,7 @@ A file that only a child compiler builds (an entry that a plugin compiles in a c
 
 The errors are now reported on the child compilation, which webpack's stats show with the main one's. A child compiler's ts-loader reports the files its own compilation builds, the files those import (a file that only a type is imported from has no module), and the `tsconfig.json` errors. In a watching webpack 5, the errors of those imported files stay reported in the builds that take the child compiler's modules from the cache. webpack 4 drops them in such a build, until one of those modules is built again. It does not check the rest of the project, nor emit declaration files: where the main compiler's ts-loader has the same project, that one does both, and where it doesn't, nothing does, as before.
 
-Where the main compiler's ts-loader has the same file in its project, it reports that file too, as a project file that it doesn't bundle: the error is then listed twice, once for each compilation.
+Where the main compiler's ts-loader has the same file in its project, it leaves that file to the child compiler's: the error is listed once, on the child compilation ([#1846], [#1849](https://github.com/TypeStrong/ts-loader/pull/1849)). It still reports a file that a child compiler compiles with `transpileOnly`, which checks no types.
 
 ## 10.0.2
 
