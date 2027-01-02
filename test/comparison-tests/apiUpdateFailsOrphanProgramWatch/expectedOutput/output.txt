@@ -1,0 +1,5 @@
+asset notInProject.js 499 bytes [emitted] (name: notInProject)
+asset app.js 164 bytes [emitted] (name: app)
+./app.ts 34 bytes [built] [code generated]
+./notInProject.ts 151 bytes [built] [code generated]
+webpack compiled successfully

@@ -2,6 +2,12 @@
 
 ## 10.0.3
 
+- [fix: a failed TypeScript update no longer loses what it was to pass on](https://github.com/TypeStrong/ts-loader/pull/1851) [#1839] - thanks @johnnyreilly
+
+If an update of the TypeScript API threw an error while its process was still running, the build of the file being compiled failed, as it should, but what the update was to tell TypeScript was forgotten: the files that webpack's watcher had reported as changed or removed, and a changed configuration for the program of the files outside the project. TypeScript kept the old text of a changed file that it reads from disk (one that only a type is imported from), and the old compiler options for the files outside the project, so later builds could report a file as clean that had a type error.
+
+Both are now kept until an update has passed them on.
+
 - [fix: a failed check at the end of a build no longer loses what it was to check](https://github.com/TypeStrong/ts-loader/pull/1848) [#1844] - thanks @johnnyreilly
 
 If ts-loader's check at the end of a build threw an error while the TypeScript process was still running (an `errorFormatter` that throws does it), the build failed, as it should, but the files that the check was to look at were forgotten. A compiler that built again afterwards (a second `compiler.run()`, or `watching.invalidate()`) reported a file as clean whose type error that check would have found, until the file or something it imports changed again.

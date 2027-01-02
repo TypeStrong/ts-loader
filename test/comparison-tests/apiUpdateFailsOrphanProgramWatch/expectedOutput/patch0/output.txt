@@ -1,0 +1,10 @@
+assets by status 164 bytes [cached] 1 asset
+asset notInProject.js 704 bytes [emitted] (name: notInProject)
+cached modules 34 bytes [cached] 1 module
+./notInProject.ts 39 bytes [built] [code generated] [1 error]
+
+ERROR[ERR_WEBPACK_MODULE_BUILD] in ./notInProject.ts
+Module build failed (from ../../index.js):
+The TypeScript API failed an update
+
+webpack compiled with 1 error

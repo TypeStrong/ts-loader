@@ -1,0 +1,14 @@
+asset bundle.js 659 bytes [emitted] (name: main)
+./app.ts 39 bytes [built] [code generated] [2 errors]
+
+ERROR[ERR_WEBPACK_MODULE_BUILD] in ./app.ts
+Module build failed (from ../../index.js):
+The TypeScript API failed an update
+
+ERROR in app.ts
+./app.ts 4:6-11
+[90m[tsl] [39m[1m[31mERROR[39m[22m[1m[31m in [39m[22m[1m[36mapp.ts(4,7)[39m[22m
+[1m[31m      TS2322: Type 'number' is not assignable to type 'string'.[39m[22m
+ts-loader-update
+
+webpack compiled with 2 errors

@@ -579,7 +579,6 @@ export function updateSnapshot(
       }
     }
   }
-  clearPendingChanges(typeScriptInstance);
   forgetRemovedFileLayers(typeScriptInstance, removedFiles, fileName);
   const deletedFileNames =
     rescan && toApiFacingFileNames && typeScriptInstance.snapshot !== undefined
@@ -594,7 +593,7 @@ export function updateSnapshot(
       false,
     );
   }
-  return replaceSnapshot(
+  const snapshot = replaceSnapshot(
     typeScriptInstance,
     {
       ...changes,
@@ -606,6 +605,9 @@ export function updateSnapshot(
     // `include` matched was reported as not found (TS6053) for one build.
     removedFiles === undefined || removedFiles.size === 0,
   );
+  // Only now: a failed update must leave them owed.
+  clearPendingChanges(typeScriptInstance);
+  return snapshot;
 }
 
 /**
@@ -1365,10 +1367,10 @@ export function reconfigureOrphanProgram(
     primaryConfig,
   );
   if (always || orphanProgram.configuration !== configuration) {
-    orphanProgram.configuration = configuration;
     updateSnapshot(typeScriptInstance, fileName, {
       reconfigurePrograms: [{ id: orphanProgram.id, ...params }],
     });
+    orphanProgram.configuration = configuration;
   }
   return {
     snapshot: typeScriptInstance.snapshot!,
